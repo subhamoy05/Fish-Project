@@ -24,10 +24,14 @@ function subscribe(notify: () => void) {
 export function useDemo<T>(key: string, fallback: T) {
   const [value, setValue] = useState<T>(fallback)
   useEffect(() => {
+    // Callers pass freshly-created fallback objects, so tracking `fallback`
+    // here would recreate the subscription after every render and loop on
+    // setState. The fallback is only needed for the initial storage read.
     const sync = () => setValue(readDemo(key, fallback))
     sync()
     return subscribe(sync)
-  }, [key, fallback])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key])
   const modify = (next: SetStateAction<T>) => {
     setValue(current => {
       const updated = typeof next === 'function' ? (next as (value: T) => T)(current) : next
