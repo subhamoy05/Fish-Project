@@ -8,6 +8,8 @@ Original demo: `D:\PROJECTS\Fish Order Project`
 
 The application uses Next.js App Router, React, TypeScript, Tailwind-compatible CSS, Supabase Auth, Supabase PostgreSQL migrations, and a shared storefront shell. The admin route uses Supabase email/password authentication, checks `public.user_roles`, and renders a separate role-aware operations layout.
 
+Detailed mapping is documented in `WEBSITE_FEATURE_AUDIT.md`, `ADMIN_FEATURE_MAPPING.md`, and `SUPER_ADMIN_FEATURE_MAPPING.md`.
+
 ## Verification matrix
 
 | Area | Status | Evidence / limitation |
