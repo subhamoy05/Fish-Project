@@ -5,6 +5,7 @@ import { useDemo, submitDemoOrder, updateDemoOrder } from './delivery-demo'
 import type { OrderRequest, Zone } from './delivery'
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { AdminAccess } from './admin-access'
+import { useLiveCatalog } from './catalog-live'
 import { Link, NavLink } from './components/shared/Link'
 import { useParams, usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { motion, useReducedMotion } from 'framer-motion'
@@ -166,6 +167,7 @@ function Footer() {
   return <footer><div className="wrap footer-grid"><div><Brand/><p>Market-fresh fish, prepared with care and delivered by morning.</p></div><div><h3>Explore</h3><Link to="/shop">Shop the catch</Link><Link to="/#how">How it works</Link><Link to="/#about">About TazaMachh</Link><Link to="/#cutoff">Delivery information</Link><Link to="/#faq">Delivery & payment FAQ</Link></div><div><h3>Contact</h3><a href="mailto:hello@freshcatch.example"><Mail size={17}/> hello@freshcatch.example</a><span><MapPin size={17}/> Kolkata, West Bengal</span><a href="https://www.instagram.com/" target="_blank" rel="noreferrer"><Camera size={17}/> Instagram</a></div></div><div className="wrap copyright">© {new Date().getFullYear()} TazaMachh</div></footer>
 }
 export function App() {
+  const liveCatalog = useLiveCatalog()
   const [lines, setLines] = useStored<Line[]>('cart', [])
   const [initialOrders] = useState(sampleOrders)
   const [orders] = useDemo<Order[]>('orders', initialOrders)
@@ -241,7 +243,7 @@ export function App() {
   const isTomorrow = Date.parse(nextDate) - Date.parse(date.today) === 86_400_000
   const selectLocation = () => {setDrawer(false);setQuick(undefined);setLocationPicker(true)}
   const dismissLocation = () => {setLocationPicker(false);setDismissed(true);window.sessionStorage.setItem('freshcatch:location-dismissed','yes')}
-  const allProducts = catalog.map(product => ({ ...product, price: prices[product.id] ?? product.price }))
+  const allProducts = liveCatalog.products.map(product => ({ ...product, price: prices[product.id] ?? product.price }))
   const products = allProducts.filter(product => availability[product.id] !== false)
   const cartLines = lines.map(line => ({ ...line,product:allProducts.find(product => product.id === line.product.id) ?? line.product }))
   const count = lines.reduce((sum, line) => sum + line.qty, 0)
