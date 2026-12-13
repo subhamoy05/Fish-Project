@@ -1,4 +1,5 @@
 import { DeliveryAdmin } from './delivery-admin'
+import { AdminAccess } from './admin-access'
 import type { DeliveryConfig } from './delivery'
 import type { SetStateAction } from 'react'
 import { useState } from 'react'
@@ -29,6 +30,8 @@ function OrderTable({ orders, updateOrder }: { orders: Order[]; updateOrder: Pro
 }
 
 export function Admin({ products, orders, settings, setting, availability, toggle, reprice, updateOrder, time, notify, deliveryConfig, setDeliveryConfig }: Props) {
+  return <AdminAccess />
+  /* legacy implementation retained below temporarily for typed migration compatibility */
   const [view, setView] = useState('Overview')
   const [collapsed, setCollapsed] = useState(false)
   const [query,setQuery] = useState('')
