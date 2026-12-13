@@ -315,6 +315,24 @@ td select { min-width: 140px; }
   *,*::before,*::after { animation-duration: .01ms !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
 }
 
+.admin-shell { min-height: 100vh; display: grid; grid-template-columns: 248px 1fr; background: #f4f8f7; color: #143b3b; }
+.admin-shell.sidebar-collapsed { grid-template-columns: 76px 1fr; }
+.admin-sidebar { background: #063f40; color: #fff; padding: 22px 14px; display: flex; flex-direction: column; gap: 22px; }
+.admin-brand { display: flex; align-items: center; gap: 10px; font-weight: 800; padding: 8px; }
+.admin-brand strong { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 9px; background: #f4b942; color: #063f40; }
+.admin-sidebar nav { display: grid; gap: 5px; }
+.admin-sidebar nav button,.admin-logout { border: 0; background: transparent; color: #d9eeee; text-align: left; display: flex; align-items: center; gap: 11px; padding: 11px 10px; border-radius: 8px; cursor: pointer; font: inherit; }
+.admin-sidebar nav button:hover,.admin-sidebar nav button.active { background: #0d5b5a; color: #fff; }
+.admin-logout { margin-top: auto; }
+.admin-main { min-width: 0; padding: 28px clamp(18px,4vw,54px); }
+.admin-topbar { display: flex; align-items: center; gap: 15px; margin-bottom: 26px; }
+.admin-topbar > div { flex: 1; }.admin-topbar h1 { margin: 2px 0 0; }
+.admin-icon { border: 1px solid var(--color-border); background: #fff; border-radius: 8px; padding: 9px; cursor: pointer; }
+.admin-metrics { display: grid; grid-template-columns: repeat(4,1fr); gap: 14px; margin-bottom: 18px; }
+.admin-metrics article { background: #fff; border: 1px solid #dce9e6; border-radius: 12px; padding: 18px; display: grid; gap: 8px; }.admin-metrics svg { color: #0d7772; }.admin-metrics small { color: #55706f; }.admin-metrics strong { font-size: 1.45rem; }
+.admin-grid { display: grid; grid-template-columns: minmax(0,2fr) minmax(240px,1fr); gap: 18px; }.admin-kpi { font-size: 3rem; font-weight: 800; color: #0d7772; margin: 20px 0 0; }.admin-loading,.admin-empty { padding: 44px; text-align: center; color: #55706f; }
+@media (max-width: 850px) { .admin-shell,.admin-shell.sidebar-collapsed { grid-template-columns: 1fr; }.admin-sidebar { position: static; padding: 12px; }.admin-sidebar nav { display: flex; overflow-x: auto; }.admin-sidebar nav button { white-space: nowrap; }.admin-logout { margin-top: 0; }.admin-metrics { grid-template-columns: repeat(2,1fr); }.admin-grid { grid-template-columns: 1fr; } }
+
 :root {
   --heading: 'Playfair Display', Georgia, serif;
   --body: Inter, sans-serif;
