@@ -1,29 +1,25 @@
-# Website feature audit
+# Website Feature Audit
 
-Audit date: 2026-12-14
+Audit Date: 2026-12-14  
+Application: TazaMachh Production (`src/app.tsx`, `src/experience.tsx`, `src/checkout.tsx`, `src/delivery-location.tsx`, `src/catalog-live.ts`)
 
-## Customer routes
+## Customer Routes Discovered
 
-| Route | Customer behavior | Current source | Production status |
+| Route | Customer Behavior | Data Source | Status |
 | --- | --- | --- | --- |
-| `/` | Brand landing page, freshness journey, categories, FAQs and delivery messaging | `src/app.tsx`, `src/experience.tsx` | UI preserved; content is partly hardcoded |
-| `/shop` | Search, category filters, weight/cut selection, availability and cart add | `src/app.tsx`, `src/store.ts`, `src/catalog.ts` | UI works; catalog and prices are local constants |
-| `/product/[id]` | Product detail and preparation selection | `src/app.tsx` | UI works; product source is local catalog |
-| `/cart` | Quantity changes, delivery charge and minimum-order summary | `src/app.tsx`, `src/delivery.ts` | Browser cart; no server cart |
-| `/checkout` | Customer details, address, delivery date and payment choice | `src/checkout.tsx` | Demo flow; `submitDemoOrder` uses localStorage |
-| `/orders` | Browser order history | `src/experience.tsx` | Demo/localStorage only |
-| `/order/[ref]` | Confirmation and tracking presentation | `src/checkout.tsx` | Demo/localStorage only |
-| `/admin` | Authorized staff dashboard | `src/admin-access.tsx`, `src/admin-dashboard.tsx` | Supabase auth and live read dashboard |
+| `/` | Immersive WebGL pond hero, trust strip, live categories, daily cutoff countdown, featured "Today's Catch", freshness journey, promotional banners, About section, verified reviews, FAQs, footer contact | `/api/storefront/bootstrap` + Supabase Realtime | CONNECTED |
+| `/shop` | Live category pills, search (English/Bengali), price/availability/weight/cut/wishlist filters, sorting, add to cart, quick view | `/api/storefront/bootstrap` + Supabase Realtime | CONNECTED |
+| `/product/[id]` | Lookup by slug/UUID, gallery + zoom, live price/discount, active variants, preparation options, stock badge, delivery slot note, related products | `/api/storefront/bootstrap` | CONNECTED |
+| `/cart` & Cart Drawer | Cart items synced with live prices, quantity counter, free delivery threshold bar, minimum order check | Browser cart state re-priced against live Supabase products | CONNECTED |
+| `/checkout` | 3-step verified checkout (Customer auth + profile, delivery address & date, coupon validation, COD/UPI payment selection, idempotent order creation) | `POST /api/orders`, `POST /api/coupons/validate` | CONNECTED |
+| `/orders` | Authenticated customer order history | `GET /api/orders` | CONNECTED |
+| `/order/[ref]` | Order confirmation and live Realtime status tracking timeline | `GET /api/orders/[ref]` + Supabase Realtime | CONNECTED |
+| `/admin` | Role-gated Admin & Super Admin Operations Dashboard | `/api/admin/*` & `/api/super-admin/*` | CONNECTED |
 
-## Business model found in the implementation
+## Root Causes Resolved on the Website
 
-Customers choose fish, weight and preparation, validate a delivery area, place an order before a cutoff, and receive a next-morning delivery. Service areas, minimum order value, delivery fees, free-delivery thresholds, holidays and capacity are represented in `src/delivery.ts` and the Supabase foundation tables.
-
-## Main integration findings
-
-- The storefront has strong reusable business-rule functions for mobile validation, preparation, pricing, cutoff scheduling and delivery-area checks.
-- The storefront does not yet use Supabase for catalog, customer authentication, carts, checkout, orders or payment verification.
-- `localStorage` and seeded sample records remain in the customer path and must be removed before production launch.
-- The admin dashboard reads live orders, products and profiles and refreshes through Supabase Realtime.
-- Admin write operations, server route protection, payment webhooks, and transactional inventory reservation are still missing.
-
+1. **Missing Products**: `products`, `categories`, `daily_prices`, and `service_areas` in the live Supabase project had 0 rows, while `src/admin-dashboard.tsx` had an uncompilable partial edit and lacked product creation, pricing, stock, image upload, and category management.
+2. **Broken Image Rendering (`FishImage`)**: Previously hardcoded `'/fish/' + id + '.webp'`, ignoring `products.image_path`. Fixed to resolve Supabase Storage URLs, `/fish/*.webp` assets, and HTTP URLs via `resolveProductImageSrc()`.
+3. **Hardcoded Category Filters (`src/catalog.ts`)**: `inGroup()` previously checked hardcoded slug arrays (`['rohu', 'katla', ...]`). Replaced with dynamic database `categories` matching by `categoryId`, `categorySlug`, and `categoryName`.
+4. **LocalStorage Business Data (`useDemo`)**: Storefront previously overlaid `localStorage` `prices`, `availability`, `orders`, `settings`, and `delivery-config` over live data. Removed all `useDemo` business-record dependencies from the storefront.
+5. **Hardcoded Website Copy & Reviews**: Hero, announcement, trust badges, journey, about, banners, FAQs, and footer contact are now driven by `business_settings` (`website_content`, `homepage_banners`, `operating_settings`, `payment_settings`, `feature_flags`).

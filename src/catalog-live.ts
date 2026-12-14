@@ -1,37 +1,216 @@
 'use client'
 
-import { useEffect, useState } from 'react'
-import { catalog, Product } from './store'
+import { useCallback, useEffect, useState } from 'react'
 import { supabaseBrowser } from './lib/supabase-browser'
+import {
+  defaultFeatureFlags,
+  defaultHomepageBanners,
+  defaultOperatingSettings,
+  defaultPaymentSettings,
+  defaultWebsiteContent,
+} from './lib/platform-defaults'
+import type {
+  CouponRecord,
+  DeliveryCapacityOverrideRecord,
+  DeliveryClosureRecord,
+  DeliveryLocalityRecord,
+  FeatureFlagsConfig,
+  HomepageBanner,
+  LiveCategory,
+  LivePreparationOption,
+  LiveProduct,
+  OperatingSettingsConfig,
+  PaymentSettingsConfig,
+  ReviewRecord,
+  ServiceAreaRecord,
+  WebsiteContentConfig,
+} from './lib/platform-types'
+import type { Product } from './store'
 
-type LiveRow = { id: string; slug: string; name: Record<string,string> | null; description: Record<string,string> | null; image_path: string | null; active: boolean; featured: boolean; categories: { name: Record<string,string> | null } | null; product_variants: { grams: number; active: boolean }[] | null }
-type PriceRow = { product_id: string; selling_price_paise: number; effective_date: string }
+export type StorefrontProduct = Product & {
+  uuid: string
+  slug: string
+  sku: string
+  categoryId: string | null
+  categorySlug: string
+  extraCategoryIds: string[]
+  imagePath?: string
+  galleryPaths: string[]
+  featured: boolean
+  bestSeller: boolean
+  newArrival: boolean
+  premium: boolean
+  bonelessAllowed: boolean
+  weightBasis: 'pre_cleaning' | 'cleaned'
+  shortDescription: string
+  storageInstructions: string
+  allergenInfo: string
+  aliases: string[]
+  regularPricePaise: number
+  sellingPricePaise: number
+  discountPercent: number
+  discountPaise: number
+  effectivePricePaise: number
+  variants: LiveProduct['variants']
+  preparationCodes: string[]
+  totalStockGrams: number
+  inStock: boolean
+}
+
+export type StorefrontDataset = {
+  categories: LiveCategory[]
+  products: StorefrontProduct[]
+  preparationOptions: LivePreparationOption[]
+  delivery: {
+    zones: ServiceAreaRecord[]
+    localities: DeliveryLocalityRecord[]
+    closures: DeliveryClosureRecord[]
+    capacityOverrides: DeliveryCapacityOverrideRecord[]
+    operating: OperatingSettingsConfig
+    bookedByDateAndZone: Record<string, number>
+    bookedByDateTotal: Record<string, number>
+  }
+  websiteContent: WebsiteContentConfig
+  banners: HomepageBanner[]
+  paymentSettings: PaymentSettingsConfig
+  featureFlags: FeatureFlagsConfig
+  reviews: ReviewRecord[]
+  publicCoupons: CouponRecord[]
+}
+
+function toStorefrontProduct(p: LiveProduct): StorefrontProduct {
+  return {
+    id: p.slug,
+    uuid: p.id,
+    slug: p.slug,
+    sku: p.sku,
+    name: p.nameEn,
+    bn: p.nameBn,
+    price: p.effectivePricePaise / 100,
+    category: p.categoryName,
+    categoryId: p.categoryId,
+    categorySlug: p.categorySlug,
+    extraCategoryIds: p.extraCategoryIds ?? [],
+    note: p.descriptionEn,
+    shortDescription: p.shortDescription ?? '',
+    storageInstructions: p.storageInstructions ?? '',
+    allergenInfo: p.allergenInfo ?? '',
+    aliases: p.aliases ?? [],
+    imagePath: p.imagePath ?? undefined,
+    galleryPaths: p.galleryPaths,
+    featured: p.featured,
+    bestSeller: p.bestSeller,
+    newArrival: p.newArrival,
+    premium: p.premium,
+    bonelessAllowed: p.bonelessAllowed,
+    weightBasis: p.weightBasis ?? 'pre_cleaning',
+    regularPricePaise: p.regularPricePaise ?? p.sellingPricePaise,
+    sellingPricePaise: p.sellingPricePaise,
+    discountPercent: p.discountPercent,
+    discountPaise: p.discountPaise,
+    effectivePricePaise: p.effectivePricePaise,
+    variants: p.variants,
+    preparationCodes: p.preparationCodes,
+    totalStockGrams: p.totalStockGrams,
+    inStock: p.inStock,
+    weights: p.variants.filter(v => v.active).map(v => v.grams),
+  } as StorefrontProduct
+}
+
+const emptyDataset: StorefrontDataset = {
+  categories: [],
+  products: [],
+  preparationOptions: [],
+  delivery: {
+    zones: [],
+    localities: [],
+    closures: [],
+    capacityOverrides: [],
+    operating: defaultOperatingSettings,
+    bookedByDateAndZone: {},
+    bookedByDateTotal: {},
+  },
+  websiteContent: defaultWebsiteContent,
+  banners: defaultHomepageBanners,
+  paymentSettings: defaultPaymentSettings,
+  featureFlags: defaultFeatureFlags,
+  reviews: [],
+  publicCoupons: [],
+}
+
+export function useStorefrontData() {
+  const [data, setData] = useState<StorefrontDataset>(emptyDataset)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+
+  const reload = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true)
+    try {
+      const res = await fetch('/api/storefront/bootstrap', { cache: 'no-store' })
+      const json = (await res.json()) as {
+        error?: string
+        products?: LiveProduct[]
+        categories?: LiveCategory[]
+        preparationOptions?: LivePreparationOption[]
+        delivery?: StorefrontDataset['delivery']
+        websiteContent?: WebsiteContentConfig
+        banners?: HomepageBanner[]
+        paymentSettings?: PaymentSettingsConfig
+        featureFlags?: FeatureFlagsConfig
+        reviews?: ReviewRecord[]
+        publicCoupons?: CouponRecord[]
+      }
+      if (!res.ok) {
+        throw new Error(json.error ?? 'Unable to load storefront catalog.')
+      }
+      setData({
+        categories: json.categories ?? [],
+        products: (json.products ?? []).map(toStorefrontProduct),
+        preparationOptions: json.preparationOptions ?? [],
+        delivery: json.delivery ?? emptyDataset.delivery,
+        websiteContent: json.websiteContent ?? defaultWebsiteContent,
+        banners: json.banners ?? defaultHomepageBanners,
+        paymentSettings: json.paymentSettings ?? defaultPaymentSettings,
+        featureFlags: json.featureFlags ?? defaultFeatureFlags,
+        reviews: json.reviews ?? [],
+        publicCoupons: json.publicCoupons ?? [],
+      })
+      setError('')
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to load live storefront data.')
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    const initTimer = setTimeout(() => {
+      void reload(false)
+    }, 0)
+    const client = supabaseBrowser()
+    if (!client) return () => clearTimeout(initTimer)
+
+    const channel = client
+      .channel('storefront-live-sync')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'products' }, () => void reload(true))
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'product_variants' }, () => void reload(true))
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'categories' }, () => void reload(true))
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'daily_prices' }, () => void reload(true))
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'daily_inventory' }, () => void reload(true))
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'service_areas' }, () => void reload(true))
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'business_settings' }, () => void reload(true))
+      .subscribe()
+
+    return () => {
+      clearTimeout(initTimer)
+      void client.removeChannel(channel)
+    }
+  }, [reload])
+
+  return { data, products: data.products, loading, error, reload }
+}
 
 export function useLiveCatalog() {
-  const [products,setProducts] = useState<Product[]>([])
-  const [loading,setLoading] = useState(true)
-  const [error,setError] = useState('')
-  // This effect synchronizes external Supabase state into the storefront.
-  // eslint-disable-next-line react-hooks/set-state-in-effect
-  useEffect(() => {
-    const client = supabaseBrowser()
-    // The no-config branch initializes the local development fallback.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (!client) { setProducts(catalog); setLoading(false); return }
-    let active = true
-    void (async () => {
-      const [{ data: rows, error: productError }, { data: prices, error: priceError }] = await Promise.all([
-        client.from('products').select('id,slug,name,description,image_path,active,featured,categories(name),product_variants(grams,active)').eq('active',true).order('featured',{ascending:false}).order('created_at',{ascending:true}),
-        client.from('daily_prices').select('product_id,selling_price_paise,effective_date').lte('effective_date',new Date().toISOString().slice(0,10)).order('effective_date',{ascending:false}),
-      ])
-      if (!active) return
-      if (productError || priceError) { setError(productError?.message ?? priceError?.message ?? 'Unable to load the live catalog.'); setProducts([]); setLoading(false); return }
-      const latest = new Map<string,number>()
-      for (const price of (prices ?? []) as PriceRow[]) if (!latest.has(price.product_id)) latest.set(price.product_id,price.selling_price_paise)
-      const mapped = ((rows ?? []) as LiveRow[]).map(row => ({ id:row.slug, name:row.name?.en ?? row.slug, bn:row.name?.bn ?? '', price:(latest.get(row.id) ?? 0) / 100, category:row.categories?.name?.en ?? 'Fish', note:row.description?.en ?? '', imagePath:row.image_path ?? undefined, featured:row.featured, weights:row.product_variants?.filter(variant=>variant.active).map(variant=>variant.grams) ?? [] })) as Product[]
-      setProducts(mapped); setLoading(false)
-    })()
-    return () => { active = false }
-  },[])
-  return { products, loading, error }
+  const { products, loading, error, reload } = useStorefrontData()
+  return { products, loading, error, reload }
 }

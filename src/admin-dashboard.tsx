@@ -1,21 +1,406 @@
 'use client'
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import type { FormEvent } from 'react'
-import { BarChart3, Boxes, ClipboardList, LayoutDashboard, LogOut, Menu, Package, RefreshCw, ShoppingCart, Users, X } from 'lucide-react'
+
+import { useCallback, useEffect, useState } from 'react'
+import {
+  Activity,
+  BarChart3,
+  Boxes,
+  ClipboardList,
+  FolderTree,
+  Globe,
+  LayoutDashboard,
+  LogOut,
+  Menu,
+  Package,
+  RefreshCw,
+  ShieldCheck,
+  ShoppingCart,
+  Sliders,
+  Tag,
+  Truck,
+  Users,
+  X,
+} from 'lucide-react'
 import type { SupabaseClient } from '@supabase/supabase-js'
-type DashboardProps = { supabase: SupabaseClient; role: string; onLogout: () => Promise<void> }
-type Order = { id:string; reference:string; status:string; payment_status:string; total_paise:number; delivery_date:string; created_at:string }
-type Product = { id:string; sku:string; slug:string; name:Record<string,string>; active:boolean; price_paise:number }
-const nav = [['overview','Overview',LayoutDashboard],['orders','Orders',ClipboardList],['products','Products',Package],['inventory','Inventory',Boxes],['customers','Customers',Users],['delivery','Deliveries',Package],['reports','Reports',BarChart3],['settings','Settings',LayoutDashboard]] as const
-const money = (paise:number) => new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',maximumFractionDigits:0}).format(paise/100)
-export function AdminDashboard({supabase,role,onLogout}:DashboardProps) {
- const [section,setSection]=useState('overview'); const [collapsed,setCollapsed]=useState(false); const [loading,setLoading]=useState(true); const [error,setError]=useState(''); const [orders,setOrders]=useState<Order[]>([]); const [products,setProducts]=useState<Product[]>([]); const [counts,setCounts]=useState({customers:0,orders:0,revenue:0,pending:0})
- const load=useCallback(async()=>{setLoading(true);setError(''); const [or,pr,cu,prices]=await Promise.all([supabase.from('orders').select('id,reference,status,payment_status,total_paise,delivery_date,created_at').order('created_at',{ascending:false}).limit(100),supabase.from('products').select('id,sku,slug,name,active').order('created_at',{ascending:false}).limit(100),supabase.from('profiles').select('id',{count:'exact',head:true}),supabase.from('daily_prices').select('product_id,selling_price_paise,effective_date').lte('effective_date',new Date().toISOString().slice(0,10)).order('effective_date',{ascending:false})]); if(or.error||pr.error||cu.error||prices.error)setError(or.error?.message??pr.error?.message??cu.error?.message??prices.error?.message??'Could not load dashboard data.'); const latest=new Map<string,number>(); for(const row of (prices.data??[]) as {product_id:string;selling_price_paise:number}[])if(!latest.has(row.product_id))latest.set(row.product_id,row.selling_price_paise); const next=(or.data??[]) as Order[]; setOrders(next); setProducts(((pr.data??[]) as Omit<Product,'price_paise'>[]).map(product=>({...product,price_paise:latest.get(product.id)??0}))); setCounts({customers:cu.count??0,orders:next.length,revenue:next.filter(o=>['paid','authorized'].includes(o.payment_status)&&!['cancelled','refunded'].includes(o.status)).reduce((s,o)=>s+(o.total_paise??0),0),pending:next.filter(o=>['pending_payment','confirmed','preparing','packed'].includes(o.status)).length});setLoading(false)},[supabase])
- // Fetching external Supabase state is the purpose of this effect.
- // eslint-disable-next-line react-hooks/set-state-in-effect
- useEffect(()=>{void load()},[load]); const tomorrow=useMemo(()=>{const d=new Date();d.setDate(d.getDate()+1);return d.toISOString().slice(0,10)},[]); const tomorrowOrders=orders.filter(o=>o.delivery_date===tomorrow)
- useEffect(()=>{const channel=supabase.channel('admin-live-operations').on('postgres_changes',{event:'*',schema:'public',table:'orders'},()=>void load()).on('postgres_changes',{event:'*',schema:'public',table:'products'},()=>void load()).subscribe(); return()=>{void supabase.removeChannel(channel)}},[supabase,load])
- return <div className={'admin-shell'+(collapsed?' sidebar-collapsed':'')}><aside className="admin-sidebar"><div className="admin-brand"><strong>TM</strong>{!collapsed&&<span>TazaMachh<br/><small>{role==='super_admin'?'Super Admin':'Admin'}</small></span>}</div><nav aria-label="Admin navigation">{nav.map(([id,label,Icon])=><button key={id} className={section===id?'active':''} onClick={()=>setSection(id)}><Icon size={18}/>{!collapsed&&label}</button>)}{role==='super_admin'&&<><button className={section==='staff'?'active':''} onClick={()=>setSection('staff')}><Users size={18}/>{!collapsed&&'Admin & Staff'}</button><button className={section==='audit'?'active':''} onClick={()=>setSection('audit')}><ClipboardList size={18}/>{!collapsed&&'Activity Logs'}</button></>}</nav><button className="admin-logout" onClick={()=>void onLogout()}><LogOut size={18}/>{!collapsed&&'Log out'}</button></aside><main className="admin-main"><header className="admin-topbar"><button className="admin-icon" onClick={()=>setCollapsed(!collapsed)} aria-label="Toggle sidebar">{collapsed?<Menu size={20}/>:<X size={20}/>}</button><div><span className="eyebrow">TazaMachh operations · {role==='super_admin'?'Super Admin':'Admin'}</span><h1>{nav.find(n=>n[0]===section)?.[1]??(section==='staff'?'Admin & Staff':section==='audit'?'Activity Logs':'Dashboard')}</h1><p className="admin-subtitle">Live Supabase data · Asia/Kolkata</p></div><button className="btn secondary" onClick={()=>void load()} disabled={loading}><RefreshCw size={16}/> Refresh</button></header>{error&&<p className="notice" role="alert">{error}</p>}{loading?<div className="admin-loading" role="status">Loading live Supabase data…</div>:section==='overview'?<><div className="admin-metrics"><article><ShoppingCart/><small>Total orders</small><strong>{counts.orders}</strong></article><article><BarChart3/><small>Collected revenue</small><strong>{money(counts.revenue)}</strong></article><article><Package/><small>Tomorrow deliveries</small><strong>{tomorrowOrders.length}</strong></article><article><ClipboardList/><small>Pending orders</small><strong>{counts.pending}</strong></article><article><Users/><small>Total customers</small><strong>{counts.customers}</strong></article><article><Boxes/><small>Active products</small><strong>{products.filter(p=>p.active).length}</strong></article></div><div className="admin-grid"><section className="form-card"><h2>Recent orders</h2><OrderTable orders={orders.slice(0,10)}/></section><section className="form-card"><h2>Tomorrow morning</h2><p className="admin-kpi">{tomorrowOrders.length}</p><p>{tomorrowOrders.length?'orders scheduled for delivery':'No scheduled deliveries yet.'}</p></section></div></>:section==='orders'?<section className="form-card"><h2>All orders</h2><OrderTable orders={orders}/></section>:section==='products'?<ProductPanel supabase={supabase} products={products} onSaved={load}/>:<section className="form-card"><h2>{nav.find(n=>n[0]===section)?.[1]??(section==='staff'?'Admin & Staff':'Activity Logs')}</h2><p className="admin-empty">No records to display yet. This module is connected to live data and will show an empty state until configured.</p></section>}</main></div>
+import { adminFetch, formatInr, type AdminDataset } from './components/admin/admin-types'
+import { ProductManagementPanel } from './components/admin/ProductManagementPanel'
+import { ComboPacksPanel } from './components/admin/ComboPacksPanel'
+import { CategoryPanel, InventoryPanel } from './components/admin/CatalogInventoryPanels'
+import { DeliveryPanel, OrderPanel } from './components/admin/OrdersDeliveryPanels'
+import {
+  CustomersOperationsPanel,
+  OffersBannersPanel,
+  ReportsPanel,
+  WebsiteContentSettingsPanel,
+} from './components/admin/OffersCustomersContentPanels'
+import {
+  AnalyticsSuppliersPanel,
+  AuditLogsPanel,
+  FeatureControlsPanel,
+  StaffPanel,
+  SystemHealthPanel,
+} from './components/admin/SuperAdminPanels'
+
+type DashboardProps = {
+  supabase: SupabaseClient
+  role: string
+  onLogout: () => Promise<void>
 }
-function OrderTable({orders}:{orders:Order[]}){return <div className="table-scroller"><table><thead><tr><th>Reference</th><th>Delivery</th><th>Status</th><th>Payment</th><th>Total</th></tr></thead><tbody>{orders.map(o=><tr key={o.id}><td>{o.reference}</td><td>{o.delivery_date}</td><td>{o.status}</td><td>{o.payment_status}</td><td>{money(o.total_paise)}</td></tr>)}</tbody></table>{!orders.length&&<p className="table-empty">No orders found.</p>}</div>}
-function ProductPanel({supabase,products,onSaved}:{supabase:SupabaseClient;products:Product[];onSaved:()=>Promise<void>}){const [selected,setSelected]=useState<Product|null>(null);const [saving,setSaving]=useState(false);const [message,setMessage]=useState('');const [query,setQuery]=useState('');const visible=products.filter(p=>[p.sku,p.slug,p.name?.en??'',p.name?.bn??''].join(' ').toLowerCase().includes(query.toLowerCase()));async function save(event:FormEvent<HTMLFormElement>){event.preventDefault();if(!selected)return;setSaving(true);setMessage('');const fields=new FormData(event.currentTarget);const {error}=await supabase.from('products').update({sku:String(fields.get('sku')).trim(),slug:String(fields.get('slug')).trim(),name:{en:String(fields.get('nameEn')).trim(),bn:String(fields.get('nameBn')).trim()},description:{en:String(fields.get('description')).trim()},active:fields.get('active')==='on',featured:fields.get('featured')==='on',updated_at:new Date().toISOString()}).eq('id',selected.id);setSaving(false);if(error){setMessage(error.message);return}setSelected(null);await onSaved()}return <div className="product-panel"><div className="admin-filters"><input className="field" placeholder="Search products" value={query} onChange={e=>setQuery(e.target.value)}/><span>{visible.length} products</span></div>{selected&&<form className="form-card product-editor" onSubmit={save}><h2>Edit product</h2><label className="field">English name<input name="nameEn" required defaultValue={selected.name?.en??''}/></label><label className="field">Bengali name<input name="nameBn" defaultValue={selected.name?.bn??''}/></label><label className="field">SKU<input name="sku" required defaultValue={selected.sku}/></label><label className="field">Slug<input name="slug" required defaultValue={selected.slug}/></label><label className="field">Description<textarea name="description" defaultValue="" maxLength={2000}/></label><label className="toggle"><input type="checkbox" name="active" defaultChecked={selected.active}/> Published and active</label><label className="toggle"><input type="checkbox" name="featured" defaultChecked={false}/> Featured on homepage</label>{message&&<p className="notice" role="alert">{message}</p>}<div className="form-actions"><button type="button" className="btn secondary" onClick={()=>setSelected(null)}>Cancel</button><button className="btn primary" disabled={saving}>{saving?'Saving…':'Save product'}</button></div></form>}<div className="table-scroller"><table><thead><tr><th>SKU</th><th>Name</th><th>Status</th><th>Action</th></tr></thead><tbody>{visible.map(product=><tr key={product.id}><td>{product.sku}</td><td>{product.name?.en??product.slug}</td><td>{product.active?'Published':'Archived'}</td><td><button className="btn secondary" onClick={()=>setSelected(product)}>Edit</button></td></tr>)}</tbody></table>{!visible.length&&<p className="table-empty">No products found.</p>}</div></div>}
+
+const ADMIN_NAV = [
+  ['overview', 'Overview', LayoutDashboard],
+  ['products', 'Products', Package],
+  ['combos', 'Combo Packs', Boxes],
+  ['categories', 'Categories', FolderTree],
+  ['inventory', 'Inventory & Pricing', Boxes],
+  ['orders', 'Orders & Fulfillment', ClipboardList],
+  ['delivery', 'Delivery Management', Truck],
+  ['offers', 'Offers, Banners & Coupons', Tag],
+  ['customers', 'Customers, Reviews & Support', Users],
+  ['content', 'Website Content & Settings', Globe],
+  ['reports', 'Reports & Analytics', BarChart3],
+] as const
+
+const SUPER_ADMIN_NAV = [
+  ['analytics', 'Profit & Suppliers', BarChart3],
+  ['staff', 'Admin & Staff Accounts', ShieldCheck],
+  ['features', 'Feature Controls', Sliders],
+  ['audit', 'Activity & Audit Logs', ClipboardList],
+  ['health', 'System Health', Activity],
+] as const
+
+export function AdminDashboard({ supabase, role, onLogout }: DashboardProps) {
+  const isSuperAdmin = role === 'super_admin' || role === 'owner'
+  const [section, setSection] = useState('overview')
+  const [collapsed, setCollapsed] = useState(false)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [data, setData] = useState<AdminDataset | null>(null)
+  const [toast, setToast] = useState('')
+
+  const notify = useCallback((message: string) => {
+    setToast(message)
+  }, [])
+
+  useEffect(() => {
+    if (!toast) return
+    const timer = setTimeout(() => setToast(''), 3000)
+    return () => clearTimeout(timer)
+  }, [toast])
+
+  const load = useCallback(async () => {
+    setLoading(true)
+    setError('')
+    try {
+      const dataset = await adminFetch<AdminDataset>(supabase, '/api/admin/bootstrap')
+      setData(dataset)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not load dashboard data.')
+    } finally {
+      setLoading(false)
+    }
+  }, [supabase])
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      void load()
+    }, 0)
+    return () => clearTimeout(timer)
+  }, [load])
+
+  useEffect(() => {
+    const channel = supabase
+      .channel('admin-live-operations')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, () => void load())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'products' }, () => void load())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'product_variants' }, () => void load())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'categories' }, () => void load())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'daily_prices' }, () => void load())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'service_areas' }, () => void load())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'business_settings' }, () => void load())
+      .subscribe()
+
+    return () => {
+      void supabase.removeChannel(channel)
+    }
+  }, [supabase, load])
+
+  const [tomorrow] = useState(() => {
+    const d = new Date(Date.now() + 330 * 60000)
+    d.setUTCDate(d.getUTCDate() + 1)
+    return d.toISOString().slice(0, 10)
+  })
+
+  const stats = (() => {
+    const orders = data?.orders ?? []
+    const products = data?.catalog.products ?? []
+    const activeOrders = orders.filter(o => o.status !== 'cancelled')
+    const revenue = activeOrders
+      .filter(o => ['paid', 'authorized'].includes(o.paymentStatus))
+      .reduce((s, o) => s + o.totalPaise, 0)
+    const pending = activeOrders.filter(o =>
+      ['pending_payment', 'confirmed', 'procurement_pending', 'procured', 'preparing', 'packed'].includes(o.status)
+    ).length
+    const tomorrowOrders = activeOrders.filter(o => o.deliveryDate === tomorrow)
+    const publishedProducts = products.filter(p => p.active && !p.archived).length
+    const lowStockProducts = products.filter(p => p.active && !p.archived && p.totalStockGrams < 2000).length
+    return {
+      totalOrders: orders.length,
+      revenue,
+      pending,
+      tomorrowCount: tomorrowOrders.length,
+      customers: data?.customers.length ?? 0,
+      publishedProducts,
+      lowStockProducts,
+    }
+  })()
+
+  const activeTitle =
+    [...ADMIN_NAV, ...SUPER_ADMIN_NAV].find(([id]) => id === section)?.[1] ?? 'Administration'
+
+  return (
+    <div className={'admin-shell' + (collapsed ? ' sidebar-collapsed' : '')}>
+      <aside className="admin-sidebar">
+        <div className="admin-brand">
+          <strong>TM</strong>
+          {!collapsed && (
+            <span>
+              TazaMachh
+              <br />
+              <small>{isSuperAdmin ? 'Super Admin' : 'Admin Operations'}</small>
+            </span>
+          )}
+        </div>
+        <nav aria-label="Admin navigation">
+          {ADMIN_NAV.map(([id, label, Icon]) => (
+            <button key={id} className={section === id ? 'active' : ''} onClick={() => setSection(id)}>
+              <Icon size={18} />
+              {!collapsed && label}
+            </button>
+          ))}
+          {isSuperAdmin && (
+            <>
+              {!collapsed && (
+                <small style={{ color: '#82ece4', marginTop: 12, paddingInline: 10, fontWeight: 700 }}>
+                  SUPER ADMIN
+                </small>
+              )}
+              {SUPER_ADMIN_NAV.map(([id, label, Icon]) => (
+                <button key={id} className={section === id ? 'active' : ''} onClick={() => setSection(id)}>
+                  <Icon size={18} />
+                  {!collapsed && label}
+                </button>
+              ))}
+            </>
+          )}
+        </nav>
+        <button className="admin-logout" onClick={() => void onLogout()}>
+          <LogOut size={18} />
+          {!collapsed && 'Log out'}
+        </button>
+      </aside>
+      <main className="admin-main">
+        <header className="admin-topbar">
+          <button className="admin-icon" onClick={() => setCollapsed(!collapsed)} aria-label="Toggle sidebar">
+            {collapsed ? <Menu size={20} /> : <X size={20} />}
+          </button>
+          <div>
+            <span className="eyebrow">
+              TazaMachh operations · {isSuperAdmin ? 'Super Admin' : 'Admin'}
+            </span>
+            <h1>{activeTitle}</h1>
+            <p className="admin-subtitle">Single-source Supabase database · Asia/Kolkata</p>
+          </div>
+          <button className="btn secondary" onClick={() => void load()} disabled={loading}>
+            <RefreshCw size={16} /> Refresh
+          </button>
+        </header>
+
+        {error && (
+          <p className="notice" role="alert">
+            {error}
+          </p>
+        )}
+
+        {data?.pendingMigrations?.length ? (
+          <div className="notice" role="status" style={{ marginBottom: 16 }}>
+            <strong>Pending Database Migration:</strong> Apply{' '}
+            <code>{data.pendingMigrations.join(', ')}</code> in Supabase SQL Editor to enable coupons, reviews, refunds, and notifications tables.
+          </div>
+        ) : null}
+
+        {loading || !data ? (
+          <div className="admin-loading" role="status">
+            Loading live Supabase data…
+          </div>
+        ) : section === 'overview' ? (
+          <>
+            <div className="admin-metrics">
+              <article>
+                <ShoppingCart />
+                <small>Total orders</small>
+                <strong>{stats.totalOrders}</strong>
+              </article>
+              <article>
+                <BarChart3 />
+                <small>Collected / authorized</small>
+                <strong>{formatInr(stats.revenue)}</strong>
+              </article>
+              <article>
+                <Truck />
+                <small>Tomorrow deliveries</small>
+                <strong>{stats.tomorrowCount}</strong>
+              </article>
+              <article>
+                <ClipboardList />
+                <small>Pending fulfillment</small>
+                <strong>{stats.pending}</strong>
+              </article>
+              <article>
+                <Users />
+                <small>Registered customers</small>
+                <strong>{stats.customers}</strong>
+              </article>
+              <article>
+                <Package />
+                <small>Published products</small>
+                <strong>{stats.publishedProducts}</strong>
+              </article>
+              <article>
+                <Boxes />
+                <small>Low stock (&lt; 2kg)</small>
+                <strong>{stats.lowStockProducts}</strong>
+              </article>
+            </div>
+            <div className="admin-grid">
+              <section className="form-card">
+                <h2>Recent Orders</h2>
+                <div className="table-scroller">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Reference</th>
+                        <th>Delivery</th>
+                        <th>Status</th>
+                        <th>Payment</th>
+                        <th>Total</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {data.orders.slice(0, 10).map(o => (
+                        <tr key={o.id}>
+                          <td>{o.reference}</td>
+                          <td>{o.deliveryDate}</td>
+                          <td>{o.status.replaceAll('_', ' ')}</td>
+                          <td>{o.paymentStatus}</td>
+                          <td>{formatInr(o.totalPaise)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  {!data.orders.length && <p className="table-empty">No orders placed yet.</p>}
+                </div>
+              </section>
+              <section className="form-card">
+                <h2>Storefront Status</h2>
+                <p className="admin-kpi">{stats.publishedProducts}</p>
+                <p>
+                  {stats.publishedProducts
+                    ? 'active products live on the customer website.'
+                    : 'No products published yet. Open Products to add and publish fish.'}
+                </p>
+                <div className="form-actions">
+                  <button className="btn primary" onClick={() => setSection('products')}>
+                    Manage Products
+                  </button>
+                  <button className="btn secondary" onClick={() => setSection('delivery')}>
+                    Service Areas ({data.delivery.zones.filter(z => z.active).length})
+                  </button>
+                </div>
+              </section>
+            </div>
+          </>
+        ) : section === 'products' ? (
+          <ProductManagementPanel
+            supabase={supabase}
+            products={data.catalog.products}
+            categories={data.catalog.categories}
+            preparationOptions={data.catalog.preparationOptions}
+            onSaved={load}
+            notify={notify}
+          />
+        ) : section === 'combos' ? (
+          <ComboPacksPanel supabase={supabase} products={data.catalog.products} notify={notify} />
+        ) : section === 'categories' ? (
+          <CategoryPanel
+            supabase={supabase}
+            categories={data.catalog.categories}
+            products={data.catalog.products}
+            onSaved={load}
+            notify={notify}
+          />
+        ) : section === 'inventory' ? (
+          <InventoryPanel
+            supabase={supabase}
+            products={data.catalog.products}
+            onSaved={load}
+            notify={notify}
+          />
+        ) : section === 'orders' ? (
+          <OrderPanel supabase={supabase} orders={data.orders} onSaved={load} notify={notify} />
+        ) : section === 'delivery' ? (
+          <DeliveryPanel
+            supabase={supabase}
+            zones={data.delivery.zones}
+            localities={data.delivery.localities}
+            closures={data.delivery.closures}
+            capacityOverrides={data.delivery.capacityOverrides}
+            operating={data.operatingSettings}
+            onSaved={load}
+            notify={notify}
+          />
+        ) : section === 'offers' ? (
+          <OffersBannersPanel
+            supabase={supabase}
+            banners={data.banners}
+            coupons={data.coupons}
+            pendingMigrations={data.pendingMigrations}
+            onSaved={load}
+            notify={notify}
+          />
+        ) : section === 'customers' ? (
+          <CustomersOperationsPanel supabase={supabase} data={data} onSaved={load} notify={notify} />
+        ) : section === 'content' ? (
+          <WebsiteContentSettingsPanel supabase={supabase} data={data} onSaved={load} notify={notify} />
+        ) : section === 'reports' ? (
+          <ReportsPanel orders={data.orders} products={data.catalog.products} />
+        ) : section === 'analytics' && isSuperAdmin ? (
+          <AnalyticsSuppliersPanel supabase={supabase} notify={notify} />
+        ) : section === 'staff' && isSuperAdmin ? (
+          <StaffPanel supabase={supabase} notify={notify} />
+        ) : section === 'features' && isSuperAdmin ? (
+          <FeatureControlsPanel
+            supabase={supabase}
+            featureFlags={data.featureFlags}
+            onSaved={load}
+            notify={notify}
+          />
+        ) : section === 'audit' && isSuperAdmin ? (
+          <AuditLogsPanel supabase={supabase} />
+        ) : section === 'health' && isSuperAdmin ? (
+          <SystemHealthPanel supabase={supabase} />
+        ) : (
+          <section className="form-card">
+            <h2>Access Restricted</h2>
+            <p className="admin-empty">You do not have permission to view this section.</p>
+          </section>
+        )}
+      </main>
+      {toast && (
+        <div className="toast" role="status">
+          {toast}
+        </div>
+      )}
+    </div>
+  )
+}

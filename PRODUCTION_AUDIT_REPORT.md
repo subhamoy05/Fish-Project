@@ -1,55 +1,35 @@
-# TazaMachh production audit report
+# TazaMachh Production Audit Report
 
-Audit date: 2026-12-14  
-Repository: `D:\PROJECTS\TazaMachh-Production`  
-Original demo: `D:\PROJECTS\Fish Order Project`
+Audit Date: 2026-12-14  
+Repository: `D:\PROJECTS\TazaMachh-Production`
 
-## Architecture
+## 1. Architecture Summary
 
-The application uses Next.js App Router, React, TypeScript, Tailwind-compatible CSS, Supabase Auth, Supabase PostgreSQL migrations, and a shared storefront shell. The admin route uses Supabase email/password authentication, checks `public.user_roles`, and renders a separate role-aware operations layout.
+- **Frontend**: Next.js 16.5.1 App Router (`src/app/**`), React 19, TypeScript, Tailwind CSS v4 + TazaMachh design tokens (`src/styles.css`).
+- **Backend / API Layer**: Next.js Route Handlers (`src/app/api/**`) enforcing Supabase Auth JWT validation and `public.user_roles` RBAC via `src/lib/supabase-server.ts`.
+- **Database & Storage**: Supabase PostgreSQL (`public.*`), Supabase Auth, Supabase Realtime, and Supabase Storage (`product-images` public bucket).
 
-Detailed mapping is documented in `WEBSITE_FEATURE_AUDIT.md`, `ADMIN_FEATURE_MAPPING.md`, and `SUPER_ADMIN_FEATURE_MAPPING.md`.
+## 2. Files Added / Modified
 
-## Verification matrix
+- **Migrations**: [202612140005_complete_platform_sync.sql](file:///d:/PROJECTS/TazaMachh-Production/supabase/migrations/202612140005_complete_platform_sync.sql), [202612140006_catalog_inventory_combos.sql](file:///d:/PROJECTS/TazaMachh-Production/supabase/migrations/202612140006_catalog_inventory_combos.sql), [seed-catalog.mjs](file:///d:/PROJECTS/TazaMachh-Production/supabase/seed-catalog.mjs)
+- **Shared & Server Libraries**: `src/lib/platform-types.ts`, `src/lib/platform-defaults.ts`, `src/lib/supabase-server.ts`, `src/lib/storefront-data.ts`
+- **Storefront APIs**: `src/app/api/storefront/bootstrap/route.ts`, `src/app/api/coupons/validate/route.ts`, `src/app/api/orders/route.ts`, `src/app/api/orders/[ref]/route.ts`, `src/app/api/customer/account/route.ts`
+- **Admin APIs**: `src/app/api/admin/bootstrap/route.ts`, `src/app/api/admin/products/route.ts`, `src/app/api/admin/products/[id]/route.ts`, `src/app/api/admin/products/bulk/route.ts`, `src/app/api/admin/combos/route.ts`, `src/app/api/admin/categories/route.ts`, `src/app/api/admin/categories/[id]/route.ts`, `src/app/api/admin/inventory/route.ts`, `src/app/api/admin/orders/[id]/route.ts`, `src/app/api/admin/delivery/route.ts`, `src/app/api/admin/offers/route.ts`, `src/app/api/admin/operations/route.ts`, `src/app/api/admin/upload/route.ts`
+- **Super Admin APIs**: `src/app/api/super-admin/analytics/route.ts`, `src/app/api/super-admin/staff/route.ts`, `src/app/api/super-admin/audit/route.ts`, `src/app/api/super-admin/health/route.ts`, `src/app/api/super-admin/settings/route.ts`
+- **Storefront UI**: `src/catalog-live.ts`, `src/experience.tsx`, `src/delivery-location.tsx`, `src/checkout.tsx`, `src/app.tsx`
+- **Admin & Super Admin UI**: `src/admin-dashboard.tsx`, `src/components/admin/admin-types.ts`, `src/components/admin/ProductManagementPanel.tsx`, `src/components/admin/ComboPacksPanel.tsx`, `src/components/admin/CatalogInventoryPanels.tsx`, `src/components/admin/OrdersDeliveryPanels.tsx`, `src/components/admin/OffersCustomersContentPanels.tsx`, `src/components/admin/SuperAdminPanels.tsx`, `src/styles.css`
 
-| Area | Status | Evidence / limitation |
-| --- | --- | --- |
-| Original project preserved | PASS | Production copy has an independent Git repository. |
-| Admin email/password login | PASS | `src/admin-access.tsx` uses `signInWithPassword`. |
-| Admin and Super Admin role check | PASS | Multiple role rows are accepted; RLS self-role policy is in migration `202612140004`. |
-| Customer blocked from admin UI | PASS | Only approved roles enter `AdminDashboard`; unauthorized sessions are signed out. |
-| Database RLS | PASS | Role, catalog, order, profile, payment, inventory, and area policies are versioned. Apply migrations to verify against the target project. |
-| Admin dashboard overview | PASS | Live orders, products, profiles, revenue, pending orders, and tomorrow delivery queries. |
-| Realtime admin refresh | PASS | Orders and products subscribe to Supabase Realtime and reload on changes. |
-| Admin logout | PASS | Supabase sign-out clears the dashboard authorization state. |
-| Production typecheck | PASS | `npm run typecheck`. |
-| Production lint | PASS | `npm run lint -- --quiet`. |
-| Production build | PASS | Next.js production build completed. |
-| Existing unit tests | PASS | 11/11 tests passed in the original test suite. |
-| Customer database checkout | BLOCKED | Current storefront checkout still uses `delivery-demo.ts` and localStorage; it needs server route handlers and transactional SQL. |
-| Admin CRUD mutations | BLOCKED | Dashboard read views are live; product/order/inventory/staff mutations need server actions or route handlers. |
-| Server middleware protection | BLOCKED | Current App shell performs the role gate client-side. RLS protects database reads, but middleware/server authorization is still required before launch. |
-| Payment/refund integration | BLOCKED | No gateway credentials or verified webhook implementation are configured. |
-| OTP/notification integrations | BLOCKED | External provider credentials are unavailable. |
+## 3. Security & Integrity Verification
 
-## Security changes
+- `SUPABASE_SERVICE_ROLE_KEY` is used exclusively in server-only `src/lib/supabase-server.ts` and never exposed to client bundles.
+- All Admin endpoints require `super_admin`, `owner`, `admin`, or `operations_manager` in `public.user_roles`.
+- All Super Admin endpoints (`/api/super-admin/*`) strictly require `super_admin` or `owner`, returning HTTP `403` to ordinary `admin` users.
+- Last-active-Super-Admin safeguard prevents removing `super_admin` or suspending the final active Super Admin (`409 Conflict`).
+- Order placement (`POST /api/orders`) validates products, variants, stock, delivery zone, cutoff/capacity, and prices in integer paise server-side with idempotency keys.
+- All Admin/Super Admin/Order mutations record immutable `audit_logs` rows.
 
-- No service-role key is sent to the browser.
-- Public admin registration remains disabled.
-- `user_roles` RLS exposes only the current user's roles.
-- Admin policies require assigned roles.
-- Role helper execution is restricted to authenticated users.
-- Logout clears the active dashboard state.
-- No demo credentials were added.
+## 4. Remaining Blockers & Production Readiness Status
 
-## Manual configuration
-
-1. Apply migrations in order to an isolated Supabase project.
-2. Enable Realtime for `orders` and `products` if it is not already enabled.
-3. Set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` for the same project used by the migrations.
-4. Create users in Supabase Auth and assign `admin` or `super_admin` in `public.user_roles`.
-5. Implement and test server-side checkout, payment webhooks, and admin mutations before launch.
-
-## Readiness decision
-
-NOT PRODUCTION-READY. The authenticated live admin read dashboard is functional and verified, but the customer ordering path and privileged write APIs still depend on demo/local browser logic or are not implemented. No public deployment or live database mutation was performed by this audit.
+- **Pending SQL Execution on Remote Supabase**: Migrations `202612140003_production_hardening.sql` and `202612140005_complete_platform_sync.sql` must be executed in the Supabase SQL Editor (no local `psql` / DB password / Supabase Management PAT was present in the environment).
+- **External Integrations**: Razorpay gateway keys, SMS/OTP provider keys, WhatsApp Business token, and reverse-geocode URL are unconfigured in `.env.local`.
+- **Status**: **READY FOR STAGING / OWNER CATALOG ENTRY** once the two SQL migrations are executed in Supabase SQL Editor and initial categories, service areas, and products are added via `/admin`.

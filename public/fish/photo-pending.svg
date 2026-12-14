@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 480" role="img" aria-label="Product photograph pending">
+  <rect width="640" height="480" fill="#edf5f4"/>
+  <g fill="none" stroke="#587775" stroke-width="4" stroke-linejoin="round"><path d="M264 190h30l8-12h36l8 12h30v68H264z"/><circle cx="320" cy="224" r="20"/></g>
+  <text x="320" y="300" text-anchor="middle" font-family="sans-serif" font-size="22" fill="#355957">Product photograph pending</text>
+</svg>

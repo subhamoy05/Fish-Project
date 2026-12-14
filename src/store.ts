@@ -49,8 +49,9 @@ export function delivery(now: Date, cutoff: string) {
 export const dateLabel = (date: string) => new Intl.DateTimeFormat('en-IN', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(date + 'T00:00:00Z'))
 export function useStored<T>(key: string, initial: T) {
   const [value, setValue] = useState<T>(initial)
-  const hydrated = useRef(false)
+  const skipWrite = useRef(true)
   useEffect(() => {
+    skipWrite.current = true
     try {
       const saved = window.localStorage.getItem('freshcatch:' + key)
       if (saved !== null) {
@@ -58,9 +59,14 @@ export function useStored<T>(key: string, initial: T) {
         setValue(JSON.parse(saved) as T)
       }
     } catch { /* fall back to the deterministic initial value */ }
-    hydrated.current = true
   }, [key])
-  useEffect(() => { if (hydrated.current) window.localStorage.setItem('freshcatch:' + key, JSON.stringify(value)) }, [key, value])
+  useEffect(() => {
+    if (skipWrite.current) {
+      skipWrite.current = false
+      return
+    }
+    window.localStorage.setItem('freshcatch:' + key, JSON.stringify(value))
+  }, [key, value])
   return [value, setValue] as const
 }
 

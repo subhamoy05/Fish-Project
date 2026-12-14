@@ -1,16 +1,12 @@
-# Super Admin feature mapping
+# Super Admin Feature Mapping
 
-Super Admin is a system-level role stored in `public.user_roles`. The current dashboard exposes additional staff and activity navigation only to this role; database policies remain the final authorization boundary.
+Route: `/admin` (Super Admin sections)  
+Authorized Roles: `super_admin`, `owner` ONLY (ordinary `admin` and `operations_manager` receive HTTP `403 Forbidden` from `/api/super-admin/*`).
 
-| System responsibility | Data/control surface | Status |
-| --- | --- | --- |
-| Admin account management | Supabase Auth users plus `user_roles` | Requires server-only account-management endpoint; no public registration |
-| Role assignment | `user_roles`, protected audit entry | RLS foundation present; guarded mutation pending |
-| Business configuration | `business_settings`, `service_areas` | Tables and policies present; management UI pending |
-| System analytics | Orders, payments, profiles, inventory | Live overview reads present; historical reports pending |
-| Audit monitoring | `audit_logs` | Table and admin read policy present; mutation hooks pending |
-| Security controls | Auth settings, role changes, session handling | Manual Supabase configuration and server controls required |
-| Content controls | Products, categories, offers, notifications | Tables/policies partly present; CRUD UI pending |
-
-The last active Super Admin must be protected by a server-side transaction that rejects suspension or removal when it would leave zero active Super Admins. That safeguard is not yet implemented and is a launch blocker.
-
+| Super Admin Module | Component | Server API | Capabilities & Safeguards |
+| --- | --- | --- | --- |
+| Admin & Staff Accounts | `src/components/admin/SuperAdminPanels.tsx` (`StaffPanel`) | `GET/POST/PATCH /api/super-admin/staff` | Provision new staff Auth accounts, assign/update roles (`super_admin`, `owner`, `admin`, `operations_manager`, `delivery_staff`, `customer`), suspend/reactivate accounts, **last-active-Super-Admin protection** (`409 Conflict` if removing/suspending last active `super_admin`) |
+| Feature Controls | `src/components/admin/SuperAdminPanels.tsx` (`FeatureControlsPanel`) | `PATCH /api/super-admin/settings` | Toggle Reviews, Coupons, Customer Accounts, Wishlist, and Storefront Maintenance Mode + Message |
+| Activity & Audit Logs | `src/components/admin/SuperAdminPanels.tsx` (`AuditLogsPanel`) | `GET /api/super-admin/audit` | Searchable immutable `audit_logs` feed recording product, category, inventory, order, delivery, offer, settings, and staff mutations |
+| System Health & Diagnostics | `src/components/admin/SuperAdminPanels.tsx` (`SystemHealthPanel`) | `GET /api/super-admin/health` | Live table presence & row-count check across all 19 public tables, pending migration detection, Storage bucket verification, and env check (no secrets exposed) |
+| Full Admin Oversight | All Admin Modules | `/api/admin/*` | Super Admin has full access to inspect and manage all Admin-controlled business records |

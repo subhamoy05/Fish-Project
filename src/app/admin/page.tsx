@@ -1,5 +1,5 @@
-import { StorefrontShell } from '../../components/layout/StorefrontShell'
+import { AdminAccess } from '../../admin-access'
 
 export default function AdminPage() {
-  return <StorefrontShell />
+  return <AdminAccess />
 }
