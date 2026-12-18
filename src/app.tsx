@@ -16,7 +16,7 @@ import { supabaseBrowser } from './lib/supabase-browser'
 import type { HomepageBanner, WebsiteContentConfig } from './lib/platform-types'
 import { Link, NavLink } from './components/shared/Link'
 import { useParams, usePathname, useRouter, useSearchParams } from 'next/navigation'
-import { motion, useReducedMotion } from 'framer-motion'
+import { motion } from 'framer-motion'
 import {
   ArrowDown,
   ArrowLeft,
@@ -54,8 +54,12 @@ import { money, weight, lineTotal, dateLabel, useStored, defaultWindow } from '.
 import type { Line } from './store'
 import { Overlay } from './ui'
 import { CategoryLinks, CutArt, FishImage, Journey, OrderHistory, Reviews, type CustomerOrderSummary } from './experience'
-import { InteractiveWaterBackground } from './pond'
 import { CustomerAuthFlow } from './components/auth/CustomerAuthFlow'
+import { AnnouncementBar } from './components/storefront/AnnouncementBar'
+import { MobileBottomNavigation } from './components/storefront/MobileBottomNavigation'
+import { HeroBanner } from './components/storefront/HeroBanner'
+import { PromotionalBanner } from './components/storefront/PromotionalBanner'
+import { OceanFreshFooter } from './components/storefront/Footer'
 import {
   CustomerAccountDashboard,
   type CustomerAccountData,
@@ -71,6 +75,24 @@ function Brand() {
     <Link to="/" className="brand">
       <img src="/tazamachh.png" width={2172} height={724} alt="TazaMachh home. Order Today. Fresh Tomorrow." />
     </Link>
+  )
+}
+
+function AnnouncementMarquee({ messages }: { messages: string[] }) {
+  const [paused, setPaused] = useState(false)
+  return (
+    <div className="announcement-marquee" data-paused={paused}>
+      <div className="announcement-marquee-viewport" aria-label={messages.join('. ')}>
+        <div className="announcement-marquee-track">
+          {[0, 1].map(copy => (
+            <div className="announcement-marquee-group" aria-hidden={copy === 1} key={copy}>
+              {messages.map((message, index) => <span key={`${copy}-${index}`}>{message}<i aria-hidden="true" /></span>)}
+            </div>
+          ))}
+        </div>
+      </div>
+      <button type="button" className="announcement-pause" onClick={() => setPaused(!paused)} aria-label={paused ? 'Play announcements' : 'Pause announcements'}>{paused ? 'Play' : 'Pause'}</button>
+    </div>
   )
 }
 
@@ -211,6 +233,17 @@ function ProductCard({
             <Search size={17} />
           </button>
         </div>
+        {commerce.open && available && (
+          <div className="photo-purchase">
+            {line ? (
+              <Counter value={line.qty} set={n => commerce.change(line.id, n)} name={product.name + ' quantity'} />
+            ) : (
+              <button className="photo-add" onClick={() => add(product, grams, cut, 1)} aria-label={'Add ' + product.name + ' to cart'}>
+                ADD <Plus size={16} />
+              </button>
+            )}
+          </div>
+        )}
       </div>
       <div className="product-body">
         <div className="product-name">
@@ -248,17 +281,7 @@ function ProductCard({
             <button className="btn secondary" onClick={commerce.selectLocation}>
               Choose Location
             </button>
-          ) : line ? (
-            <Counter value={line.qty} set={n => commerce.change(line.id, n)} name={product.name + ' quantity'} />
-          ) : (
-            <button
-              className="btn primary"
-              disabled={!commerce.open || !available}
-              onClick={() => add(product, grams, cut, 1)}
-            >
-              <Plus size={15} /> Add to Cart
-            </button>
-          )}
+          ) : !available ? <span className="card-unavailable">Unavailable</span> : null}
         </div>
         <small className="portion-price">
           {money(lineTotal({ id: '', product, grams, cut, qty: line?.qty ?? 1 }))}
@@ -312,7 +335,7 @@ function ProductDetail({
             alt={[product.name, product.bn].join(' / ')}
             eager
           />
-          <span>
+          <span className="announcement-copy min-w-0">
             <Search size={18} />
           </span>
         </button>
@@ -579,12 +602,6 @@ function Landing({
   remaining: number | null
   reviewsEnabled: boolean
 }) {
-  const rawReduce = useReducedMotion()
-  const [mounted, setMounted] = useState(false)
-  useEffect(() => {
-    setMounted(true)
-  }, [])
-  const reduce = mounted && Boolean(rawReduce)
   const featured = products.filter(p => p.featured)
   const catchList = (featured.length ? featured : products).slice(0, 8)
   const premiumBanner = banners.find(b => b.placement === 'premium_section')
@@ -592,44 +609,48 @@ function Landing({
 
   return (
     <>
-      <InteractiveWaterBackground>
-        <section className="hero wrap">
-          <motion.div
-            className="hero-copy"
-            initial={reduce ? false : { opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.5 }}
-          >
-            <div className="hero-kicker">
-              <span /> {content.hero.kicker}
-            </div>
-            <h1>
-              {content.hero.headlinePrefix}
-              <br />
-              <em>{content.hero.headlineEmphasis}</em>
-            </h1>
-            <p>{content.hero.subtitle}</p>
-            <div className="hero-actions">
-              <Link className="btn primary" to={content.hero.primaryCtaHref}>
-                {content.hero.primaryCtaLabel} <ArrowRight size={18} />
-              </Link>
-              <Link className="btn secondary" to={content.hero.secondaryCtaHref}>
-                {content.hero.secondaryCtaLabel} <ArrowDown size={16} />
-              </Link>
-            </div>
-            <div className="hero-window">
-              <Truck size={19} />
-              <span>
-                Next delivery <strong>{commerce.date ? dateLabel(commerce.date) : 'Choose location'}</strong>
-                <small>{commerce.window}</small>
-              </span>
-            </div>
-          </motion.div>
-          <Link className="pond-scroll" to="/#categories" aria-label="Scroll to fish categories">
-            <ChevronDown size={22} aria-hidden="true" />
-          </Link>
-        </section>
-      </InteractiveWaterBackground>
+      <HeroBanner
+        deliveryLabel={commerce.date ? `Next delivery: ${dateLabel(commerce.date)} (${commerce.window})` : content.hero.kicker}
+        acceptingOrders={commerce.open}
+        heroImageSrc="/fish/editorial-hero.webp"
+        onShopClick={() => {
+          const el = document.getElementById('catch')
+          if (el) el.scrollIntoView({ behavior: 'smooth' })
+        }}
+      />
+      <PromotionalBanner
+        items={[
+          {
+            id: 'todays-offers',
+            title: "Today's Offers",
+            subtitle: 'Genuine savings on fresh daily catch.',
+            ctaLabel: 'Shop Offers',
+            imageSrc: '/fish/rohu.webp',
+            imageAlt: "Today's fresh fish offers",
+            badgeText: offerBanner?.eyebrow || 'Fresh Deals',
+            onAction: () => { window.location.href = '/shop' },
+          },
+          {
+            id: 'family-combos',
+            title: 'Family Combos',
+            subtitle: 'Curated packs for effortless family meals.',
+            ctaLabel: 'Explore Combos',
+            imageSrc: '/fish/katla.webp',
+            imageAlt: 'Family fish combo packs',
+            onAction: () => { window.location.href = '/shop' },
+          },
+          {
+            id: 'premium-catch',
+            title: 'Premium Catch',
+            subtitle: 'Handpicked Hilsa, Bhetki & jumbo prawns.',
+            ctaLabel: 'View Premium',
+            imageSrc: '/fish/hilsa.webp',
+            imageAlt: 'Premium fresh seafood catch',
+            badgeText: premiumBanner?.eyebrow || 'Chef Choice',
+            onAction: () => { window.location.href = '/shop' },
+          },
+        ]}
+      />
       <section className="trust" aria-label="What to expect">
         <div className="wrap trust-grid">
           {content.trustBadges.map(badge => {
@@ -1316,6 +1337,9 @@ export function App() {
   const [drawer, setDrawer] = useState(false)
   const [quick, setQuick] = useState<StorefrontProduct>()
   const [search, setSearch] = useState(false)
+  const [searchFocused, setSearchFocused] = useState(false)
+  const [searchText, setSearchText] = useState('')
+  const [searchHint, setSearchHint] = useState(0)
   const [menu, setMenu] = useState(false)
   const [account, setAccount] = useState(false)
   const [locationPicker, setLocationPicker] = useState(false)
@@ -1516,6 +1540,28 @@ export function App() {
   }, [])
 
   useEffect(() => {
+    const targets = document.querySelectorAll<HTMLElement>('.ocean-hero-shell, .premium-section, .offer')
+    const observer = new IntersectionObserver(entries => {
+      entries.forEach(entry => entry.target.toggleAttribute('data-motion-visible', entry.isIntersecting))
+    }, { threshold: 0.05 })
+    targets.forEach(target => observer.observe(target))
+    const updateVisibility = () => document.body.toggleAttribute('data-motion-hidden', document.hidden)
+    document.addEventListener('visibilitychange', updateVisibility)
+    updateVisibility()
+    return () => {
+      observer.disconnect()
+      document.removeEventListener('visibilitychange', updateVisibility)
+      document.body.removeAttribute('data-motion-hidden')
+    }
+  }, [home])
+
+  useEffect(() => {
+    if (search && (searchFocused || searchText)) return
+    const timer = window.setInterval(() => setSearchHint(index => (index + 1) % 6), 3000)
+    return () => window.clearInterval(timer)
+  }, [search, searchFocused, searchText])
+
+  useEffect(() => {
     if (!toast) return
     const timer = setTimeout(() => setToast(undefined), 2700)
     return () => clearTimeout(timer)
@@ -1551,6 +1597,7 @@ export function App() {
     product: allProducts.find(p => p.id === line.product.id || p.uuid === (line.product as StorefrontProduct).uuid) ?? line.product,
   }))
   const count = lines.reduce((sum, line) => sum + line.qty, 0)
+  const cartSubtotal = lines.reduce((sum, line) => sum + lineTotal(line), 0)
   const unavailableLines = new Set(lines.filter(line => {
     const product = allProducts.find(p => p.id === line.product.id)
     const variant = product?.variants.find(v => v.active && v.grams === line.grams)
@@ -1656,38 +1703,39 @@ export function App() {
 
   const maintenance = !admin && live.data.featureFlags.maintenanceMode
   const content = live.data.websiteContent
+  const isCheckout = pathname === '/checkout' || pathname.startsWith('/checkout/')
 
   return (
     <>
       <a href="#main" className="skip">
         Skip to content
       </a>
-      <header ref={headerRef} className={home ? 'site-head immersive-head' : 'site-head'}>
-        <div className="announcement">
-          <Truck size={15} />
-          <span>
-            {content.announcementPrefix} <b>•</b>{' '}
-            {isTomorrow ? content.announcementHighlight : 'Next Available Morning Delivery'}
-          </span>
-          <Link className="announcement-status" to="/#cutoff">
-            <span />
-            {nextDate ? dateLabel(nextDate) : deliveryCtx.operating.storeOpen ? 'Check availability' : 'Store closed'}
-          </Link>
-          <span className="announcement-timer" aria-label="Time until cutoff">
-            {scheduleState
-              ? [
-                  Math.floor(scheduleState.remaining / 3600),
-                  Math.floor(scheduleState.remaining / 60) % 60,
-                  scheduleState.remaining % 60,
-                ]
-                  .map(n => String(n).padStart(2, '0'))
-                  .join(':')
-              : '--:--:--'}
-          </span>
-        </div>
+      {isCheckout ? (
+        <header ref={headerRef} className="site-head checkout-head">
+          <div className="wrap checkout-head-inner">
+            <Link to="/cart" className="checkout-back-link" aria-label="Back to cart">
+              <ArrowLeft size={20} aria-hidden="true" />
+              <span className="checkout-back-text">Cart</span>
+            </Link>
+            <Brand />
+            <div className="checkout-secure-badge" aria-label="Secure Checkout">
+              <ShieldCheck size={16} aria-hidden="true" />
+              <span>Secure Checkout</span>
+            </div>
+          </div>
+        </header>
+      ) : (
+      <header ref={headerRef} className="site-head">
+        <AnnouncementBar
+          messages={[
+            content.announcementPrefix,
+            isTomorrow ? content.announcementHighlight : 'Next Available Morning Delivery',
+            ...content.trustBadges.map(badge => badge.label),
+          ].filter(Boolean)}
+        />
         <div className="wrap navigation">
-          <button className="icon menu-toggle" aria-label="Open navigation" onClick={() => setMenu(true)}>
-            <Menu size={22} />
+          <button className="icon menu-toggle shrink-0" aria-label="Open navigation" aria-expanded={menu} aria-controls="mobile-site-menu" onClick={() => setMenu(true)}>
+            <span className="hamburger-lines" aria-hidden="true"><span /><span /><span /></span>
           </button>
           <Brand />
           <nav aria-label="Main navigation">
@@ -1707,8 +1755,12 @@ export function App() {
           </nav>
           <div className="header-tools">
             <HeaderLocationSelector selection={selection} resolved={resolved} open={selectLocation} />
-            <button className="icon desktop-tool" aria-label="Search" onClick={() => setSearch(true)}>
+            <Link className="icon mobile-account-control shrink-0" to={customerUser ? '/account' : '/login'} aria-label={customerUser ? 'My account' : 'Log in'}>
+              <UserRound size={21} />
+            </Link>
+            <button className="header-search desktop-tool" aria-label="Search fish" onClick={() => setSearch(true)}>
               <Search size={20} />
+              <span key={searchHint} className="search-hint">{['Search for Rohu', 'Search for Hilsa', 'Search for Katla', 'Search for Prawns', 'Search for রুই', 'Search for fresh fish'][searchHint]}</span>
             </button>
             {customerUser ? (
               <div className="account-menu-wrap desktop-tool">
@@ -1772,10 +1824,54 @@ export function App() {
               onClick={() => setDrawer(true)}
             >
               <ShoppingBag size={19} />
-              <b>{count}</b>
+              {count > 0 && <span>{money(cartSubtotal)}</span>}
+              <b key={count} aria-hidden="true">{count}</b>
             </button>
           </div>
+          <button className="mobile-header-search" type="button" onClick={() => setSearch(true)}>
+            <Search size={19} aria-hidden="true" />
+            <span key={searchHint} className="search-hint">{['Search for Rohu', 'Search for Hilsa', 'Search for Katla', 'Search for Prawns', 'Search for রুই', 'Search for fresh fish'][searchHint]}</span>
+          </button>
         </div>
+        <nav aria-label="Category navigation" className="border-t border-[#DCE7F0]/70 bg-white/95">
+          <div className="wrap flex items-center gap-1 overflow-x-auto py-1.5 scrollbar-none">
+            {[
+              { label: 'Home', to: '/' },
+              { label: 'All Fish', to: '/shop' },
+              ...live.data.categories.slice(0, 8).map(c => ({
+                label: c.nameEn,
+                to: `/shop?category=${encodeURIComponent(c.slug)}`,
+              })),
+            ].map(item => {
+              const isActive =
+                item.to === '/'
+                  ? pathname === '/'
+                  : item.to === '/shop'
+                    ? pathname === '/shop' && !searchParams.get('category')
+                    : pathname === '/shop' && searchParams.get('category') === item.to.split('category=')[1]
+              return (
+                <Link
+                  key={item.to}
+                  to={item.to}
+                  className={`relative shrink-0 whitespace-nowrap rounded-lg px-3 py-1.5 text-[13px] font-semibold transition-colors ${
+                    isActive
+                      ? 'text-[#0066CC]'
+                      : 'text-[#64748B] hover:bg-[#EAF6FF]/60 hover:text-[#102A43]'
+                  }`}
+                >
+                  {item.label}
+                  {isActive && (
+                    <motion.span
+                      layoutId="activeCategoryUnderline"
+                      className="absolute inset-x-3 -bottom-1.5 h-0.5 rounded-full bg-[#0066CC]"
+                      transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                    />
+                  )}
+                </Link>
+              )
+            })}
+          </div>
+        </nav>
         {mega && (
           <div
             className="mega-menu"
@@ -1795,13 +1891,14 @@ export function App() {
         )}
         {home && deliveryBanner}
       </header>
-      {!home && deliveryBanner}
+      )}
+      {!home && !isCheckout && deliveryBanner}
       {maintenance && (
         <div className="delivery-banner" role="status">
           <strong>Store Notice:</strong> {live.data.featureFlags.maintenanceMessage}
         </div>
       )}
-      <main id="main" ref={mainRef} className={home ? 'immersive-main' : undefined}>
+      <main id="main" ref={mainRef}>
         <motion.div
           key={pathname}
           initial={home ? false : { opacity: 0 }}
@@ -1934,7 +2031,23 @@ export function App() {
           </Suspense>
         </motion.div>
       </main>
-      <Footer content={content} businessName={deliveryCtx.operating.businessName} />
+      <OceanFreshFooter
+        businessName={live.data.delivery.operating.businessName || 'TazaMachh'}
+        tagline={content.contact.footerTagline || 'Order Today. Fresh Tomorrow.'}
+        email={content.contact.email}
+        phone={content.contact.phone}
+        address={content.contact.location}
+        instagramUrl={content.contact.instagramUrl}
+        whatsappUrl={content.contact.whatsappUrl}
+        deliveryAreas={live.data.delivery.zones.filter(z => z.active).map(z => z.name)}
+        onSelectLocation={selectLocation}
+      />
+      {!admin && pathname !== '/checkout' && count > 0 && (
+        <Link className="mobile-cart-summary" to="/cart" aria-label={`View cart: ${count} items, ${money(cartSubtotal)} subtotal`}>
+          <span>{count} {count === 1 ? 'item' : 'items'} · {money(cartSubtotal)}</span>
+          <strong>View Cart <ArrowRight size={17} aria-hidden="true" /></strong>
+        </Link>
+      )}
       {!admin && (
         <nav className="mobile-nav" aria-label="Mobile navigation">
           <NavLink end to="/">
@@ -1953,10 +2066,10 @@ export function App() {
             <UserRound size={19} />
             {customerUser ? 'Account' : 'Login'}
           </NavLink>
-          <NavLink to="/cart">
-            <ShoppingBag size={19} />
-            Cart ({count})
-          </NavLink>
+          <button type="button" onClick={() => setSearch(true)}>
+            <Search size={19} />
+            Search
+          </button>
         </nav>
       )}
       <Overlay
@@ -1995,7 +2108,7 @@ export function App() {
           >
             <label className="field">
               Search by English or Bengali name
-              <input type="search" name="q" placeholder="Try Rohu or রুই" autoFocus />
+              <input type="search" name="q" value={searchText} onChange={e => setSearchText(e.target.value)} onFocus={() => setSearchFocused(true)} onBlur={() => setSearchFocused(false)} placeholder={['Search for Rohu', 'Search for Hilsa', 'Search for Katla', 'Search for Prawns', 'Search for রুই', 'Search for fresh fish'][searchHint]} autoFocus />
             </label>
             <button className="btn primary">
               <Search size={18} /> Search
@@ -2005,7 +2118,7 @@ export function App() {
       )}
       {menu && (
         <Overlay title="TazaMachh" side onClose={() => setMenu(false)}>
-          <nav className="mobile-menu" aria-label="Site navigation">
+          <nav className="mobile-menu" id="mobile-site-menu" aria-label="Site navigation">
             {[
               ['/', 'Home'],
               ['/shop', 'Shop Fish'],
@@ -2089,6 +2202,16 @@ export function App() {
           onClose={dismissLocation}
           onUnsupported={pin => setSelection({pin, unsupported: true})}
           onConfirm={choice => { setSelection(choice); dismissLocation() }}
+        />
+      )}
+      {!admin && !isCheckout && (
+        <MobileBottomNavigation
+          activePath={pathname || '/'}
+          cartCount={count}
+          cartTotal={cartSubtotal}
+          onNavigate={path => router.push(path)}
+          onOpenCart={() => setDrawer(true)}
+          onOpenSearch={() => setSearch(true)}
         />
       )}
       {toast && (

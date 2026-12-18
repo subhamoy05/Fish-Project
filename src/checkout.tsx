@@ -4,8 +4,8 @@ import { PREP_LABEL_MAP } from './lib/preparation-labels'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from './components/shared/Link'
 import { useParams, useRouter } from 'next/navigation'
-import { motion } from 'framer-motion'
-import { ArrowLeft, ArrowRight, Check, CreditCard, MapPin, ShoppingBag, Tag, Truck } from 'lucide-react'
+import { AnimatePresence, motion } from 'framer-motion'
+import { ArrowLeft, ArrowRight, Check, ChevronDown, CreditCard, Loader2, MapPin, Plus, ShoppingBag, Tag, Truck } from 'lucide-react'
 import { supabaseBrowser } from './lib/supabase-browser'
 import { resolveProductImageSrc } from './lib/platform-defaults'
 import type { PaymentSettingsConfig } from './lib/platform-types'
@@ -105,7 +105,7 @@ export function Checkout({
   })
   const effectiveData = {
     customer: data.customer || customerProfile.fullName || '',
-    phone: data.phone || customerProfile.mobile.replace(/^\+91/, '') || '',
+    phone: (data.phone || customerProfile.mobile || '').replace(/^\+91/, '').replace(/^0(?=\d{10}$)/, ''),
     email: data.email || customerUser?.email || '',
   }
 
@@ -124,11 +124,40 @@ export function Checkout({
   const [appliedCoupon, setAppliedCoupon] = useState<{ code: string; discountPaise: number } | null>(null)
   const [couponMessage, setCouponMessage] = useState('')
   const [error, setError] = useState('')
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
+  const [summaryOpen, setSummaryOpen] = useState(false)
   const [preferred, setPreferred] = useState('')
   const [reviewedDestination, setReviewedDestination] = useState('')
   const [pending, setPending] = useState(false)
   const busy = useRef(false)
+  const checkoutTopRef = useRef<HTMLElement>(null)
+  const formRef = useRef<HTMLFormElement>(null)
   const [idempotencyKey] = useState(() => crypto.randomUUID())
+
+  const totalItems = lines.reduce((sum, l) => sum + l.qty, 0)
+
+  const goToStep = useCallback((nextStep: number) => {
+    setStep(nextStep)
+    setError('')
+    setFieldErrors({})
+    requestAnimationFrame(() => {
+      if (checkoutTopRef.current) {
+        checkoutTopRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      } else {
+        window.scrollTo({ top: 0, behavior: 'smooth' })
+      }
+    })
+  }, [])
+
+  const focusField = useCallback((name: string) => {
+    requestAnimationFrame(() => {
+      const el = formRef.current?.querySelector<HTMLElement>(`[name="${name}"]`)
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+        el.focus({ preventScroll: true })
+      }
+    })
+  }, [])
 
   const resolved = resolveLiveDestination(deliveryCtx, destination)
   const scheduleResult = computeLiveSchedule(deliveryCtx, time, resolved)
@@ -195,12 +224,11 @@ export function Checkout({
   }
 
   return (
-    <section className="wrap page">
-      <Link className="text-link back" to="/cart">
-        <ArrowLeft size={17} /> Back to cart
-      </Link>
-      <h1>Checkout</h1>
-      <p>Verified order &amp; morning delivery scheduling</p>
+    <section ref={checkoutTopRef} className="wrap page checkout-page">
+      <div className="checkout-intro">
+        <h1>Checkout</h1>
+        <p>Verified order &amp; morning delivery scheduling</p>
+      </div>
       {!lines.length ? (
         <div className="empty">
           <ShoppingBag />
@@ -223,24 +251,46 @@ export function Checkout({
                 </button>
               </div>
             )}
-            <ol className="progress">
-              {['Your details', 'Delivery address', 'Review & payment'].map((label, i) => (
-                <li
-                  className={i === step ? 'current' : i < step ? 'done' : ''}
-                  key={label}
-                  aria-current={i === step ? 'step' : undefined}
-                >
-                  <span>{i < step ? <Check size={15} /> : i + 1}</span>
-                  {label}
-                </li>
-              ))}
+            <ol className="progress" aria-label="Checkout steps">
+              {['Customer Details', 'Delivery Address', 'Review & Payment'].map((label, i) => {
+                const isDone = i < step
+                const isCurrent = i === step
+                return (
+                  <li
+                    className={isCurrent ? 'current' : isDone ? 'done' : ''}
+                    key={label}
+                    aria-current={isCurrent ? 'step' : undefined}
+                  >
+                    {isDone ? (
+                      <button
+                        type="button"
+                        className="progress-step-btn"
+                        onClick={() => goToStep(i)}
+                        aria-label={`Return to ${label}`}
+                      >
+                        <motion.span
+                          initial={{ scale: 0.7, opacity: 0.5 }}
+                          animate={{ scale: 1, opacity: 1 }}
+                          transition={{ duration: 0.2 }}
+                        >
+                          <Check size={14} strokeWidth={2.5} />
+                        </motion.span>
+                        <b>{label}</b>
+                      </button>
+                    ) : (
+                      <div className="progress-step-static">
+                        <span>{i + 1}</span>
+                        <b>{label}</b>
+                      </div>
+                    )}
+                  </li>
+                )
+              })}
             </ol>
             <form
+              ref={formRef}
+              noValidate
               className="form-card checkout-form"
-              onInvalid={e => {
-                if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement)
-                  setError(e.target.validationMessage)
-              }}
               onSubmit={async e => {
                 e.preventDefault()
                 if (busy.current) return
@@ -249,32 +299,53 @@ export function Checkout({
                   return
                 }
                 if (step === 0) {
-                  if (!effectiveData.customer.trim() || !/^[6-9]\d{9}$/.test(effectiveData.phone.trim())) {
-                    setError('Enter your full name and a valid 10-digit Indian mobile number.')
+                  const nextErrors: Record<string, string> = {}
+                  if (!effectiveData.customer.trim()) {
+                    nextErrors.customer = 'Please enter your full name.'
+                  }
+                  if (!/^[6-9]\d{9}$/.test(effectiveData.phone.trim())) {
+                    nextErrors.phone = 'Enter a valid 10-digit Indian mobile number.'
+                  }
+                  if (effectiveData.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(effectiveData.email.trim())) {
+                    nextErrors.email = 'Enter a valid email address.'
+                  }
+                  if (Object.keys(nextErrors).length > 0) {
+                    setFieldErrors(nextErrors)
+                    setError('Please fix the highlighted details to continue.')
+                    const firstKey = Object.keys(nextErrors)[0]
+                    focusField(firstKey)
                     return
                   }
+                  setFieldErrors({})
                   setError('')
-                  setStep(1)
+                  goToStep(1)
                   return
                 }
                 if (!available || !scheduleResult.dates.includes(day)) {
-                  setError('Choose an eligible location and available delivery date.')
+                  setError('Choose an eligible delivery location and available delivery date.')
                   return
                 }
-                if (!selectedAddressId && (!address.house.trim() || !address.street.trim())) {
-                  setStep(1)
-                  setError('Enter your house or flat number and street, or choose a saved address.')
-                  return
+                if (!selectedAddressId) {
+                  const nextErrors: Record<string, string> = {}
+                  if (!address.house.trim()) nextErrors.house = 'Enter your house or flat number.'
+                  if (!address.street.trim()) nextErrors.street = 'Enter your street or road name.'
+                  if (Object.keys(nextErrors).length > 0) {
+                    setFieldErrors(nextErrors)
+                    setError('Enter your house or flat number and street, or choose a saved address.')
+                    focusField(Object.keys(nextErrors)[0])
+                    return
+                  }
                 }
                 if (step === 1) {
                   setReviewedDestination(addressKey)
                   setPreferred(day)
+                  setFieldErrors({})
                   setError('')
-                  setStep(2)
+                  goToStep(2)
                   return
                 }
                 if (reviewedDestination !== addressKey) {
-                  setStep(1)
+                  goToStep(1)
                   setError('The delivery location changed. Review the address before continuing.')
                   return
                 }
@@ -337,41 +408,72 @@ export function Checkout({
                 }
               }}
             >
+              <AnimatePresence mode="wait">
+                <motion.div
+                  key={step}
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -8 }}
+                  transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                  className="checkout-step-body"
+                >
               {step === 0 && (
                 <>
                   <h2>Customer Details</h2>
                   <label className="field">
-                    Full name
+                    <span>Full name <abbr title="required">*</abbr></span>
                     <input
+                      name="customer"
                       required
                       maxLength={100}
                       autoComplete="name"
+                      aria-invalid={Boolean(fieldErrors.customer)}
                       value={effectiveData.customer}
-                      onChange={e => setData({ ...data, customer: e.target.value })}
+                      onChange={e => {
+                        setData({ ...data, customer: e.target.value })
+                        if (fieldErrors.customer) setFieldErrors(prev => ({ ...prev, customer: '' }))
+                      }}
                     />
+                    {fieldErrors.customer && <span className="field-error" role="alert">{fieldErrors.customer}</span>}
                   </label>
                   <label className="field">
-                    Mobile number (10-digit Indian mobile)
-                    <input
-                      required
-                      type="tel"
-                      inputMode="tel"
-                      autoComplete="tel-national"
-                      pattern="[6-9][0-9]{9}"
-                      title="Enter a 10-digit Indian mobile number"
-                      value={effectiveData.phone}
-                      onChange={e => setData({ ...data, phone: e.target.value })}
-                    />
+                    <span>Mobile number <abbr title="required">*</abbr></span>
+                    <div className={`phone-input-wrap ${fieldErrors.phone ? 'has-error' : ''}`}>
+                      <span className="phone-prefix" aria-hidden="true">+91</span>
+                      <input
+                        name="phone"
+                        required
+                        type="tel"
+                        inputMode="numeric"
+                        maxLength={10}
+                        autoComplete="tel-national"
+                        placeholder="10-digit mobile number"
+                        aria-invalid={Boolean(fieldErrors.phone)}
+                        value={effectiveData.phone}
+                        onChange={e => {
+                          setData({ ...data, phone: e.target.value.replace(/\D/g, '').replace(/^0(?=\d{10}$)/, '').slice(0, 10) })
+                          if (fieldErrors.phone) setFieldErrors(prev => ({ ...prev, phone: '' }))
+                        }}
+                      />
+                    </div>
+                    {fieldErrors.phone && <span className="field-error" role="alert">{fieldErrors.phone}</span>}
                   </label>
                   <label className="field">
-                    Email
+                    <span>Email address</span>
                     <input
+                      name="email"
                       type="email"
                       maxLength={254}
                       autoComplete="email"
+                      placeholder="you@example.com"
+                      aria-invalid={Boolean(fieldErrors.email)}
                       value={effectiveData.email}
-                      onChange={e => setData({ ...data, email: e.target.value })}
+                      onChange={e => {
+                        setData({ ...data, email: e.target.value })
+                        if (fieldErrors.email) setFieldErrors(prev => ({ ...prev, email: '' }))
+                      }}
                     />
+                    {fieldErrors.email && <span className="field-error" role="alert">{fieldErrors.email}</span>}
                   </label>
                 </>
               )}
@@ -422,9 +524,24 @@ export function Checkout({
               )}
               {step === 1 && (
                 <>
-                  {savedAddresses.filter(a => !resolved || a.pin === resolved.zone.pin).length > 0 && (
+                      {savedAddresses.filter(a => !resolved || a.pin === resolved.zone.pin).length > 0 && (
                     <div className="saved-address-picker">
-                      <strong>Use a Saved Delivery Address</strong>
+                      <div className="saved-address-header">
+                        <strong>Use a Saved Delivery Address</strong>
+                        {selectedAddressId && (
+                          <button
+                            type="button"
+                            className="text-link add-new-addr-btn"
+                            onClick={() => {
+                              setSelectedAddressId('')
+                              setError('')
+                              setFieldErrors({})
+                            }}
+                          >
+                            <Plus size={15} /> Add new address
+                          </button>
+                        )}
+                      </div>
                       <div className="saved-address-options">
                         {savedAddresses
                           .filter(a => !resolved || a.pin === resolved.zone.pin)
@@ -436,6 +553,7 @@ export function Checkout({
                               onClick={() => {
                                 setSelectedAddressId(selectedAddressId === addr.id ? '' : addr.id)
                                 setError('')
+                                setFieldErrors({})
                               }}
                             >
                               <span>
@@ -454,20 +572,26 @@ export function Checkout({
                   <div className="address-fields">
                     {(
                       [
-                        ['house', 'House or flat number'],
+                        ['house', 'House or flat number *'],
                         ['building', 'Building name (optional)'],
-                        ['street', 'Street or road'],
+                        ['street', 'Street or road *'],
                         ['landmark', 'Landmark (optional)'],
                       ] as const
                     ).map(([key, label]) => (
                       <label className="field" key={key}>
                         {label}
                         <input
+                          name={key}
                           maxLength={140}
                           required={key === 'house' || key === 'street'}
+                          aria-invalid={Boolean(fieldErrors[key])}
                           value={address[key]}
-                          onChange={e => setAddress({ ...address, [key]: e.target.value })}
+                          onChange={e => {
+                            setAddress({ ...address, [key]: e.target.value })
+                            if (fieldErrors[key]) setFieldErrors(prev => ({ ...prev, [key]: '' }))
+                          }}
                         />
+                        {fieldErrors[key] && <span className="field-error" role="alert">{fieldErrors[key]}</span>}
                       </label>
                     ))}
                   </div>
@@ -558,6 +682,8 @@ export function Checkout({
                   </fieldset>
                 </>
               )}
+                </motion.div>
+              </AnimatePresence>
               {error && (
                 <p className="notice" role="alert">
                   {error}
@@ -572,55 +698,120 @@ export function Checkout({
                     type="button"
                     className="btn secondary"
                     disabled={pending}
-                    onClick={() => {
-                      setStep(step - 1)
-                      setError('')
-                    }}
+                    onClick={() => goToStep(step - 1)}
                   >
                     <ArrowLeft size={17} /> Back
                   </button>
                 )}
                 <button
                   className="btn primary"
-                  disabled={pending || !customerUser || (step > 0 && (!available || !!minimumRemaining))}
+                  type={customerUser ? 'submit' : 'button'}
+                  onClick={!customerUser ? openAuth : undefined}
+                  disabled={pending || (step > 0 && (!available || !!minimumRemaining))}
                 >
-                  {pending ? 'Saving order…' : step === 2 ? 'Place Order' : 'Continue'} <ArrowRight size={17} />
+                  {pending && <Loader2 size={17} className="spin" aria-hidden="true" />}
+                  {pending
+                    ? 'Placing order…'
+                    : !customerUser
+                      ? 'Log in to continue'
+                      : step === 2
+                        ? 'Place Order'
+                        : step === 0
+                          ? 'Continue to Delivery Address'
+                          : 'Continue to Payment'}
+                  {!pending && <ArrowRight size={17} />}
                 </button>
               </div>
             </form>
           </div>
           <aside className="summary checkout-summary">
-            <h2>Order Summary</h2>
-            {available && scheduleResult.dates.includes(day) && <Arrival date={day} window={scheduleResult.window} />}
-            <Items lines={lines} />
-            <dl>
-              <div>
-                <dt>Subtotal</dt>
-                <dd>{money(rawSubtotal)}</dd>
+            <button
+              type="button"
+              className="summary-accordion-toggle"
+              aria-expanded={summaryOpen}
+              onClick={() => setSummaryOpen(prev => !prev)}
+            >
+              <span className="summary-accordion-left">
+                <ShoppingBag size={18} aria-hidden="true" />
+                <span>
+                  <strong>Order Summary</strong>
+                  <small>{totalItems} {totalItems === 1 ? 'item' : 'items'}</small>
+                </span>
+              </span>
+              <span className="summary-accordion-right">
+                <b>{money(finalTotal)}</b>
+                <ChevronDown size={18} className={`summary-chevron ${summaryOpen ? 'open' : ''}`} aria-hidden="true" />
+              </span>
+            </button>
+            <div className={`summary-collapsible ${summaryOpen ? 'is-open' : ''}`}>
+              <div className="summary-collapsible-inner">
+                <h2 className="summary-desktop-title">Order Summary</h2>
+                {available && scheduleResult.dates.includes(day) && <Arrival date={day} window={scheduleResult.window} />}
+                <Items lines={lines} />
+                <dl>
+                  <div>
+                    <dt>Subtotal</dt>
+                    <dd>{money(rawSubtotal)}</dd>
+                  </div>
+                  {discountRupees > 0 && (
+                    <div>
+                      <dt>Discount ({appliedCoupon?.code})</dt>
+                      <dd>-{money(discountRupees)}</dd>
+                    </div>
+                  )}
+                  <div>
+                    <dt>Delivery</dt>
+                    <dd>{!resolved ? 'Select location' : fee ? money(fee) : 'Free'}</dd>
+                  </div>
+                  {savings > 0 && (
+                    <div>
+                      <dt>Free delivery savings</dt>
+                      <dd>{money(savings)}</dd>
+                    </div>
+                  )}
+                  <div className="grand">
+                    <dt>{resolved ? 'Total payable' : 'Subtotal before delivery'}</dt>
+                    <dd>{money(finalTotal)}</dd>
+                  </div>
+                </dl>
+                {resolved && <p className="summary-address-note">{completeAddress}</p>}
               </div>
-              {discountRupees > 0 && (
-                <div>
-                  <dt>Discount ({appliedCoupon?.code})</dt>
-                  <dd>-{money(discountRupees)}</dd>
-                </div>
-              )}
-              <div>
-                <dt>Delivery</dt>
-                <dd>{!resolved ? 'Select location' : fee ? money(fee) : 'Free'}</dd>
-              </div>
-              {savings > 0 && (
-                <div>
-                  <dt>Free delivery savings</dt>
-                  <dd>{money(savings)}</dd>
-                </div>
-              )}
-              <div className="grand">
-                <dt>{resolved ? 'Total payable' : 'Subtotal before delivery'}</dt>
-                <dd>{money(finalTotal)}</dd>
-              </div>
-            </dl>
-            {resolved && <p>{completeAddress}</p>}
+            </div>
           </aside>
+        </div>
+      )}
+      {lines.length > 0 && (
+        <div className="checkout-sticky-bar" role="region" aria-label="Checkout action bar">
+          <div className="checkout-sticky-total">
+            <small>{resolved ? 'Total' : 'Subtotal'}</small>
+            <strong>{money(finalTotal)}</strong>
+          </div>
+          <button
+            type="button"
+            className="btn primary checkout-sticky-btn"
+            disabled={pending || (step > 0 && (!available || !!minimumRemaining))}
+            onClick={() => {
+              if (!customerUser) {
+                openAuth()
+                return
+              }
+              formRef.current?.requestSubmit()
+            }}
+          >
+            {pending && <Loader2 size={17} className="spin" aria-hidden="true" />}
+            <span>
+              {pending
+                ? 'Placing order…'
+                : !customerUser
+                  ? 'Log in to continue'
+                  : step === 2
+                    ? 'Place Order'
+                    : step === 0
+                      ? 'Continue to Address'
+                      : 'Continue to Payment'}
+            </span>
+            {!pending && <ArrowRight size={17} aria-hidden="true" />}
+          </button>
         </div>
       )}
     </section>

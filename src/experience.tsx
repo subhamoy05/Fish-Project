@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useState, useSyncExternalStore } from 'react'
 import { matchingFishImage } from './lib/fish-images'
 import { Link } from './components/shared/Link'
-import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
+import { AnimatePresence, motion } from 'framer-motion'
 import {
   ArrowLeft,
   ArrowRight,
@@ -93,13 +93,18 @@ export function CategoryLinks({
 
 const journeyIcons = [ShoppingBag, Fish, Scissors, PackageCheck, Truck] as const
 
+function subscribeReducedMotion(onChange: () => void) {
+  const query = window.matchMedia('(prefers-reduced-motion: reduce)')
+  query.addEventListener('change', onChange)
+  return () => query.removeEventListener('change', onChange)
+}
+
 export function Journey({ content }: { content: WebsiteContentConfig }) {
-  const rawReducedMotion = useReducedMotion()
-  const [mounted, setMounted] = useState(false)
-  useEffect(() => {
-    setMounted(true)
-  }, [])
-  const reducedMotion = mounted && Boolean(rawReducedMotion)
+  const reducedMotion = useSyncExternalStore(
+    subscribeReducedMotion,
+    () => window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+    () => false,
+  )
   const steps = content.journeySteps.length === journeyIcons.length
     ? content.journeySteps : defaultWebsiteContent.journeySteps
   return (

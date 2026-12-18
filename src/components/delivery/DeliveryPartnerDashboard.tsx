@@ -142,7 +142,7 @@ export default function DeliveryPartnerDashboard() {
   }
 
   return (
-    <div className="mx-auto max-w-3xl px-4 py-6 space-y-5">
+    <div className="delivery-partner-screen mx-auto max-w-3xl px-4 py-6 space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-bold text-slate-900">Delivery Partner Dashboard</h1>
@@ -339,7 +339,7 @@ export default function DeliveryPartnerDashboard() {
       {/* View Location Modal */}
       {mapOrder && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4">
-          <div className="w-full max-w-lg rounded-2xl bg-white p-4 space-y-3 shadow-2xl">
+          <div className="max-h-[90dvh] overflow-y-auto overscroll-contain w-full max-w-lg rounded-2xl bg-white p-4 space-y-3 shadow-2xl">
             <div className="flex items-center justify-between">
               <h3 className="text-base font-bold text-slate-900">
                 Delivery Location — {mapOrder.customer_name}

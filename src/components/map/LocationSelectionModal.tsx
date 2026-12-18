@@ -248,14 +248,14 @@ export default function LocationSelectionModal({
 
   return (
     <dialog ref={dialog} onCancel={onClose}
-      className="m-0 h-dvh max-h-none w-screen max-w-none border-0 fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/60 backdrop-blur-xs p-0 sm:p-4"
+      className="delivery-map-dialog m-0 h-dvh max-h-none w-screen max-w-none border-0 fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/60 backdrop-blur-xs p-0 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="location-modal-title"
     >
-      <div className="relative flex max-h-[94vh] w-full max-w-2xl flex-col overflow-hidden rounded-t-2xl sm:rounded-2xl bg-white shadow-2xl">
+      <div className="relative flex max-h-[94dvh] w-full max-w-2xl flex-col overflow-hidden rounded-t-2xl sm:rounded-2xl bg-white shadow-2xl">
         {/* Header */}
-        <div className="flex items-start justify-between gap-4 border-b border-slate-200 px-5 py-4">
+        <div className="shrink-0 flex items-start justify-between gap-4 border-b border-slate-200 px-5 py-4">
           <div>
             <h2 id="location-modal-title" className="text-lg font-bold text-slate-900">
               Where should we deliver your fresh fish?
@@ -275,7 +275,7 @@ export default function LocationSelectionModal({
         </div>
 
         {/* Body */}
-        <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4 space-y-4">
           {unsupportedPin ? (
             <div className="rounded-xl border border-amber-200 bg-amber-50 p-5 text-center space-y-3">
               <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-amber-100 text-amber-700">
@@ -475,7 +475,7 @@ export default function LocationSelectionModal({
 
         {/* Footer */}
         {!unsupportedPin && (
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 bg-slate-50 px-5 py-3.5">
+          <div className="delivery-map-footer shrink-0 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 bg-slate-50 px-5 py-3.5">
             <button
               type="button"
               onClick={onClose}

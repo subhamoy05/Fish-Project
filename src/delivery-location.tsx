@@ -172,8 +172,11 @@ export function HeaderLocationSelector({
     >
       <MapPin size={19} />
       <span>
-        <strong>
+        <strong className="full-location">
           {resolved ? `Delivering to ${resolved.area}` : selection ? 'Delivery Unavailable' : 'Select Delivery Location'}
+        </strong>
+        <strong className="compact-location">
+          {resolved ? resolved.area : selection ? 'Unavailable' : 'Select location'}
         </strong>
         <small>{resolved ? `${resolved.zone.pin} · Change` : selection ? 'Change location' : ''}</small>
       </span>
