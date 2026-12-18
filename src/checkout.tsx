@@ -1,3 +1,5 @@
+import dynamic from 'next/dynamic'
+import { isValidCoordinates } from './lib/map-config'
 import { PREP_LABEL_MAP } from './lib/preparation-labels'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from './components/shared/Link'
@@ -62,6 +64,8 @@ function Arrival({ date, window = defaultWindow }: { date: string; window?: stri
     </div>
   )
 }
+
+const DeliveryPreview = dynamic(() => import('./components/map/MapPreview'), { ssr: false })
 
 export function Checkout({
   lines,
@@ -129,14 +133,16 @@ export function Checkout({
   const resolved = resolveLiveDestination(deliveryCtx, destination)
   const scheduleResult = computeLiveSchedule(deliveryCtx, time, resolved)
   const day = preferred || scheduleResult.dates[0] || ''
-  const addressKey = [resolved?.zone.id, resolved?.locality?.id, resolved?.zone.pin].join('/')
+  const savedPin = savedAddresses.find(a=>a.id===selectedAddressId && a.pin===resolved?.zone.pin)
+  const pin = savedPin && isValidCoordinates(savedPin.latitude,savedPin.longitude) ? {...savedPin,gpsAccuracy:null} : destination && 'confirmed' in destination ? destination : null
+  const addressKey = [resolved?.zone.id, resolved?.locality?.id, resolved?.zone.pin, pin?.latitude, pin?.longitude].join('/')
 
   const rawSubtotal = lines.reduce((sum, l) => sum + lineTotal(l), 0)
   const discountRupees = appliedCoupon ? appliedCoupon.discountPaise / 100 : 0
   const discountedSubtotal = Math.max(0, rawSubtotal - discountRupees)
   const { fee, savings, minimumRemaining } = computeLiveCharge(discountedSubtotal, resolved?.zone)
   const finalTotal = Math.round((discountedSubtotal + fee) * 100) / 100
-  const available = !!resolved && scheduleResult.dates.length > 0
+  const available = isValidCoordinates(pin?.latitude, pin?.longitude) && !!resolved && scheduleResult.dates.length > 0
   const completeAddress = [
     address.house,
     address.building,
@@ -299,6 +305,7 @@ export function Checkout({
                       phone: effectiveData.phone.trim(),
                       addressId: selectedAddressId || undefined,
                       address,
+                      latitude: pin?.latitude, longitude: pin?.longitude, gpsAccuracy: pin?.gpsAccuracy, pin: resolved?.zone.pin,
                       serviceAreaId: resolved?.zone.id,
                       localityId: resolved?.locality?.id,
                       localityName: resolved?.area,
@@ -371,6 +378,7 @@ export function Checkout({
               {step > 0 && (
                 <>
                   <h2>{step === 1 ? 'Delivery Address' : 'Review & Payment'}</h2>
+                  {pin && typeof pin.latitude === 'number' && typeof pin.longitude === 'number' && <DeliveryPreview key={addressKey} latitude={pin.latitude} longitude={pin.longitude} />}
                   {resolved && (
                     <p className="delivery-destination">
                       <MapPin size={18} />

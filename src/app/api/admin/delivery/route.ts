@@ -1,3 +1,4 @@
+import {isValidPolygon} from '../../../../lib/map-config'
 import { NextResponse } from 'next/server'
 import { defaultOperatingSettings } from '../../../../lib/platform-defaults'
 import type { DeliveryExtras } from '../../../../lib/storefront-data'
@@ -25,6 +26,7 @@ export async function POST(request: Request) {
 
   if (body.kind === 'zone' && body.zone) {
     const z = body.zone
+    if(z.boundaryGeometry != null && !isValidPolygon(z.boundaryGeometry)) return NextResponse.json({error:'Draw a closed polygon with valid coordinates.'},{status:400})
     const pin = String(z.pin ?? '').trim()
     const name = String(z.name ?? '').trim()
     if (!name || !/^\d{6}$/.test(pin)) {
@@ -59,6 +61,7 @@ export async function POST(request: Request) {
 
     const extendedRow = {
       ...baseRow,
+      ...(z.boundaryGeometry !== undefined ? {boundary_geometry:z.boundaryGeometry} : {}),
       city: boundary.city,
       state: boundary.state,
       country: boundary.country,
@@ -76,7 +79,7 @@ export async function POST(request: Request) {
       ? await auth.admin.from('service_areas').update(extendedRow).eq('id', String(z.id)).select('*').single()
       : await auth.admin.from('service_areas').insert(extendedRow).select('*').single()
 
-    if (res.error && isMissingColumnError(res.error)) {
+    if (res.error && z.boundaryGeometry === undefined && isMissingColumnError(res.error)) {
       res = z.id
         ? await auth.admin.from('service_areas').update(baseRow).eq('id', String(z.id)).select('*').single()
         : await auth.admin.from('service_areas').insert(baseRow).select('*').single()

@@ -1,6 +1,6 @@
 export const MAP_TILE_URL =
   process.env.NEXT_PUBLIC_MAP_TILE_URL?.trim() ||
-  'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png'
+  'https://tile.openstreetmap.org/{z}/{x}/{y}.png'
 
 export const MAP_TILE_ATTRIBUTION =
   process.env.NEXT_PUBLIC_MAP_TILE_ATTRIBUTION?.trim() ||
@@ -34,30 +34,27 @@ export function isValidCoordinates(
 /**
  * Ray-casting point-in-polygon check for GeoJSON Polygon (coordinates[0] is [lng, lat][]).
  */
-export function isPointInGeoJsonPolygon(
-  latitude: number,
-  longitude: number,
-  polygon?: GeoJsonPolygon | null
-): boolean {
-  if (!polygon || polygon.type !== 'Polygon' || !Array.isArray(polygon.coordinates) || !polygon.coordinates[0]) {
-    return false
-  }
-  const ring = polygon.coordinates[0]
-  if (ring.length < 3) return false
+export function isValidPolygon(value: unknown): value is GeoJsonPolygon {
+  if (!value || typeof value !== 'object' || !('type' in value) || value.type !== 'Polygon' || !('coordinates' in value)) return false
+  const rings=value.coordinates
+  return Array.isArray(rings) && rings.length > 0 && rings.length <= 64 && rings.every(ring =>
+    Array.isArray(ring) && ring.length >= 4 && ring.length <= 4096 &&
+    ring.every(point=>Array.isArray(point) && point.length===2 && isValidCoordinates(point[1],point[0])) &&
+    ring[0][0]===ring.at(-1)[0] && ring[0][1]===ring.at(-1)[1] &&
+    new Set(ring.map(point=>point.join(','))).size >= 3)
+}
 
-  let inside = false
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    const xi = ring[i][0] // lng
-    const yi = ring[i][1] // lat
-    const xj = ring[j][0] // lng
-    const yj = ring[j][1] // lat
-
-    const intersect =
-      yi > latitude !== yj > latitude &&
-      longitude < ((xj - xi) * (latitude - yi)) / (yj - yi + 0.0) + xi
-    if (intersect) inside = !inside
+export function isPointInGeoJsonPolygon(latitude:number, longitude:number, polygon?:GeoJsonPolygon|null) {
+  if (!isValidCoordinates(latitude,longitude) || !isValidPolygon(polygon)) return false
+  function withinRing(ring:number[][]) {
+    let inside=false
+    for (let i=1;i<ring.length;i++) {
+      const [x,y]=ring[i-1], [nextX,nextY]=ring[i]
+      if ((y>latitude)!==(nextY>latitude) && longitude<(nextX-x)*(latitude-y)/(nextY-y)+x) inside=!inside
+    }
+    return inside
   }
-  return inside
+  return withinRing(polygon.coordinates[0]) && !polygon.coordinates.slice(1).some(withinRing)
 }
 
 /**

@@ -1,3 +1,5 @@
+import {loadDeliveryDataset} from '../../../../lib/storefront-data'
+import {isValidCoordinates,isPointInGeoJsonPolygon} from '../../../../lib/map-config'
 import { NextResponse } from 'next/server'
 import { isMissingColumnError, requireAuthUser } from '../../../../lib/supabase-server'
 
@@ -32,37 +34,11 @@ async function validateDeliveryZone(
     return { ok: false as const, error: 'Enter a valid 6-digit PIN code.' }
   }
 
-  let areaQuery = admin.from('service_areas').select('*').eq('active', true).eq('archived', false)
-  areaQuery = serviceAreaId ? areaQuery.eq('id', serviceAreaId) : areaQuery.eq('pin', cleanPin)
-  const { data: area, error: areaErr } = await areaQuery.maybeSingle()
-
-  if (areaErr || !area || area.pin !== cleanPin) {
-    return {
-      ok: false as const,
-      error: `Delivery is not available for PIN ${cleanPin}. Please select a supported zone (Agarpara, Sodepur, Kamarhati, or Belghoria).`,
-    }
-  }
-
-  const { data: localities } = await admin
-    .from('service_area_localities')
-    .select('*')
-    .eq('service_area_id', area.id)
-    .eq('active', true)
-    .eq('archived', false)
-
-  const matchedLocality = (localities ?? []).find(
-    loc =>
-      (localityId && loc.id === localityId) ||
-      loc.name.toLowerCase() === localityName.trim().toLowerCase()
-  )
-
-  if (area.coverage === 'localities' && !matchedLocality) {
-    return {
-      ok: false as const,
-      error: `Please select an active delivery locality under PIN ${cleanPin}.`,
-    }
-  }
-
+  const {zones,localities} = await loadDeliveryDataset(admin)
+  const area = zones.find(z=>z.pin===cleanPin && (!serviceAreaId || z.id===serviceAreaId))
+  if(!area) return {ok:false as const,error:'Delivery area unavailable.'}
+  const matchedLocality = localities.find(l=>l.zoneId===area.id && (localityId ? l.id===localityId : l.name===localityName.trim()))
+  if ((area.coverage==='localities' || localityId) && !matchedLocality) return {ok:false as const,error:'Select an approved locality.'}
   return {
     ok: true as const,
     area,
@@ -111,6 +87,9 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: zoneCheck.error }, { status: 400 })
   }
 
+  if (!isValidCoordinates(body.latitude, body.longitude) || (zoneCheck.area.boundaryGeometry && !isPointInGeoJsonPolygon(body.latitude,body.longitude!,zoneCheck.area.boundaryGeometry))) {
+    return NextResponse.json({error:'Confirm a doorstep within this zone.'},{status:400})
+  }
   const resolvedLocality = (zoneCheck.locality?.name ?? locality) || zoneCheck.area.name
   const addressLine = [houseNo, building, street, landmark].filter(Boolean).join(', ')
 
@@ -143,7 +122,8 @@ export async function POST(request: Request) {
     street,
     landmark,
     instructions,
-    locality_id: zoneCheck.locality?.id ?? null,
+    confirmed_locality_key: zoneCheck.locality?.id ?? null,
+    location_confirmed_at: new Date().toISOString(),
   }
 
   let res = await auth.admin.from('customer_addresses').insert(insertPayload).select('*').single()
@@ -214,7 +194,7 @@ export async function PATCH(request: Request) {
   }
 
   const hasLocationChange =
-    body.pin !== undefined ||
+    body.latitude !== undefined || body.longitude !== undefined || body.pin !== undefined ||
     body.locality !== undefined ||
     body.houseNo !== undefined ||
     body.street !== undefined
@@ -232,6 +212,9 @@ export async function PATCH(request: Request) {
     if (!zoneCheck.ok) {
       return NextResponse.json({ error: zoneCheck.error }, { status: 400 })
     }
+    const lat=body.latitude ?? existing.latitude, lng=body.longitude ?? existing.longitude
+    if (!isValidCoordinates(lat,lng) || (zoneCheck.area.boundaryGeometry && !isPointInGeoJsonPolygon(lat,lng,zoneCheck.area.boundaryGeometry))) return NextResponse.json({error:'Confirm a doorstep within this zone.'},{status:400})
+    updates.location_confirmed_at=new Date().toISOString()
     const houseNo = String(body.houseNo ?? existing.house_no ?? '').trim()
     const building = String(body.building ?? existing.building ?? '').trim()
     const street = String(body.street ?? existing.street ?? '').trim()
@@ -241,7 +224,7 @@ export async function PATCH(request: Request) {
     updates.pin = zoneCheck.area.pin
     updates.service_area_id = zoneCheck.area.id
     updates.locality = zoneCheck.locality?.name ?? locality
-    updates.locality_id = zoneCheck.locality?.id ?? null
+    updates.confirmed_locality_key = zoneCheck.locality?.id ?? null
     updates.house_no = houseNo
     updates.building = building
     updates.street = street

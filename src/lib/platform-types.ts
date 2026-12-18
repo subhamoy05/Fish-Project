@@ -132,6 +132,7 @@ export type DeliveryCapacityOverrideRecord = {
 }
 
 export type ServiceAreaRecord = {
+  boundaryGeometry?: import('./map-config').GeoJsonPolygon | null
   id: string
   name: string
   pin: string

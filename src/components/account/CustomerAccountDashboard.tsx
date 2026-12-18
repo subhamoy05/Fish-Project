@@ -1,5 +1,6 @@
 'use client'
 
+import dynamic from 'next/dynamic'
 import { useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import {
@@ -46,6 +47,8 @@ export type AccountTab =
   | 'support'
   | 'privacy'
 
+const AddressMap = dynamic(() => import('../map/CustomerLocationMap'), {ssr:false})
+
 export type CustomerAddressRow = {
   id: string
   label: string
@@ -56,6 +59,7 @@ export type CustomerAddressRow = {
   longitude?: number | null
   service_area_id?: string | null
   locality_id?: string | null
+  confirmed_locality_key?: string | null
   house_no?: string
   building?: string
   street?: string
@@ -383,7 +387,7 @@ export function CustomerAccountDashboard({
     setAddrLabel((['Home', 'Work', 'Other'].includes(addr.label) ? addr.label : 'Other') as 'Home' | 'Work' | 'Other')
     setAddrZoneId(addr.service_area_id ?? activeZones.find(z => z.pin === addr.pin)?.id ?? '')
     setAddrPin(addr.pin)
-    setAddrLocalityId(addr.locality_id ?? '')
+    setAddrLocalityId(addr.confirmed_locality_key ?? addr.locality_id ?? '')
     setAddrHouse(addr.house_no ?? '')
     setAddrBuilding(addr.building ?? '')
     setAddrStreet(addr.street ?? addr.address_line ?? '')
@@ -947,6 +951,7 @@ export function CustomerAccountDashboard({
                       <LocateFixed size={15} /> Detect GPS
                     </button>
                   </div>
+                  <AddressMap selectedLat={addrLat} selectedLng={addrLng} onSelectLocation={(lat,lng)=>{setAddrLat(lat);setAddrLng(lng)}} />
                   {gpsStatus && <p className="notice">{gpsStatus}</p>}
 
                   <div className="pills">

@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { createSupabaseAdmin } from '../../../../../lib/supabase-server'
+import { requireAuthUser } from '../../../../../lib/supabase-server'
 
 const ALLOWED_TRANSITIONS: Record<string, string[]> = {
   Assigned: ['Out for Delivery', 'Delivery Failed', 'Rescheduled'],
@@ -7,17 +7,11 @@ const ALLOWED_TRANSITIONS: Record<string, string[]> = {
   Rescheduled: ['Out for Delivery', 'Delivered', 'Delivery Failed'],
 }
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
-    const supabase = createSupabaseAdmin()
-    if (!supabase) return NextResponse.json({ error: 'Database unavailable' }, { status: 500 })
-    const {
-      data: { user },
-    } = await supabase.auth.getUser()
-
-    if (!user) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    }
+    const auth = await requireAuthUser(request)
+    if (!auth.ok) return auth.response
+    const {admin: supabase, user} = auth
 
     const { data: partner, error: partnerError } = await supabase
       .from('delivery_partners')
@@ -33,7 +27,7 @@ export async function GET() {
     const { data: orders, error: ordersError } = await supabase
       .from('orders')
       .select(
-        'id, order_ref, customer_name, customer_phone, delivery_address_snapshot, delivery_latitude, delivery_longitude, delivery_pincode, delivery_date, delivery_status, payment_method, total_amount, items'
+        'id,order_ref:reference,delivery_address_snapshot,delivery_latitude,delivery_longitude,delivery_pincode,delivery_date,delivery_status,payment_status,total_paise,customer_addresses(address_line,locality,pin),payments(provider),profiles(full_name,mobile_e164),items:order_items(quantity,gross_grams,products(name))'
       )
       .eq('delivery_partner_id', partner.id)
       .order('delivery_date', { ascending: true })
@@ -42,7 +36,18 @@ export async function GET() {
       return NextResponse.json({ error: 'Failed to load assigned orders.' }, { status: 500 })
     }
 
-    return NextResponse.json({ partner, orders: orders ?? [] })
+    return NextResponse.json({ partner, orders: (orders ?? []).map(order => {
+      const address=Array.isArray(order.customer_addresses) ? order.customer_addresses[0] : order.customer_addresses
+      const profile=Array.isArray(order.profiles) ? order.profiles[0] : order.profiles
+      const snapshot=order.delivery_address_snapshot ?? {street:address?.address_line,area:address?.locality,pin:address?.pin}
+      return {id:order.id, order_ref:order.order_ref, delivery_date:order.delivery_date, delivery_status:order.delivery_status,
+        delivery_latitude:order.delivery_latitude,delivery_longitude:order.delivery_longitude,delivery_pincode:order.delivery_pincode ?? snapshot.pin,
+        delivery_address_snapshot:snapshot,customer_name:snapshot.customerName ?? profile?.full_name,customer_phone:snapshot.phone ?? profile?.mobile_e164,
+        payment_method:snapshot.paymentMethod ?? order.payments[0]?.provider,total_amount:order.payment_status==='paid' ? 0 : order.total_paise/100,
+        items:order.items.map(item=>({quantity:item.quantity,weight:item.gross_grams+' g',name:(item.products as unknown as {name?:{en?:string}})?.name?.en}))
+      }
+    })})
+
   } catch {
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
   }
@@ -50,15 +55,9 @@ export async function GET() {
 
 export async function PATCH(request: Request) {
   try {
-    const supabase = createSupabaseAdmin()
-    if (!supabase) return NextResponse.json({ error: 'Database unavailable' }, { status: 500 })
-    const {
-      data: { user },
-    } = await supabase.auth.getUser()
-
-    if (!user) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-    }
+    const auth = await requireAuthUser(request)
+    if (!auth.ok) return auth.response
+    const {admin: supabase, user} = auth
 
     const { data: partner } = await supabase
       .from('delivery_partners')
@@ -102,32 +101,9 @@ export async function PATCH(request: Request) {
       )
     }
 
-    const nowIso = new Date().toISOString()
-    const { error: updateOrderError } = await supabase
-      .from('orders')
-      .update({ delivery_status: body.nextStatus })
-      .eq('id', order.id)
-      .eq('delivery_partner_id', partner.id)
-
-    if (updateOrderError) {
-      return NextResponse.json({ error: 'Failed to update order status.' }, { status: 500 })
-    }
-
-    const assignmentUpdate: Record<string, unknown> = {
-      status: body.nextStatus,
-      updated_at: nowIso,
-    }
-    if (body.nextStatus === 'Out for Delivery') assignmentUpdate.started_at = nowIso
-    if (body.nextStatus === 'Delivered') assignmentUpdate.delivered_at = nowIso
-    if (body.failureReason) assignmentUpdate.failure_reason = body.failureReason
-    if (body.deliveryNotes) assignmentUpdate.delivery_notes = body.deliveryNotes
-
-    await supabase
-      .from('delivery_assignments')
-      .update(assignmentUpdate)
-      .eq('order_id', order.id)
-      .eq('delivery_partner_id', partner.id)
-
+    const {error} = await supabase.rpc('dispatch_delivery',{target_order: order.id,target_partner:partner.id,actor:user.id,
+      next_step:body.nextStatus,notes:body.failureReason || body.deliveryNotes || null})
+    if (error) return NextResponse.json({error:'Assignment changed or transition unavailable.'},{status:409})
     return NextResponse.json({ ok: true, status: body.nextStatus })
   } catch {
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 })

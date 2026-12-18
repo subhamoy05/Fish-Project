@@ -1,5 +1,6 @@
 'use client'
 
+import { supabaseBrowser } from '../../lib/supabase-browser'
 import { useEffect, useMemo, useState } from 'react'
 import dynamic from 'next/dynamic'
 import {
@@ -46,6 +47,11 @@ export type AssignedOrder = {
   items?: Array<{ name?: string; quantity?: number; weight?: string }>
 }
 
+async function partnerHeaders() {
+  const session = (await supabaseBrowser()?.auth.getSession())?.data.session
+  return {Authorization: 'Bearer ' + (session?.access_token ?? ''), 'Content-Type':'application/json'}
+}
+
 export default function DeliveryPartnerDashboard() {
   const [orders, setOrders] = useState<AssignedOrder[]>([])
   const [loading, setLoading] = useState(true)
@@ -60,7 +66,7 @@ export default function DeliveryPartnerDashboard() {
     setLoading(true)
     setError(null)
     try {
-      const res = await fetch('/api/delivery/partner/orders')
+      const res = await fetch('/api/delivery/partner/orders', {headers:await partnerHeaders()})
       const data = await res.json()
       if (!res.ok) {
         setError(data.error || 'Unable to load assigned deliveries.')
@@ -75,7 +81,8 @@ export default function DeliveryPartnerDashboard() {
   }
 
   useEffect(() => {
-    loadOrders()
+    const timer = setTimeout(loadOrders, 0)
+    return () => clearTimeout(timer)
   }, [])
 
   const requestPartnerGps = () => {
@@ -95,22 +102,25 @@ export default function DeliveryPartnerDashboard() {
   const updateStatus = async (orderId: string, nextStatus: string, failureReason?: string) => {
     const res = await fetch('/api/delivery/partner/orders', {
       method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
+      headers: await partnerHeaders(),
       body: JSON.stringify({ orderId, nextStatus, failureReason }),
     })
     if (res.ok) {
       await loadOrders()
-    }
+    } else setError('Delivery status could not be updated. Refresh your assignments.')
   }
 
+  const [todayOnly,setTodayOnly]=useState(true)
+  const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())
   const filteredOrders = useMemo(() => {
     return orders.filter(o => {
+      if (todayOnly && o.delivery_date!==today) return false
       if (activeTab === 'pending') return o.delivery_status === 'Assigned' || o.delivery_status === 'Rescheduled'
       if (activeTab === 'out') return o.delivery_status === 'Out for Delivery'
       if (activeTab === 'completed') return o.delivery_status === 'Delivered'
       return o.delivery_status === 'Delivery Failed' || o.delivery_status === 'Cancelled'
     })
-  }, [orders, activeTab])
+  }, [orders, activeTab, todayOnly, today])
 
   const cashToCollect = useMemo(() => {
     return orders
@@ -137,6 +147,7 @@ export default function DeliveryPartnerDashboard() {
         <div>
           <h1 className="text-xl font-bold text-slate-900">Delivery Partner Dashboard</h1>
           <p className="text-xs text-slate-600">Morning Fresh Fish Deliveries</p>
+          {error && <a href="/login?redirect=/delivery">Sign in to your delivery account</a>}
         </div>
         <div className="rounded-xl border border-teal-200 bg-teal-50 px-4 py-2 text-right">
           <div className="text-[11px] font-semibold uppercase text-teal-700">Cash to Collect (COD)</div>
@@ -144,7 +155,7 @@ export default function DeliveryPartnerDashboard() {
         </div>
       </div>
 
-      {/* Status Tabs */}
+      <label><input type="checkbox" checked={todayOnly} onChange={e=>setTodayOnly(e.target.checked)}/> Today’s deliveries only</label>
       <div className="grid grid-cols-4 gap-2 rounded-xl bg-slate-100 p-1">
         {(
           [

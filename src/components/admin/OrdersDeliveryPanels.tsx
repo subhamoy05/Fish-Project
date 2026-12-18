@@ -1,6 +1,7 @@
 'use client'
 
-import { useState } from 'react'
+import dynamic from 'next/dynamic'
+import { useState, useEffect } from 'react'
 import type { FormEvent } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { Download, Printer } from 'lucide-react'
@@ -12,6 +13,9 @@ import type {
   ServiceAreaRecord,
 } from '../../lib/platform-types'
 import { adminFetch, formatInr, type AdminOrder } from './admin-types'
+
+const OrderMap = dynamic(() => import('../map/MapPreview'), {ssr:false})
+const BoundaryMap = dynamic(() => import('./AdminBoundaryMap'), {ssr:false})
 
 const ORDER_STATUSES = [
   'pending_payment',
@@ -41,11 +45,12 @@ const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 
 export function OrderPanel({
   supabase,
-  orders,
+  orders, zones,
   onSaved,
   notify,
 }: {
   supabase: SupabaseClient
+  zones: ServiceAreaRecord[]
   orders: AdminOrder[]
   onSaved: () => Promise<void>
   notify: (msg: string) => void
@@ -57,11 +62,32 @@ export function OrderPanel({
   const [busyId, setBusyId] = useState('')
   const [error, setError] = useState('')
 
+  const [partners,setPartners] = useState<Array<{id:string;name:string;phone:string;assigned_zone_ids:string[];is_active:boolean}>>([])
+  useEffect(() => {
+    adminFetch<{partners:typeof partners}>(supabase,'/api/admin/delivery-partners').then(result=>setPartners(result.partners)).catch(err=>setError(err.message))
+  },[supabase])
+  const [editingPartner,setEditingPartner] = useState('')
+  const partner = partners.find(p=>p.id===editingPartner)
+  async function savePartner(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const fields=new FormData(event.currentTarget)
+    setError('')
+    try {
+      await adminFetch(supabase,'/api/admin/delivery-partners',{method:'POST',body:JSON.stringify({
+        action:partner ? 'edit_partner':'create_partner',deliveryPartnerId:partner?.id,
+        name:fields.get('name'),phone:fields.get('phone'),active:fields.has('active'),
+        email:fields.get('email'),password:fields.get('password'),assignedZoneIds:fields.getAll('zone'),
+      })})
+      const result=await adminFetch<{partners:typeof partners}>(supabase,'/api/admin/delivery-partners')
+      setPartners(result.partners);setEditingPartner('');notify('Delivery partner saved')
+      event.target instanceof HTMLFormElement && event.target.reset()
+    } catch(err){setError(err instanceof Error ? err.message:'Unable to save partner')}
+  }
   const visible = orders.filter(o => {
     const q = query.trim().toLowerCase()
     const matchQ =
       !q ||
-      [o.reference, o.customer?.full_name ?? '', o.customer?.mobile_e164 ?? '', o.serviceArea?.pin ?? '']
+      [o.reference, o.customer?.full_name ?? '', o.customer?.mobile_e164 ?? '', o.serviceArea?.pin ?? '', o.serviceArea?.name ?? '']
         .join(' ')
         .toLowerCase()
         .includes(q)
@@ -112,6 +138,26 @@ export function OrderPanel({
 
   return (
     <div className="form-card delivery-print">
+      <details>
+        <summary>Delivery partners</summary>
+        <label>Partner <select value={editingPartner} onChange={e=>setEditingPartner(e.target.value)}>
+          <option value="">Create delivery account</option>
+          {partners.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
+        </select></label>
+        {partner && <p>{orders.filter(o=>o.deliveryPartnerId===partner.id && o.status==='delivered').length} completed · {orders.filter(o=>o.deliveryPartnerId===partner.id && o.status==='delivery_failed').length} failed among loaded orders</p>}
+        <form key={editingPartner} onSubmit={savePartner} className="admin-form-grid">
+          <label>Name<input name="name" required defaultValue={partner?.name}/></label>
+          <label>Mobile<input name="phone" type="tel" required defaultValue={partner?.phone}/></label>
+          {!partner && <><label>Email<input name="email" type="email" required/></label>
+            <label>Initial password<input name="password" type="password" minLength={10} required autoComplete="new-password"/></label></>}
+          <fieldset><legend>Delivery zones (leave empty for all)</legend>
+            {zones.filter(z=>z.active && !z.archived).map(z=><label key={z.id}><input type="checkbox" name="zone" value={z.id}
+              defaultChecked={partner?.assigned_zone_ids.includes(z.id)}/>{z.name}</label>)}</fieldset>
+          {partner && <label><input name="active" type="checkbox" defaultChecked={partner.is_active}/>Active</label>}
+          <button className="btn primary" type="submit">Save partner</button>
+        </form>
+      </details>
+
       <div className="admin-filters delivery-print-hide">
         <label className="field">
           Search orders
@@ -153,6 +199,22 @@ export function OrderPanel({
         <div className="form-card" style={{ marginBottom: 14 }}>
           <div className="panel-head">
             <h3>Order {selected.reference}</h3>
+            {typeof selected.latitude==='number' && typeof selected.longitude==='number' &&
+              <OrderMap latitude={selected.latitude} longitude={selected.longitude} />}
+            {['packed','assigned'].includes(selected.status) && <label>Assign delivery partner
+              <select defaultValue="" onChange={async event=>{
+                const deliveryPartnerId=event.target.value
+                if(!deliveryPartnerId) return
+                try {
+                  await adminFetch(supabase,'/api/admin/delivery-partners',{method:'POST',body:JSON.stringify({action:'assign_order',orderId:selected.id,deliveryPartnerId})})
+                  notify('Delivery assigned'); setSelected(null); await onSaved()
+                } catch(err){setError(err instanceof Error ? err.message : 'Assignment failed')}
+              }}>
+                <option value="">Choose a partner</option>
+                {partners.filter(p=>p.is_active).map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
+              </select>
+            </label>}
+
             <button type="button" className="btn secondary" onClick={() => setSelected(null)}>
               Close
             </button>
@@ -380,6 +442,9 @@ export function DeliveryPanel({
           </div>
           {zoneDraft && (
             <form className="form-card" style={{ marginBottom: 14 }} onSubmit={saveZone}>
+              <BoundaryMap key={zoneDraft.id ?? 'new'} zoneName={zoneDraft.name || 'Delivery zone'} initialPolygon={zoneDraft.boundaryGeometry}
+                onSavePolygon={boundaryGeometry=>setZoneDraft(previous=>({...previous,boundaryGeometry}))} />
+
               <div className="ops-form-grid">
                 <label className="field">
                   Zone Name *

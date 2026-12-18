@@ -1,3 +1,4 @@
+import {snapshotAddress} from '../../../../lib/delivery-snapshot'
 import { NextResponse } from 'next/server'
 import { STAFF_ROLES, requireAuthUser } from '../../../../lib/supabase-server'
 
@@ -43,7 +44,7 @@ export async function GET(request: Request, context: { params: Promise<{ ref: st
       createdAt: row.created_at,
       updatedAt: row.updated_at,
       customer: Array.isArray(row.profiles) ? row.profiles[0] : row.profiles,
-      address: Array.isArray(row.customer_addresses) ? row.customer_addresses[0] : row.customer_addresses,
+      address: row.delivery_address_snapshot ? snapshotAddress(row.delivery_address_snapshot) : Array.isArray(row.customer_addresses) ? row.customer_addresses[0] : row.customer_addresses,
       serviceArea: Array.isArray(row.service_areas) ? row.service_areas[0] : row.service_areas,
       payments: row.payments ?? [],
       history: row.order_status_history ?? [],

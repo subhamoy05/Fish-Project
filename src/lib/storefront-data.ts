@@ -286,6 +286,7 @@ export async function loadDeliveryDataset(admin: SupabaseClient, includeInactive
         id: row.id,
         name: row.name,
         pin: row.pin,
+        boundaryGeometry: row.boundary_geometry ?? null,
         city: String((row as { city?: string }).city ?? boundary.city ?? 'Kolkata'),
         state: String((row as { state?: string }).state ?? boundary.state ?? 'West Bengal'),
         country: String((row as { country?: string }).country ?? boundary.country ?? 'India'),

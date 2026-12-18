@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { matchingFishImage } from './lib/fish-images'
 import { Link } from './components/shared/Link'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
@@ -94,7 +94,12 @@ export function CategoryLinks({
 const journeyIcons = [ShoppingBag, Fish, Scissors, PackageCheck, Truck] as const
 
 export function Journey({ content }: { content: WebsiteContentConfig }) {
-  const reducedMotion = useReducedMotion()
+  const rawReducedMotion = useReducedMotion()
+  const [mounted, setMounted] = useState(false)
+  useEffect(() => {
+    setMounted(true)
+  }, [])
+  const reducedMotion = mounted && Boolean(rawReducedMotion)
   const steps = content.journeySteps.length === journeyIcons.length
     ? content.journeySteps : defaultWebsiteContent.journeySteps
   return (

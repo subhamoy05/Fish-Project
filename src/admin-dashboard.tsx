@@ -347,7 +347,7 @@ export function AdminDashboard({ supabase, role, onLogout }: DashboardProps) {
             notify={notify}
           />
         ) : section === 'orders' ? (
-          <OrderPanel supabase={supabase} orders={data.orders} onSaved={load} notify={notify} />
+          <OrderPanel zones={data.delivery.zones} supabase={supabase} orders={data.orders} onSaved={load} notify={notify} />
         ) : section === 'delivery' ? (
           <DeliveryPanel
             supabase={supabase}

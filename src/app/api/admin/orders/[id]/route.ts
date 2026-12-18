@@ -56,6 +56,14 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
     if (!VALID_ORDER_STATUSES.includes(body.status)) {
       return NextResponse.json({ error: 'Invalid order status.' }, { status: 400 })
     }
+    const transitions: Record<string,string[]> = {
+      pending_payment:['confirmed','cancelled'],confirmed:['procurement_pending','preparing','cancelled'],
+      procurement_pending:['procured','cancelled'],procured:['preparing','cancelled'],preparing:['packed','cancelled'],
+      packed:['cancelled'],assigned:['cancelled'],delivery_failed:['packed','cancelled'],
+    }
+    if (body.status !== order.status && !transitions[order.status]?.includes(body.status)) {
+      return NextResponse.json({error:'Use a valid next step. Assign packed orders through delivery management.'},{status:409})
+    }
     updates.status = body.status
   }
   if (body.paymentStatus) {
@@ -68,6 +76,7 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
   const { data: updated, error: updErr } = await auth.admin
     .from('orders')
     .update(updates)
+    .eq('status',order.status)
     .eq('id', id)
     .select('*')
     .single()

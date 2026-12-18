@@ -1,3 +1,5 @@
+import {snapshotAddress} from '../../../lib/delivery-snapshot'
+import { isPointInGeoJsonPolygon, isValidCoordinates } from '../../../lib/map-config'
 import { NextResponse } from 'next/server'
 import { normalizeIndianMobile, priceForWeight } from '../../../business'
 import { defaultOperatingSettings, defaultPaymentSettings } from '../../../lib/platform-defaults'
@@ -32,7 +34,7 @@ function mapOrderRow(row: Record<string, unknown>) {
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     customer: profile,
-    address,
+    address: row.delivery_address_snapshot ? snapshotAddress(row.delivery_address_snapshot as Record<string, string>) : address,
     serviceArea: area,
     payments,
     history,
@@ -84,6 +86,10 @@ type PlaceOrderBody = {
     landmark?: string
     instructions?: string
   }
+  latitude?: number
+  longitude?: number
+  gpsAccuracy?: number
+  pin?: string
   serviceAreaId?: string
   localityId?: string
   localityName?: string
@@ -220,10 +226,14 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Selected delivery area is unavailable.' }, { status: 400 })
   }
 
+  if (body.pin !== area.pin || typeof body.longitude !== 'number' || !isValidCoordinates(body.latitude, body.longitude) ||
+      (area.boundaryGeometry && !isPointInGeoJsonPolygon(body.latitude, body.longitude, area.boundaryGeometry))) {
+    return NextResponse.json({error: 'Confirm a doorstep within the selected delivery area.'}, {status: 400})
+  }
   const locality = body.localityId
     ? deliveryData.localities.find(l => l.id === body.localityId && l.zoneId === area.id && l.active && !l.archived)
     : undefined
-  if (area.coverage === 'localities' && !locality) {
+  if ((area.coverage === 'localities' || body.localityId) && !locality) {
     return NextResponse.json({ error: 'Select an approved locality for this PIN code.' }, { status: 400 })
   }
 
@@ -403,14 +413,18 @@ export async function POST(request: Request) {
 
   // Resolve or create customer_address
   let addressId = body.addressId?.trim()
+  let addressFields = body.address
   if (addressId) {
     const { data: existingAddr } = await auth.admin
       .from('customer_addresses')
-      .select('id')
+      .select('*')
       .eq('id', addressId)
       .eq('customer_id', auth.user.id)
       .maybeSingle()
-    if (!existingAddr) addressId = undefined
+    if (!existingAddr || existingAddr.pin !== area.pin || existingAddr.service_area_id !== area.id || (locality && existingAddr.locality !== locality.name)) return NextResponse.json({error:'Select an address in this locality.'},{status:400})
+    if (existingAddr.latitude != null && (Number(existingAddr.latitude)!==body.latitude || Number(existingAddr.longitude)!==body.longitude)) return NextResponse.json({error:'Confirm the pin for this saved address.'},{status:400})
+    addressFields={house:existingAddr.house_no ?? existingAddr.address_line,building:existingAddr.building,street:existingAddr.street,landmark:existingAddr.landmark,instructions:existingAddr.instructions}
+
   }
 
   if (!addressId) {
@@ -430,12 +444,13 @@ export async function POST(request: Request) {
       .from('customer_addresses')
       .insert({
         customer_id: auth.user.id,
-        label: 'Delivery Address',
+        label: 'Home', latitude: body.latitude, longitude: body.longitude,
+        gps_accuracy: Number.isFinite(body.gpsAccuracy) ? body.gpsAccuracy : null, confirmed_locality_key: locality?.id, location_confirmed_at: new Date().toISOString(),
         address_line: addressLine,
         locality: locality?.name ?? body.localityName ?? area.name,
         pin: area.pin,
         service_area_id: area.id,
-        is_default: true,
+        is_default: false,
       })
       .select('id')
       .single()
@@ -466,6 +481,10 @@ export async function POST(request: Request) {
       service_area_id: area.id,
       delivery_date: deliveryDate,
       delivery_window: deliveryWindow,
+      delivery_latitude: body.latitude, delivery_longitude: body.longitude, delivery_pincode: area.pin,
+      delivery_address_snapshot: {...addressFields, area: locality?.name ?? area.name,
+        pin: area.pin, city: area.city, state: area.state, customerName: body.customerName, phone: body.phone, paymentMethod},
+
       status: orderStatus,
       payment_status: paymentStatus,
       subtotal_paise: subtotalPaise,

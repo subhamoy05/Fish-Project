@@ -830,6 +830,7 @@ footer { background: var(--color-dark); }
   background: var(--status-error-ink); color: #fff; font-size: .7rem; font-weight: 700;
 }
 .account-dropdown {
+  color: var(--color-ink);
   position: absolute; right: 0; top: calc(100% + 8px); width: 240px; z-index: 40;
   background: var(--color-card); border: 1px solid var(--color-border); border-radius: 14px;
   box-shadow: 0 12px 32px color-mix(in srgb, var(--color-dark) 16%, transparent); padding: 8px; display: grid; gap: 2px;
@@ -841,6 +842,10 @@ footer { background: var(--color-dark); }
   border: 0; background: transparent; color: var(--color-ink); font-size: .85rem; font-weight: 600; text-align: left;
 }
 .account-dropdown a:hover, .account-dropdown button:hover { background: var(--color-secondary-surface); }
+.immersive-head .navigation .account-menu-wrap :is(.account-pill-btn, [role="menuitem"]) {
+  color: var(--color-ink);
+}
+.navigation .account-menu-wrap :focus-visible { outline-color: var(--color-focus); }
 
 .auth-page { padding-block: 36px 64px; }
 .auth-split {

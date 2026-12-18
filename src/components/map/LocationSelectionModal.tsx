@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import dynamic from 'next/dynamic'
 import {
   AlertCircle,
@@ -54,13 +54,6 @@ type GpsState = {
   accuracy?: number
 }
 
-const ZONE_CENTERS: Record<string, [number, number]> = {
-  '700110': [22.6985, 88.3895], // Sodepur
-  '700109': [22.6815, 88.3812], // Agarpara
-  '700058': [22.6712, 88.3745], // Kamarhati
-  '700056': [22.6585, 88.3765], // Belgharia
-}
-
 export default function LocationSelectionModal({
   open,
   onClose,
@@ -83,17 +76,7 @@ export default function LocationSelectionModal({
   const [gps, setGps] = useState<GpsState>({ status: 'idle' })
   const [unsupportedPin, setUnsupportedPin] = useState<string | null>(null)
   const [showAvailableAreas, setShowAvailableAreas] = useState(false)
-
-  useEffect(() => {
-    if (open && initialLocation) {
-      setPin(initialLocation.pin || '')
-      setSelectedZoneId(initialLocation.zoneId || '')
-      setSelectedLocalityId(initialLocation.localityId || '')
-      setSelectedLat(initialLocation.latitude ?? null)
-      setSelectedLng(initialLocation.longitude ?? null)
-      setUnsupportedPin(null)
-    }
-  }, [open, initialLocation])
+  const [checking, setChecking] = useState(false)
 
   const matchedZone = useMemo(() => {
     if (selectedZoneId) {
@@ -121,6 +104,13 @@ export default function LocationSelectionModal({
       }))
   }, [activeZones])
 
+  const dialog = useRef<HTMLDialogElement>(null)
+  useEffect(() => {
+    const element=dialog.current
+    if(open) element?.showModal()
+    return ()=>element?.close()
+  },[open])
+
   if (!open) return null
 
   const handleQuickSelectZone = (zone: ServiceAreaRecord) => {
@@ -128,12 +118,8 @@ export default function LocationSelectionModal({
     setSelectedZoneId(zone.id)
     setPin(zone.pin)
     const locs = localities.filter(l => l.zoneId === zone.id && l.active && !l.archived)
-    setSelectedLocalityId(locs[0]?.id || '')
-    const center = ZONE_CENTERS[zone.pin]
-    if (center && selectedLat === null && selectedLng === null) {
-      setSelectedLat(center[0])
-      setSelectedLng(center[1])
-    }
+    setSelectedLocalityId(locs.length === 1 ? locs[0].id : '')
+
   }
 
   const handlePinChange = (value: string) => {
@@ -146,17 +132,13 @@ export default function LocationSelectionModal({
       if (found) {
         setSelectedZoneId(found.id)
         const locs = localities.filter(l => l.zoneId === found.id && l.active && !l.archived)
-        setSelectedLocalityId(locs[0]?.id || '')
-        const center = ZONE_CENTERS[found.pin]
-        if (center) {
-          setSelectedLat(center[0])
-          setSelectedLng(center[1])
-        }
+        setSelectedLocalityId(locs.length === 1 ? locs[0].id : '')
+
       } else {
         setSelectedZoneId('')
         setSelectedLocalityId('')
         setUnsupportedPin(cleaned)
-        onUnsupported?.(cleaned)
+
       }
     } else {
       setSelectedZoneId('')
@@ -173,7 +155,7 @@ export default function LocationSelectionModal({
       return
     }
 
-    if (window.location.protocol !== 'https:' && window.location.hostname !== 'localhost') {
+    if (!window.isSecureContext) {
       setGps({
         status: 'error',
         error: 'GPS location requires a secure HTTPS connection. Please place the pin manually on the map.',
@@ -222,7 +204,7 @@ export default function LocationSelectionModal({
     )
   }
 
-  const handleConfirm = () => {
+  const handleConfirm = async () => {
     if (!matchedZone) {
       if (isPin(pin)) {
         setUnsupportedPin(pin)
@@ -236,20 +218,28 @@ export default function LocationSelectionModal({
       return
     }
 
-    const finalLat = isValidCoordinates(selectedLat, selectedLng)
-      ? selectedLat
-      : ZONE_CENTERS[matchedZone.pin]?.[0] ?? null
-    const finalLng = isValidCoordinates(selectedLat, selectedLng)
-      ? selectedLng
-      : ZONE_CENTERS[matchedZone.pin]?.[1] ?? null
-
+    if (!isValidCoordinates(selectedLat, selectedLng)) return
+    setChecking(true)
+    try {
+      const response = await fetch('/api/delivery/validate', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ zoneId: matchedZone.id, pin, localityId: selectedLocalityId, latitude: selectedLat, longitude: selectedLng }),
+      })
+      const result = await response.json()
+      if (!response.ok || !result.eligible) throw new Error(result.reason || 'Unable to confirm location.')
+    } catch (error) {
+      setGps({status: 'error', error: error instanceof Error ? error.message : 'Unable to confirm location.'})
+      return
+    } finally {
+      setChecking(false)
+    }
     onConfirm({
       zoneId: matchedZone.id,
       localityId: locality?.id,
       pin: matchedZone.pin,
       area: locality?.name ?? matchedZone.name,
-      latitude: finalLat,
-      longitude: finalLng,
+      latitude: selectedLat,
+      longitude: selectedLng,
       gpsAccuracy: gps.accuracy ?? null,
       confirmed: true,
       validatedAt: new Date().toISOString(),
@@ -257,8 +247,8 @@ export default function LocationSelectionModal({
   }
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/60 backdrop-blur-xs p-0 sm:p-4"
+    <dialog ref={dialog} onCancel={onClose}
+      className="m-0 h-dvh max-h-none w-screen max-w-none border-0 fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/60 backdrop-blur-xs p-0 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="location-modal-title"
@@ -334,7 +324,7 @@ export default function LocationSelectionModal({
                 </button>
                 <button
                   type="button"
-                  onClick={onClose}
+                  onClick={() => { onUnsupported?.(unsupportedPin); onClose() }}
                   className="rounded-lg px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100"
                 >
                   Continue Browsing
@@ -414,7 +404,9 @@ export default function LocationSelectionModal({
                   setSelectedLat(lat)
                   setSelectedLng(lng)
                 }}
-                onRecenterGps={handleUseCurrentLocation}
+                onRecenterGps={gps.lat !== undefined && gps.lng !== undefined ? () => {
+                  setSelectedLat(gps.lat!); setSelectedLng(gps.lng!)
+                } : undefined}
               />
 
               {/* Manual PIN & Locality selectors */}
@@ -494,15 +486,15 @@ export default function LocationSelectionModal({
             <button
               type="button"
               onClick={handleConfirm}
-              disabled={!matchedZone || (matchedZone.coverage === 'localities' && !selectedLocalityId)}
+              disabled={checking || !isValidCoordinates(selectedLat, selectedLng) || !matchedZone || (matchedZone.coverage === 'localities' && !selectedLocalityId)}
               className="inline-flex items-center gap-2 rounded-lg bg-teal-700 px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-50"
             >
               <Navigation className="h-4 w-4" />
-              <span>Confirm Location</span>
+              <span>{checking ? 'Checking delivery area…' : 'Confirm Location'}</span>
             </button>
           </div>
         )}
       </div>
-    </div>
+    </dialog>
   )
 }

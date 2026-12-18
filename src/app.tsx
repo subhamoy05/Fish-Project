@@ -1,6 +1,7 @@
+import LocationSelectionModal from './components/map/LocationSelectionModal'
 import { PREP_LABEL_MAP } from './lib/preparation-labels'
 import {
-  DeliveryLocationModal,
+
   HeaderLocationSelector,
   computeLiveCharge,
   computeLiveSchedule,
@@ -578,7 +579,12 @@ function Landing({
   remaining: number | null
   reviewsEnabled: boolean
 }) {
-  const reduce = useReducedMotion()
+  const rawReduce = useReducedMotion()
+  const [mounted, setMounted] = useState(false)
+  useEffect(() => {
+    setMounted(true)
+  }, [])
+  const reduce = mounted && Boolean(rawReduce)
   const featured = products.filter(p => p.featured)
   const catchList = (featured.length ? featured : products).slice(0, 8)
   const premiumBanner = banners.find(b => b.placement === 'premium_section')
@@ -2075,16 +2081,14 @@ export function App() {
         </Overlay>
       )}
       {!admin && (locationPicker || (!selection && !dismissed)) && (
-        <DeliveryLocationModal
+        <LocationSelectionModal
           open
-          close={dismissLocation}
-          selection={selection}
-          confirm={choice => {
-            setSelection(choice)
-            dismissLocation()
-          }}
-          deliveryCtx={deliveryCtx}
-          time={time ?? new Date(0)}
+          zones={deliveryCtx.zones}
+          localities={deliveryCtx.localities}
+          initialLocation={selection && 'confirmed' in selection ? {...selection, latitude: selection.latitude ?? null, longitude: selection.longitude ?? null} : null}
+          onClose={dismissLocation}
+          onUnsupported={pin => setSelection({pin, unsupported: true})}
+          onConfirm={choice => { setSelection(choice); dismissLocation() }}
         />
       )}
       {toast && (

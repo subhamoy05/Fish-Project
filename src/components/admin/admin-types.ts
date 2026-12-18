@@ -16,6 +16,9 @@ import type {
 } from '../../lib/platform-types'
 
 export type AdminOrder = {
+  deliveryPartnerId?: string | null
+  latitude?: number | null
+  longitude?: number | null
   id: string
   reference: string
   customerId: string

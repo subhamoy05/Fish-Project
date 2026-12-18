@@ -1,6 +1,7 @@
+import { loadDeliveryDataset } from '../../../../lib/storefront-data'
 import { NextResponse } from 'next/server'
 import { createSupabaseAdmin } from '../../../../lib/supabase-server'
-import { isPointInGeoJsonPolygon, isValidCoordinates, type GeoJsonPolygon } from '../../../../lib/map-config'
+import { isPointInGeoJsonPolygon, isValidCoordinates } from '../../../../lib/map-config'
 
 const isPin = (pin: string) => /^[0-9]{6}$/.test(pin.trim())
 
@@ -22,32 +23,17 @@ export async function POST(request: Request) {
       )
     }
 
-    if (
-      body.latitude !== undefined &&
-      body.latitude !== null &&
-      body.longitude !== undefined &&
-      body.longitude !== null &&
-      !isValidCoordinates(body.latitude, body.longitude)
-    ) {
-      return NextResponse.json(
-        { eligible: false, reason: 'Invalid latitude or longitude coordinates.' },
-        { status: 400 }
-      )
+    if (!isValidCoordinates(body.latitude, body.longitude)) {
+      return NextResponse.json({eligible: false, reason: 'Select your exact doorstep on the map.'}, {status: 400})
     }
-
     const supabase = createSupabaseAdmin()
     if (!supabase) {
       return NextResponse.json({ eligible: false, reason: 'Database unavailable.' }, { status: 500 })
     }
-    const { data: zone, error } = await supabase
-      .from('service_areas')
-      .select('id, name, pin, active, archived, coverage, boundary_geometry')
-      .eq('pin', pin)
-      .eq('active', true)
-      .eq('archived', false)
-      .maybeSingle()
-
-    if (error || !zone) {
+    const {zones, localities} = await loadDeliveryDataset(supabase)
+    const zone = zones.find(z => z.id === body.zoneId && z.pin === pin)
+    const locality = localities.find(l => l.zoneId === zone?.id && l.id === body.localityId)
+    if (!zone || ((zone.coverage === 'localities' || body.localityId) && !locality)) {
       return NextResponse.json(
         {
           eligible: false,
@@ -58,7 +44,7 @@ export async function POST(request: Request) {
       )
     }
 
-    const boundary = (zone as { boundary_geometry?: GeoJsonPolygon | null }).boundary_geometry
+    const boundary = zone.boundaryGeometry
     if (
       boundary &&
       typeof body.latitude === 'number' &&
