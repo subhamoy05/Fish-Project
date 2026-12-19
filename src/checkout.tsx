@@ -831,6 +831,11 @@ type HydratedOrder = {
   deliveryFeePaise: number
   totalPaise: number
   createdAt?: string
+  cancelledAt?: string
+  cancellationReason?: string
+  refundStatus?: string
+  refundAmountPaise?: number | null
+  deliveryStatus?: string
   history?: OrderHistoryRow[]
   customer?: { full_name?: string; mobile_e164?: string } | null
   address?: { address_line?: string; locality?: string; pin?: string } | null
@@ -846,8 +851,15 @@ type HydratedOrder = {
   }>
 }
 
+function OrderItemImage({ product }: { product?: NonNullable<HydratedOrder['items']>[number]['product'] }) {
+  const [failed, setFailed] = useState(false)
+  if (failed || !product?.image_path && !product?.slug) return <ShoppingBag aria-hidden="true" size={32} />
+  return <img src={resolveProductImageSrc(product.image_path, product.slug)} alt="" onError={() => setFailed(true)} />
+}
+
 export function Confirmation({
   customerUser,
+  authReady = true,
   openAuth,
 }: {
   customerUser: { id: string; email: string } | null
@@ -859,23 +871,28 @@ export function Confirmation({
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [tracking, setTracking] = useState(true)
+  const [cancelOpen, setCancelOpen] = useState(false)
+  const [localCancelled, setLocalCancelled] = useState(false)
 
-  const loadOrder = useCallback(async () => {
-    if (!ref) return
-    const supabase = supabaseBrowser()
-    const session = supabase ? (await supabase.auth.getSession()).data.session : null
-    if (!session?.access_token) {
-      setLoading(false)
-      return
-    }
-    setLoading(true)
+  const loadOrder = useCallback(async (silent = false) => {
+    if (!ref || !customerUser?.id) return
+    if (!silent) setLoading(true)
     try {
+      const supabase = supabaseBrowser()
+      const session = supabase ? (await supabase.auth.getSession()).data.session : null
+      if (!session?.access_token) {
+        if (silent) return
+        setOrder(null)
+        setError('Please sign in again to view this order.')
+        return
+      }
       const res = await fetch(`/api/orders/${encodeURIComponent(ref)}`, {
         headers: { Authorization: `Bearer ${session.access_token}` },
         cache: 'no-store',
       })
       const json = (await res.json()) as { error?: string; order?: HydratedOrder }
       if (!res.ok || !json.order) {
+        if (silent) return
         setError(json.error ?? 'Order not found.')
         setOrder(null)
       } else {
@@ -883,11 +900,11 @@ export function Confirmation({
         setError('')
       }
     } catch {
-      setError('Unable to load order details.')
+      if (!silent) setError('Unable to load order details.')
     } finally {
-      setLoading(false)
+      if (!silent) setLoading(false)
     }
-  }, [ref])
+  }, [ref, customerUser?.id])
 
   useEffect(() => {
     const initTimer = setTimeout(() => {
@@ -897,14 +914,18 @@ export function Confirmation({
     if (!supabase || !ref) return () => clearTimeout(initTimer)
     const channel = supabase
       .channel(`order-${ref}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, () => void loadOrder())
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'order_status_history' }, () => void loadOrder())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'orders', filter: `reference=eq.${ref}` }, () => void loadOrder(true))
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'order_status_history' }, () => void loadOrder(true))
       .subscribe()
     return () => {
       clearTimeout(initTimer)
       void supabase.removeChannel(channel)
     }
   }, [loadOrder, ref])
+
+  if (customerUser === null && !authReady) {
+    return <section className="wrap page" role="status"><div className="skeleton" />Loading order…</section>
+  }
 
   if (!customerUser) {
     return (
@@ -942,8 +963,6 @@ export function Confirmation({
     )
   }
 
-  const [cancelOpen, setCancelOpen] = useState(false)
-  const [localCancelled, setLocalCancelled] = useState(false)
   const effectiveStatus = (localCancelled ? 'cancelled' : order.status).toLowerCase()
   const todayIst = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date())
   const isPastDeliveryDate = Boolean(order.deliveryDate && order.deliveryDate < todayIst)
@@ -984,19 +1003,17 @@ export function Confirmation({
             order.address?.pin,
           ]
             .filter(Boolean)
-            .join(' · ')}
+            .join(' · ') || 'Delivery address unavailable'}
         </p>
         <div className="order-items">
+          {!order.items?.length && <p>Item details unavailable.</p>}
           {(order.items ?? []).map(item => (
             <div key={item.id}>
-              <img
-                src={resolveProductImageSrc(item.product?.image_path, item.product?.slug)}
-                alt=""
-              />
+              <OrderItemImage product={item.product} />
               <span>
                 <strong>{item.product?.name?.en ?? 'Fresh Fish'}</strong>
                 <small>
-                  {weight(item.grossGrams)} × {item.quantity} ·{' '}
+                  {item.grossGrams ? weight(item.grossGrams) : 'Weight unavailable'} × {item.quantity ?? '—'} ·{' '}
                   {item.preparation?.label ?? item.preparation?.code ?? 'Curry Cut'}
                 </small>
               </span>
@@ -1008,7 +1025,7 @@ export function Confirmation({
           <div>
             <dt>Payment status</dt>
             <dd>
-              {order.payments?.[0]?.provider?.toUpperCase() ?? 'COD'} · {order.paymentStatus}
+              {order.payments?.[0]?.provider?.toUpperCase() ?? 'Payment method unavailable'} · {order.paymentStatus}
             </dd>
           </div>
           {order.discountPaise > 0 && (
@@ -1026,11 +1043,17 @@ export function Confirmation({
             <dd>{money(order.totalPaise / 100)}</dd>
           </div>
         </dl>
+        {effectiveStatus === 'cancelled' && (
+          <p className="confirmation-address">
+            {order.cancellationReason ? `Cancellation reason · ${order.cancellationReason}` : 'Order cancelled'}
+            {order.refundStatus && order.refundStatus !== 'none' ? ` · Refund: ${order.refundStatus}` : ''}
+          </p>
+        )}
         {tracking && (
           <section className="tracking" aria-label="Order tracking">
             <h3>Live Order Tracking</h3>
             <OrderTrackingTimeline
-              status={order.status}
+              status={effectiveStatus}
               paymentStatus={order.paymentStatus}
               createdAt={order.createdAt}
               history={order.history}
@@ -1074,6 +1097,7 @@ export function Confirmation({
         onClose={() => setCancelOpen(false)}
         onCancelled={() => {
           setLocalCancelled(true)
+          void loadOrder(true)
         }}
       />
     </section>

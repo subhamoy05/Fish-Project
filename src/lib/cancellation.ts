@@ -52,7 +52,7 @@ export function getCancellationDeadlineInfo(params: {
   now?: Date
 }): CancellationDeadlineInfo {
   const cutoffEnabled = params.cutoffEnabled ?? true
-  const cutoffTime = /^\d{2}:\d{2}$/.test(params.cutoffTime ?? '') ? (params.cutoffTime as string) : '21:00'
+  const cutoffTime = /^([01]\d|2[0-3]):[0-5]\d$/.test(params.cutoffTime ?? '') ? (params.cutoffTime as string) : '21:00'
 
   if (!cutoffEnabled || !params.deliveryDate) {
     return {
@@ -65,13 +65,16 @@ export function getCancellationDeadlineInfo(params: {
   }
 
   const [y, m, d] = params.deliveryDate.split('-').map(Number)
-  if (!y || !m || !d) {
+  const parsedDay = new Date(Date.UTC(y || 0, (m || 0) - 1, d || 0))
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(params.deliveryDate) ||
+      !Number.isFinite(parsedDay.getTime()) || parsedDay.toISOString().slice(0, 10) !== params.deliveryDate) {
     return {
-      allowed: true,
+      allowed: false,
       cutoffEnabled,
       cutoffTime,
       deadlineIso: null,
-      deadlineLabel: `Before ${cutoffTime} IST`,
+      deadlineLabel: 'Cancellation deadline unavailable',
+      reason: 'Please contact support to check cancellation eligibility.',
     }
   }
 
@@ -85,6 +88,13 @@ export function getCancellationDeadlineInfo(params: {
   const deadlineIso = `${py}-${pm}-${pd}T${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}:00+05:30`
   const deadlineMs = Date.parse(deadlineIso)
   const nowMs = (params.now ?? new Date()).getTime()
+  if (!Number.isFinite(deadlineMs)) {
+    return {
+      allowed: false, cutoffEnabled, cutoffTime, deadlineIso: null,
+      deadlineLabel: 'Cancellation deadline unavailable',
+      reason: 'Please contact support to check cancellation eligibility.',
+    }
+  }
 
   const formattedDate = new Intl.DateTimeFormat('en-IN', {
     timeZone: 'Asia/Kolkata',

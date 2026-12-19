@@ -1,4 +1,4 @@
-import {snapshotAddress} from '../../../lib/delivery-snapshot'
+import { mapOrderRow, orderDetailsSelect } from '../../../lib/order-details'
 import { isPointInGeoJsonPolygon, isValidCoordinates } from '../../../lib/map-config'
 import { NextResponse } from 'next/server'
 import { normalizeIndianMobile, priceForWeight } from '../../../business'
@@ -13,65 +13,28 @@ import {
 
 export const dynamic = 'force-dynamic'
 
-function mapOrderRow(row: Record<string, unknown>) {
-  const items = Array.isArray(row.order_items) ? row.order_items : []
-  const address = Array.isArray(row.customer_addresses) ? row.customer_addresses[0] : row.customer_addresses
-  const area = Array.isArray(row.service_areas) ? row.service_areas[0] : row.service_areas
-  const profile = Array.isArray(row.profiles) ? row.profiles[0] : row.profiles
-  const payments = Array.isArray(row.payments) ? row.payments : []
-  const history = Array.isArray(row.order_status_history) ? row.order_status_history : []
-  return {
-    id: row.id,
-    reference: row.reference,
-    status: row.status,
-    paymentStatus: row.payment_status,
-    deliveryDate: row.delivery_date,
-    deliveryWindow: row.delivery_window,
-    subtotalPaise: row.subtotal_paise,
-    discountPaise: row.discount_paise,
-    deliveryFeePaise: row.delivery_fee_paise,
-    totalPaise: row.total_paise,
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
-    customer: profile,
-    address: row.delivery_address_snapshot ? snapshotAddress(row.delivery_address_snapshot as Record<string, string>) : address,
-    serviceArea: area,
-    payments,
-    history,
-    items: items.map((item: Record<string, unknown>) => {
-      const prod = Array.isArray(item.products) ? item.products[0] : item.products
-      return {
-        id: item.id,
-        productId: item.product_id,
-        variantId: item.variant_id,
-        preparation: item.preparation,
-        grossGrams: item.gross_grams,
-        unitPricePaise: item.unit_price_paise,
-        quantity: item.quantity,
-        product: prod,
-      }
-    }),
-  }
-}
-
 export async function GET(request: Request) {
   const auth = await requireAuthUser(request)
   if (!auth.ok) return auth.response
 
-  const { data, error } = await auth.admin
-    .from('orders')
-    .select(
-      '*, customer_addresses(*), service_areas(id,name,pin), profiles(id,full_name,mobile_e164), payments(*), order_status_history(*), order_items(*, products(id,slug,name,image_path))'
-    )
-    .eq('customer_id', auth.user.id)
-    .order('created_at', { ascending: false })
-    .limit(50)
-
-  if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 })
+  const orders: ReturnType<typeof mapOrderRow>[] = []
+  const pageSize = 100
+  for (let offset = 0; ; offset += pageSize) {
+    const { data, error } = await auth.admin
+      .from('orders')
+      .select(orderDetailsSelect)
+      .eq('customer_id', auth.user.id)
+      .order('created_at', { ascending: false })
+      .order('id', { ascending: false })
+      .range(offset, offset + pageSize - 1)
+    if (error) {
+      console.error('Order history query failed', { code: error.code })
+      return NextResponse.json({ error: 'Unable to load your orders.' }, { status: 500 })
+    }
+    orders.push(...(data ?? []).map(row => mapOrderRow(row as Record<string, unknown>)))
+    if (!data || data.length < pageSize) break
   }
-
-  return NextResponse.json({ orders: (data ?? []).map(row => mapOrderRow(row as Record<string, unknown>)) })
+  return NextResponse.json({ orders }, { headers: { 'Cache-Control': 'private, no-store' } })
 }
 
 type PlaceOrderBody = {
@@ -335,6 +298,12 @@ export async function POST(request: Request) {
       preparation: {
         code: prepCode,
         label: reqItem.preparationLabel ?? prepCode,
+        product_snapshot: {
+          id: product.id,
+          slug: product.slug,
+          name: { en: product.nameEn, bn: product.nameBn },
+          image_path: product.imagePath,
+        },
       },
       gross_grams: grams,
       unit_price_paise: unitPricePaise,
@@ -597,9 +566,7 @@ export async function POST(request: Request) {
 
   const { data: hydrated } = await auth.admin
     .from('orders')
-    .select(
-      '*, customer_addresses(*), service_areas(id,name,pin), profiles(id,full_name,mobile_e164), payments(*), order_status_history(*), order_items(*, products(id,slug,name,image_path))'
-    )
+    .select(orderDetailsSelect)
     .eq('id', orderRow.id)
     .single()
 

@@ -46,7 +46,12 @@ export function delivery(now: Date, cutoff: string) {
   }
 }
 
-export const dateLabel = (date: string) => new Intl.DateTimeFormat('en-IN', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(date + 'T00:00:00Z'))
+export const dateLabel = (date?: string | null) => {
+  if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return 'Date unavailable'
+  const parsed = new Date(date + 'T00:00:00Z')
+  if (!Number.isFinite(parsed.getTime())) return 'Date unavailable'
+  return new Intl.DateTimeFormat('en-IN', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).format(parsed)
+}
 export function useStored<T>(key: string, initial: T) {
   const [value, setValue] = useState<T>(initial)
   const skipWrite = useRef(true)

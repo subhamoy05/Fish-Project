@@ -1388,6 +1388,7 @@ export function App() {
       setCustomerOrders([])
       setCustomerNotifications([])
       mergedForUserRef.current = null
+      setAuthReady(true)
       return
     }
     setCustomerUser({ id: session.user.id, email: session.user.email ?? '' })
@@ -2017,7 +2018,7 @@ export function App() {
                 onSignIn={() => router.push('/login?next=/orders')}
               />
             ) : pathname.startsWith('/order/') ? (
-              <Confirmation customerUser={customerUser} openAuth={() => router.push('/login?next=' + encodeURIComponent(pathname))} />
+              <Confirmation key={pathname} customerUser={customerUser} authReady={authReady} openAuth={() => router.push('/login?next=' + encodeURIComponent(pathname))} />
             ) : pathname === '/admin' ? (
               <AdminAccess />
             ) : (
