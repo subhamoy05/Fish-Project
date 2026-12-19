@@ -6,21 +6,31 @@ import { createSupabaseAdmin, getSupabaseEnv } from '../../../lib/supabase-serve
 
 export const dynamic = 'force-dynamic'
 
+function getRequestOrigin(request: Request): string {
+  const forwardedHost = request.headers.get('x-forwarded-host')?.split(',')[0]?.trim()
+  const forwardedProto = request.headers.get('x-forwarded-proto')?.split(',')[0]?.trim() || 'https'
+  if (forwardedHost) {
+    return `${forwardedProto}://${forwardedHost}`
+  }
+  return new URL(request.url).origin
+}
+
 export async function GET(request: Request) {
   const requestUrl = new URL(request.url)
+  const origin = getRequestOrigin(request)
   const code = requestUrl.searchParams.get('code')
   const next = sanitizeRedirectPath(requestUrl.searchParams.get('next'), '/account')
-  const errorDesc = requestUrl.searchParams.get('error_description')
+  const errorDesc = requestUrl.searchParams.get('error_description') || requestUrl.searchParams.get('error')
 
   if (errorDesc) {
     return NextResponse.redirect(
-      new URL(`/login?error=${encodeURIComponent(errorDesc)}&next=${encodeURIComponent(next)}`, requestUrl.origin)
+      new URL(`/login?error=${encodeURIComponent(errorDesc)}&next=${encodeURIComponent(next)}`, origin)
     )
   }
 
   const { url, publishableKey } = getSupabaseEnv()
   if (!url || !publishableKey) {
-    return NextResponse.redirect(new URL('/login?error=Auth+is+not+configured', requestUrl.origin))
+    return NextResponse.redirect(new URL('/login?error=Auth+is+not+configured', origin))
   }
 
   if (code) {
@@ -41,7 +51,7 @@ export async function GET(request: Request) {
     const { data, error } = await supabase.auth.exchangeCodeForSession(code)
     if (error) {
       return NextResponse.redirect(
-        new URL(`/login?error=${encodeURIComponent(error.message)}&next=${encodeURIComponent(next)}`, requestUrl.origin)
+        new URL(`/login?error=${encodeURIComponent(error.message)}&next=${encodeURIComponent(next)}`, origin)
       )
     }
 
@@ -89,23 +99,30 @@ export async function GET(request: Request) {
 
         if (profile?.status === 'suspended') {
           await supabase.auth.signOut()
-          return NextResponse.redirect(
-            new URL('/login?error=Your+account+has+been+suspended.+Please+contact+support.', requestUrl.origin)
+          const suspendedRes = NextResponse.redirect(
+            new URL('/login?error=Your+account+has+been+suspended.+Please+contact+support.', origin)
           )
+          pendingCookies.forEach(({ name, value, options }) => {
+            suspendedRes.cookies.set(name, value, options as Parameters<typeof suspendedRes.cookies.set>[2])
+          })
+          return suspendedRes
         }
 
-        if (!profile?.full_name || !profile?.mobile_e164 || !profile?.terms_accepted_at) {
+        const isProfileComplete = Boolean(profile?.full_name?.trim() && profile?.mobile_e164?.trim())
+        if (!isProfileComplete) {
           redirectTarget = `/register?complete=1&next=${encodeURIComponent(next)}`
         }
       }
     }
 
-    const response = NextResponse.redirect(new URL(redirectTarget, requestUrl.origin))
+    const response = NextResponse.redirect(new URL(redirectTarget, origin))
     pendingCookies.forEach(({ name, value, options }) => {
       response.cookies.set(name, value, options as Parameters<typeof response.cookies.set>[2])
     })
     return response
   }
 
-  return NextResponse.redirect(new URL(next, requestUrl.origin))
+  return NextResponse.redirect(
+    new URL(`/login?error=${encodeURIComponent('Authentication code missing. Please try signing in again.')}&next=${encodeURIComponent(next)}`, origin)
+  )
 }

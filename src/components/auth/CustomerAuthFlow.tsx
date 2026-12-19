@@ -103,14 +103,15 @@ export function CustomerAuthFlow({
         return
       }
       const needsCompletion =
-        !data.profile?.full_name || !data.profile?.mobile_e164 || !data.profile?.terms_accepted_at
+        !data.profile?.full_name?.trim() || !data.profile?.mobile_e164?.trim()
       if (needsCompletion) {
         setFullName(data.profile?.full_name ?? '')
         setProfilePhone10(formatIndianPhone10(data.profile?.mobile_e164 ?? session.user.phone ?? ''))
         setProfileEmail(data.profile?.email ?? session.user.email ?? '')
         setAvatarUrl(data.profile?.avatar_url ?? null)
         setStep('complete_profile')
-      } else if (forceComplete) {
+      } else if (forceComplete || !compact) {
+        await onAuthenticated?.()
         router.replace(safeNext)
       }
     })()
@@ -135,7 +136,7 @@ export function CustomerAuthFlow({
           return
         }
         const needsCompletion =
-          !data.profile?.full_name || !data.profile?.mobile_e164 || !data.profile?.terms_accepted_at
+          !data.profile?.full_name?.trim() || !data.profile?.mobile_e164?.trim()
         if (needsCompletion) {
           setFullName(data.profile?.full_name ?? '')
           setProfilePhone10(formatIndianPhone10(data.profile?.mobile_e164 ?? ''))
