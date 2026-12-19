@@ -21,6 +21,8 @@ import type { Line } from './store'
 import type { StorefrontProduct } from './catalog-live'
 import { OrderTrackingTimeline, type OrderHistoryRow } from './components/account/OrderTrackingTimeline'
 import type { CustomerAddressRow } from './components/account/CustomerAccountDashboard'
+import { getCustomerCancellationEligibility } from './lib/cancellation'
+import { CancelOrderModal } from './components/orders/CancelOrderModal'
 
 const ORDER_TRACKING_STEPS = [
   { key: 'confirmed', label: 'Order Confirmed' },
@@ -940,7 +942,18 @@ export function Confirmation({
     )
   }
 
-  const stepIndex = ORDER_TRACKING_STEPS.findIndex(s => s.key === order.status)
+  const [cancelOpen, setCancelOpen] = useState(false)
+  const [localCancelled, setLocalCancelled] = useState(false)
+  const effectiveStatus = (localCancelled ? 'cancelled' : order.status).toLowerCase()
+  const todayIst = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date())
+  const isPastDeliveryDate = Boolean(order.deliveryDate && order.deliveryDate < todayIst)
+  const cancelEligibility = isPastDeliveryDate
+    ? { eligible: false, reason: 'Scheduled delivery date has passed.', deadline: { deadlineLabel: '' } }
+    : getCustomerCancellationEligibility({
+        status: effectiveStatus,
+        deliveryDate: order.deliveryDate,
+      })
+  const stepIndex = ORDER_TRACKING_STEPS.findIndex(s => s.key === effectiveStatus)
 
   return (
     <section className="wrap page confirmation">
@@ -953,7 +966,7 @@ export function Confirmation({
         >
           <Check size={39} />
         </motion.div>
-        <span className="eyebrow">ORDER {order.status.replaceAll('_', ' ').toUpperCase()}</span>
+        <span className="eyebrow">ORDER {effectiveStatus.replaceAll('_', ' ').toUpperCase()}</span>
         <h1>Thanks, {order.customer?.full_name || 'Customer'}!</h1>
         <p>
           Order reference <strong>{order.reference}</strong>
@@ -1024,7 +1037,7 @@ export function Confirmation({
             />
           </section>
         )}
-        <div className="form-actions">
+        <div className="form-actions flex-wrap">
           <button className="btn primary" aria-expanded={tracking} onClick={() => setTracking(!tracking)}>
             <Truck size={18} /> {tracking ? 'Hide tracking' : 'Track Order'}
           </button>
@@ -1034,8 +1047,35 @@ export function Confirmation({
           <Link className="btn secondary" to="/shop">
             Continue Shopping
           </Link>
+          {cancelEligibility.eligible && (
+            <button
+              type="button"
+              onClick={() => setCancelOpen(true)}
+              className="btn rounded-xl border border-red-300 bg-white px-4 py-2.5 text-sm font-semibold text-red-600 transition hover:bg-red-50"
+            >
+              Cancel Order
+            </button>
+          )}
         </div>
       </div>
+      <CancelOrderModal
+        order={{
+          id: order.id,
+          reference: order.reference,
+          totalPaise: order.totalPaise,
+          paymentStatus: order.paymentStatus,
+          status: effectiveStatus,
+          itemsSummary:
+            order.items?.map(i => `${i.product?.name?.en ?? 'Fresh Fish'} × ${i.quantity}`).join(', ') ||
+            'Fresh Fish Order',
+          deadlineLabel: cancelEligibility.deadline.deadlineLabel,
+        }}
+        open={cancelOpen}
+        onClose={() => setCancelOpen(false)}
+        onCancelled={() => {
+          setLocalCancelled(true)
+        }}
+      />
     </section>
   )
 }

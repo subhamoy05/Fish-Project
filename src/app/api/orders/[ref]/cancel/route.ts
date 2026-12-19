@@ -17,6 +17,9 @@ export async function POST(request: Request, context: { params: Promise<{ ref: s
   const body = (await request.json().catch(() => ({}))) as {
     reason?: string
     note?: string
+    internalAdminNote?: string
+    overrideConfirmed?: boolean
+    idempotencyKey?: string
   }
 
   const isStaff = auth.roles.some(role => STAFF_ROLES.includes(role))
@@ -47,10 +50,18 @@ export async function POST(request: Request, context: { params: Promise<{ ref: s
     if (ADMIN_NON_CANCELLABLE_STATUSES.has(order.status)) {
       return NextResponse.json({ error: 'Delivered or already cancelled orders cannot be cancelled.' }, { status: 409 })
     }
+    if (['preparing', 'packed', 'out_for_delivery'].includes(order.status) && !body.overrideConfirmed) {
+      return NextResponse.json(
+        { error: 'Administrator override confirmation is required to cancel an order in preparation or delivery.' },
+        { status: 409 }
+      )
+    }
   } else {
     const { data: settings } = await auth.admin
       .from('delivery_settings')
-      .select('cancellation_cutoff_enabled, cancellation_cutoff_time')
+      .select(
+        'customer_cancellation_enabled, cancellation_cutoff_enabled, cancellation_cutoff_time, allowed_cancellation_statuses, cancellation_support_message'
+      )
       .limit(1)
       .maybeSingle()
 
@@ -58,7 +69,10 @@ export async function POST(request: Request, context: { params: Promise<{ ref: s
       status: order.status,
       deliveryDate: order.delivery_date,
       cutoffEnabled: settings?.cancellation_cutoff_enabled ?? true,
-      cutoffTime: settings?.cancellation_cutoff_time ?? '21:00',
+      cutoffTime: settings?.cancellation_cutoff_time ?? '23:00',
+      customerCancellationEnabled: settings?.customer_cancellation_enabled ?? true,
+      allowedStatuses: settings?.allowed_cancellation_statuses ?? null,
+      supportMessage: settings?.cancellation_support_message ?? null,
     })
 
     if (!eligibility.eligible) {
@@ -69,14 +83,16 @@ export async function POST(request: Request, context: { params: Promise<{ ref: s
   const isPaidOnline = order.payment_status === 'paid'
   let refundStatus: RefundStatus = isPaidOnline ? 'pending' : 'none'
   const refundAmountPaise = isPaidOnline ? Number(order.total_paise ?? 0) : 0
+  let providerRefundId: string | null = null
+  let refundFailureReason: string | null = null
+  const paidPayment = Array.isArray(order.payments)
+    ? order.payments.find((p: Record<string, unknown>) => p.provider === 'razorpay' && p.provider_payment_id)
+    : null
 
   // Attempt Razorpay refund if paid online and credentials are configured
   if (isPaidOnline && refundAmountPaise > 0) {
     const razorpayKeyId = process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID?.trim() || process.env.RAZORPAY_KEY_ID?.trim()
     const razorpaySecret = process.env.RAZORPAY_KEY_SECRET?.trim()
-    const paidPayment = Array.isArray(order.payments)
-      ? order.payments.find((p: Record<string, unknown>) => p.provider === 'razorpay' && p.provider_payment_id)
-      : null
 
     if (razorpayKeyId && razorpaySecret && paidPayment?.provider_payment_id) {
       try {
@@ -95,12 +111,24 @@ export async function POST(request: Request, context: { params: Promise<{ ref: s
             }),
           }
         )
-        refundStatus = rpRes.ok ? 'processing' : 'failed'
+        const rpJson = (await rpRes.json().catch(() => ({}))) as { id?: string; error?: { description?: string } }
+        if (rpRes.ok) {
+          refundStatus = 'processing'
+          providerRefundId = rpJson.id ?? null
+        } else {
+          refundStatus = 'failed'
+          refundFailureReason = rpJson.error?.description ?? 'Payment gateway refund initiation failed.'
+        }
       } catch {
         refundStatus = 'failed'
+        refundFailureReason = 'Network error while contacting payment gateway.'
       }
     }
   }
+
+  const actorRole = isStaff ? (auth.roles.includes('super_admin') ? 'super_admin' : 'admin') : 'customer'
+  const internalAdminNote = isStaff ? (body.internalAdminNote?.trim() || null) : null
+  const idempotencyKey = body.idempotencyKey?.trim() || null
 
   // Execute atomic cancellation via RPC
   const { data: rpcResult, error: rpcErr } = await auth.admin.rpc('cancel_order_atomic', {
@@ -110,6 +138,9 @@ export async function POST(request: Request, context: { params: Promise<{ ref: s
     p_note: validation.note,
     p_refund_status: refundStatus,
     p_refund_amount_paise: refundAmountPaise,
+    p_actor_role: actorRole,
+    p_internal_admin_note: internalAdminNote,
+    p_idempotency_key: idempotencyKey,
   })
 
   if (rpcErr) {
@@ -147,6 +178,26 @@ export async function POST(request: Request, context: { params: Promise<{ ref: s
       { error: String(rpcResult.error ?? 'Unable to cancel order.') },
       { status: Number(rpcResult.code ?? 409) }
     )
+  }
+
+  if (isPaidOnline && refundAmountPaise > 0) {
+    await auth.admin
+      .from('refund_transactions')
+      .insert({
+        order_id: order.id,
+        order_reference: order.reference,
+        payment_id: paidPayment?.id ?? null,
+        provider_payment_id: paidPayment?.provider_payment_id ?? null,
+        payment_gateway: paidPayment?.provider ?? 'razorpay',
+        refund_amount_paise: refundAmountPaise,
+        currency: 'INR',
+        refund_status: refundStatus,
+        provider_refund_id: providerRefundId,
+        idempotency_key: idempotencyKey ? `refund_${idempotencyKey}` : null,
+        failure_reason: refundFailureReason,
+        processed_by: auth.user.id,
+      })
+      .then(() => undefined, () => undefined)
   }
 
   await writeAuditLog(auth.admin, auth.user.id, isStaff ? 'admin.order.cancel' : 'customer.order.cancel', 'orders', order.id, {

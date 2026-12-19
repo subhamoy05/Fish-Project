@@ -1,13 +1,31 @@
 export const CANCELLATION_REASONS = [
-  'Ordered by mistake',
   'Changed my mind',
+  'Ordered by mistake',
   'Incorrect delivery address',
-  'Delivery timing issue',
   'Found a better price',
+  'Delivery timing issue',
+  'Ordered incorrect fish or quantity',
+  'Payment issue',
+  'Other',
+] as const
+
+export const ADMIN_CANCELLATION_REASONS = [
+  'Fish unavailable',
+  'Insufficient stock',
+  'Quality issue',
+  'Delivery area issue',
+  'Delivery capacity unavailable',
+  'Customer requested cancellation',
+  'Payment verification failed',
+  'Operational issue',
   'Other',
 ] as const
 
 export type CancellationReason = (typeof CANCELLATION_REASONS)[number]
+export type AdminCancellationReason = (typeof ADMIN_CANCELLATION_REASONS)[number]
+
+export const DEFAULT_CANCELLATION_SUPPORT_MESSAGE =
+  'Your order is already being prepared or is no longer eligible for cancellation. Please contact customer support for assistance.'
 
 export const CUSTOMER_CANCELLABLE_STATUSES = new Set(['pending_payment', 'confirmed'])
 export const ADMIN_NON_CANCELLABLE_STATUSES = new Set(['delivered', 'cancelled'])
@@ -93,6 +111,9 @@ export function getCustomerCancellationEligibility(params: {
   deliveryDate?: string | null
   cutoffEnabled?: boolean
   cutoffTime?: string | null
+  customerCancellationEnabled?: boolean
+  allowedStatuses?: string[] | null
+  supportMessage?: string | null
   now?: Date
 }): { eligible: boolean; reason?: string; deadline: CancellationDeadlineInfo } {
   const deadline = getCancellationDeadlineInfo({
@@ -102,18 +123,32 @@ export function getCustomerCancellationEligibility(params: {
     now: params.now,
   })
 
+  if (params.customerCancellationEnabled === false) {
+    return {
+      eligible: false,
+      reason: params.supportMessage || DEFAULT_CANCELLATION_SUPPORT_MESSAGE,
+      deadline,
+    }
+  }
+
   if (params.status === 'cancelled') {
     return { eligible: false, reason: 'This order is already cancelled.', deadline }
   }
-  if (!CUSTOMER_CANCELLABLE_STATUSES.has(params.status)) {
+
+  const allowedSet =
+    params.allowedStatuses && params.allowedStatuses.length > 0
+      ? new Set(params.allowedStatuses)
+      : CUSTOMER_CANCELLABLE_STATUSES
+
+  if (!allowedSet.has(params.status)) {
     return {
       eligible: false,
-      reason: 'Cancellation is unavailable once fish preparation, cutting, packaging, or delivery has started.',
+      reason: params.supportMessage || DEFAULT_CANCELLATION_SUPPORT_MESSAGE,
       deadline,
     }
   }
   if (!deadline.allowed) {
-    return { eligible: false, reason: deadline.reason, deadline }
+    return { eligible: false, reason: deadline.reason || 'The cancellation window for this order has closed.', deadline }
   }
   return { eligible: true, deadline }
 }

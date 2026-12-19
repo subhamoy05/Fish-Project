@@ -17,6 +17,8 @@ import {
 import { defaultWebsiteContent, resolveProductImageSrc } from './lib/platform-defaults'
 import type { LiveCategory, ReviewRecord, WebsiteContentConfig } from './lib/platform-types'
 import { dateLabel, money } from './store'
+import { getCustomerCancellationEligibility } from './lib/cancellation'
+import { CancelOrderModal, type CancelOrderModalOrder } from './components/orders/CancelOrderModal'
 
 export function FishImage({
   id,
@@ -255,12 +257,59 @@ export function OrderHistory({
   error: string
   onSignIn: () => void
 }) {
+  const [tab, setTab] = useState<'all' | 'active' | 'delivered' | 'cancelled'>('all')
+  const [cancelTarget, setCancelTarget] = useState<CancelOrderModalOrder | null>(null)
+  const [cancelledRefs, setCancelledRefs] = useState<Record<string, boolean>>({})
+
+  const todayIst = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date())
+
+  const normalizedOrders = orders.map((o) =>
+    cancelledRefs[o.reference] ? { ...o, status: 'cancelled' } : o
+  )
+
+  const filteredOrders = normalizedOrders.filter((o) => {
+    const s = o.status.toLowerCase()
+    if (tab === 'active') return s !== 'delivered' && s !== 'cancelled'
+    if (tab === 'delivered') return s === 'delivered'
+    if (tab === 'cancelled') return s === 'cancelled'
+    return true
+  })
+
   return (
     <section className="wrap page history">
       <span className="eyebrow">
         <PackageCheck size={17} /> Live order tracking
       </span>
       <h1>Your orders</h1>
+
+      {signedIn && !loading && !error && orders.length > 0 && (
+        <div className="mb-4 flex flex-wrap gap-2" role="tablist" aria-label="Filter orders by status">
+          {(
+            [
+              { id: 'all', label: 'All Orders' },
+              { id: 'active', label: 'Active' },
+              { id: 'delivered', label: 'Delivered' },
+              { id: 'cancelled', label: 'Cancelled' },
+            ] as const
+          ).map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              role="tab"
+              aria-selected={tab === t.id}
+              onClick={() => setTab(t.id)}
+              className={`rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
+                tab === t.id
+                  ? 'bg-[#0D6EFD] text-white'
+                  : 'border border-[#DCE8F2] bg-white text-[#334E68] hover:bg-[#F3F8FC]'
+              }`}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+      )}
+
       {!signedIn ? (
         <div className="empty">
           <ShoppingBag />
@@ -276,35 +325,86 @@ export function OrderHistory({
         <p className="notice" role="alert">
           {error}
         </p>
-      ) : orders.length ? (
-        orders.map(order => (
-          <article className="summary history-card" key={order.id}>
-            <div>
-              <strong>{order.reference}</strong>
-              <p>
-                {dateLabel(order.deliveryDate)} · {order.status.replaceAll('_', ' ')} ·{' '}
-                {money(order.totalPaise / 100)}
-              </p>
-              <small>
-                {order.items
-                  .map(item => item.product?.name?.en ?? 'Fresh Fish')
-                  .join(', ')}
-              </small>
-            </div>
-            <Link className="btn secondary" to={'/order/' + order.reference}>
-              View order <ArrowRight size={16} />
-            </Link>
-          </article>
-        ))
+      ) : filteredOrders.length ? (
+        filteredOrders.map(order => {
+          const normalizedStatus = order.status.toLowerCase()
+          const isPastDeliveryDate = Boolean(order.deliveryDate && order.deliveryDate < todayIst)
+          const eligibility = isPastDeliveryDate
+            ? { eligible: false, reason: 'Scheduled delivery date has passed.', deadline: { deadlineLabel: '' } }
+            : getCustomerCancellationEligibility({
+                status: normalizedStatus,
+                deliveryDate: order.deliveryDate,
+              })
+          const itemsSummary =
+            order.items.map(item => item.product?.name?.en ?? 'Fresh Fish').join(', ') || 'Fresh Fish'
+
+          return (
+            <article className="summary history-card" key={order.id}>
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <strong>{order.reference}</strong>
+                  <span
+                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold capitalize ${
+                      normalizedStatus === 'cancelled'
+                        ? 'bg-red-50 text-red-700'
+                        : normalizedStatus === 'delivered'
+                          ? 'bg-emerald-50 text-emerald-700'
+                          : 'bg-[#EEF6FF] text-[#0D6EFD]'
+                    }`}
+                  >
+                    {normalizedStatus.replaceAll('_', ' ')}
+                  </span>
+                </div>
+                <p>
+                  {dateLabel(order.deliveryDate)} · {normalizedStatus.replaceAll('_', ' ')} ·{' '}
+                  {money(order.totalPaise / 100)}
+                </p>
+                <small>{itemsSummary}</small>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <Link className="btn secondary" to={'/order/' + order.reference}>
+                  View order <ArrowRight size={16} />
+                </Link>
+                {eligibility.eligible && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setCancelTarget({
+                        id: order.id,
+                        reference: order.reference,
+                        totalPaise: order.totalPaise,
+                        status: normalizedStatus,
+                        itemsSummary,
+                        deadlineLabel: eligibility.deadline.deadlineLabel,
+                      })
+                    }
+                    className="btn rounded-xl border border-red-300 bg-white px-3.5 py-2 text-xs font-semibold text-red-600 transition hover:bg-red-50"
+                  >
+                    Cancel Order
+                  </button>
+                )}
+              </div>
+            </article>
+          )
+        })
       ) : (
         <div className="empty">
           <ShoppingBag />
-          <h2>No orders yet</h2>
+          <h2>No orders found</h2>
           <Link className="btn primary" to="/shop">
             Explore the catch
           </Link>
         </div>
       )}
+
+      <CancelOrderModal
+        order={cancelTarget}
+        open={Boolean(cancelTarget)}
+        onClose={() => setCancelTarget(null)}
+        onCancelled={({ reference }) => {
+          setCancelledRefs((prev) => ({ ...prev, [reference]: true }))
+        }}
+      />
     </section>
   )
 }

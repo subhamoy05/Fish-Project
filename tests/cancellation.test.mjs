@@ -41,7 +41,7 @@ test('Customer cancellation eligibility allows pending/confirmed and blocks prep
   )
   const preparing = getCustomerCancellationEligibility({ status: 'preparing', deliveryDate: '2026-12-20', now })
   assert.equal(preparing.eligible, false)
-  assert.match(preparing.reason ?? '', /preparation|cutting|packaging|delivery/i)
+  assert.match(preparing.reason ?? '', /prepared|eligible|cancellation/i)
 })
 
 test('validateCancellationInput requires comment when Other is selected', () => {
