@@ -1,5 +1,7 @@
 'use client'
 
+import {useOrderBin} from './OrderBin'
+import * as Dialog from '@radix-ui/react-dialog'
 import Operations from '@/components/delivery/Operations'
 import dynamic from 'next/dynamic'
 import { useState, useEffect } from 'react'
@@ -46,12 +48,13 @@ const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 
 export function OrderPanel({
   supabase,
-  orders, zones, partnersOnly=false,
+  orders, zones, superAdmin=false, partnersOnly=false,
   onSaved,
   notify,
 }: {
   supabase: SupabaseClient
   zones: ServiceAreaRecord[]
+  superAdmin?:boolean
   partnersOnly?:boolean
   orders: AdminOrder[]
   onSaved: () => Promise<void>
@@ -60,7 +63,7 @@ export function OrderPanel({
   const [query, setQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
   const [dateFilter, setDateFilter] = useState('')
-  const [selected, setSelected] = useState<AdminOrder | null>(null)
+  const [selected, setSelected] = useState<string | null>(null)
   const [busyId, setBusyId] = useState('')
   const [error, setError] = useState('')
 
@@ -93,11 +96,21 @@ export function OrderPanel({
       event.target instanceof HTMLFormElement && event.target.reset()
     } catch(err){setError(err instanceof TypeError?'Connection lost. Check Partners before retrying.':err instanceof Error ? err.message:'Unable to save partner')} finally{setSavingPartner(false)}
   }
-  const visible = orders.filter(o => {
+  const recycle = useOrderBin(supabase, notify, onSaved, () => setSelected(null))
+  const { bin, page, checked, setChecked } = recycle
+  const visible = orders.filter((o) => {
+    if (Boolean(o.deletedAt) !== bin) return false
     const q = query.trim().toLowerCase()
     const matchQ =
       !q ||
-      [o.reference, o.customer?.full_name ?? '', o.customer?.mobile_e164 ?? '', o.serviceArea?.pin ?? '', o.serviceArea?.name ?? '']
+      [
+        o.id,
+        o.reference,
+        o.customer?.full_name ?? '',
+        o.customer?.mobile_e164 ?? '',
+        o.serviceArea?.pin ?? '',
+        o.serviceArea?.name ?? '',
+      ]
         .join(' ')
         .toLowerCase()
         .includes(q)
@@ -106,6 +119,16 @@ export function OrderPanel({
     return matchQ && matchStatus && matchDate
   })
 
+  if (bin) visible.sort((a, b) => Date.parse(b.deletedAt!) - Date.parse(a.deletedAt!))
+  const current = Math.min(page, Math.max(0, Math.ceil(visible.length / 25) - 1))
+  const rows = visible.slice(current * 25, current * 25 + 25)
+  const eligible = rows.filter((o) => bin || (superAdmin && o.canArchive))
+  const selection = eligible.filter((o) => checked.includes(o.id))
+  const details = rows.find((o) => o.id === selected)
+  function changePage(next: number) {
+    setChecked([])
+    recycle.setPage(next)
+  }
   async function updateOrder(orderId: string, payload: { status?: string; paymentStatus?: string; note?: string }) {
     setBusyId(orderId)
     setError('')
@@ -170,10 +193,29 @@ export function OrderPanel({
         {error&&<p role="alert" style={{color:'#9b291c'}}>{error}</p>}
       </details>
   )
-  if(partnersOnly)return partnerForm
+  if (partnersOnly) return partnerForm
   return (
     <div className="form-card delivery-print">
       {partnerForm}
+      {recycle.modal}
+      <div className="order-tools delivery-print-hide">
+        {['Order History', 'Recycle Bin'].map((label, index) => (
+          <button
+            key={label}
+            aria-pressed={bin === Boolean(index)}
+            className={bin === Boolean(index) ? 'btn' : 'btn secondary'}
+            onClick={() => {
+              recycle.reset()
+              recycle.setBin(Boolean(index))
+              setQuery('')
+              setStatusFilter('')
+              setDateFilter('')
+            }}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
 
       <div className="admin-filters delivery-print-hide">
         <label className="field">
@@ -182,14 +224,23 @@ export function OrderPanel({
             type="search"
             placeholder="Reference, customer, phone, PIN"
             value={query}
-            onChange={e => setQuery(e.target.value)}
+            onChange={(e) => {
+              recycle.reset()
+              setQuery(e.target.value)
+            }}
           />
         </label>
         <label className="field">
           Status
-          <select value={statusFilter} onChange={e => setStatusFilter(e.target.value)}>
+          <select
+            value={statusFilter}
+            onChange={(e) => {
+              recycle.reset()
+              setStatusFilter(e.target.value)
+            }}
+          >
             <option value="">All statuses</option>
-            {ORDER_STATUSES.map(s => (
+            {ORDER_STATUSES.map((s) => (
               <option key={s} value={s}>
                 {s.replaceAll('_', ' ')}
               </option>
@@ -198,7 +249,14 @@ export function OrderPanel({
         </label>
         <label className="field">
           Delivery date
-          <input type="date" value={dateFilter} onChange={e => setDateFilter(e.target.value)} />
+          <input
+            type="date"
+            value={dateFilter}
+            onChange={(e) => {
+              recycle.reset()
+              setDateFilter(e.target.value)
+            }}
+          />
         </label>
         <button type="button" className="btn secondary" onClick={() => window.print()}>
           <Printer size={16} /> Print
@@ -212,67 +270,161 @@ export function OrderPanel({
           {error}
         </p>
       )}
-      {selected && (
-        <div className="form-card" style={{ marginBottom: 14 }}>
-          <div className="panel-head">
-            <h3>Order {selected.reference}</h3><Operations review={selected.id} admin/>
-            {typeof selected.latitude==='number' && typeof selected.longitude==='number' &&
-              <OrderMap latitude={selected.latitude} longitude={selected.longitude} />}
-            {selected.status==='packed' && <label>Assign delivery partner
-              <select defaultValue="" onChange={async event=>{
-                const deliveryPartnerId=event.target.value
-                if(!deliveryPartnerId) return
-                try {
-                  await adminFetch(supabase,'/api/admin/delivery-partners',{method:'POST',body:JSON.stringify({action:'assign_order',orderId:selected.id,deliveryPartnerId})})
-                  notify('Delivery assigned'); setSelected(null); await onSaved()
-                } catch(err){setError(err instanceof Error ? err.message : 'Assignment failed')}
-              }}>
-                <option value="">Choose a partner</option>
-                {partners.filter(p=>p.is_active).map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
-              </select>
-            </label>}
+      {details && (
+        <Dialog.Root
+          open
+          onOpenChange={(open) => {
+            if (!open) setSelected(null)
+          }}
+        >
+          <Dialog.Portal>
+            <Dialog.Overlay className="order-shade" />
+            <Dialog.Content
+              aria-describedby={undefined}
+              className="order-confirm"
+              style={{ width: 'min(840px,94vw)' }}
+            >
+              <div className="form-card" style={{ marginBottom: 14 }}>
+                <div className="panel-head">
+                  <Dialog.Title>Order {details.reference}</Dialog.Title>
+                  {recycle.actions(details, superAdmin, true)}
+                  <Operations review={details.id} admin />
+                  {typeof details.latitude === 'number' && typeof details.longitude === 'number' && (
+                    <OrderMap latitude={details.latitude} longitude={details.longitude} />
+                  )}
+                  {details.status === 'packed' && (
+                    <label>
+                      Assign delivery partner
+                      <select
+                        defaultValue=""
+                        onChange={async (event) => {
+                          const deliveryPartnerId = event.target.value
+                          if (!deliveryPartnerId) return
+                          try {
+                            await adminFetch(supabase, '/api/admin/delivery-partners', {
+                              method: 'POST',
+                              body: JSON.stringify({
+                                action: 'assign_order',
+                                orderId: details.id,
+                                deliveryPartnerId,
+                              }),
+                            })
+                            notify('Delivery assigned')
+                            setSelected(null)
+                            await onSaved()
+                          } catch (err) {
+                            setError(err instanceof Error ? err.message : 'Assignment failed')
+                          }
+                        }}
+                      >
+                        <option value="">Choose a partner</option>
+                        {partners
+                          .filter((p) => p.is_active)
+                          .map((p) => (
+                            <option key={p.id} value={p.id}>
+                              {p.name}
+                            </option>
+                          ))}
+                      </select>
+                    </label>
+                  )}
 
-            <button type="button" className="btn secondary" onClick={() => setSelected(null)}>
-              Close
-            </button>
-          </div>
-          <p>
-            <strong>{selected.customer?.full_name || 'Customer'}</strong> · {selected.customer?.mobile_e164} · Delivery{' '}
-            {selected.deliveryDate}
-          </p>
-          <p>
-            {selected.address?.address_line} ({selected.address?.locality} · {selected.address?.pin})
-          </p>
-          <ul>
-            {(selected.items ?? []).map(item => (
-              <li key={item.id}>
-                {item.product?.name?.en ?? 'Fish'} · {item.grossGrams}g × {item.quantity} ({item.preparation?.label ?? item.preparation?.code}) —{' '}
-                {formatInr(item.unitPricePaise * item.quantity)}
-              </li>
-            ))}
-          </ul>
-          <p>
-            Subtotal {formatInr(selected.subtotalPaise)} · Discount -{formatInr(selected.discountPaise)} · Delivery{' '}
-            {formatInr(selected.deliveryFeePaise)} · <strong>Total {formatInr(selected.totalPaise)}</strong>
-          </p>
+                  <button type="button" className="btn secondary" onClick={() => setSelected(null)}>
+                    Close
+                  </button>
+                </div>
+                <p>
+                  <strong>{details.customer?.full_name || 'Customer'}</strong> ·{' '}
+                  {details.customer?.mobile_e164} · Delivery {details.deliveryDate}
+                </p>
+                <p>
+                  {details.address?.address_line} ({details.address?.locality} · {details.address?.pin})
+                </p>
+                <ul>
+                  {(details.items ?? []).map((item) => (
+                    <li key={item.id}>
+                      {item.product?.name?.en ?? 'Fish'} · {item.grossGrams}g × {item.quantity} (
+                      {item.preparation?.label ?? item.preparation?.code}) —{' '}
+                      {formatInr(item.unitPricePaise * item.quantity)}
+                    </li>
+                  ))}
+                </ul>
+                <p>
+                  Subtotal {formatInr(details.subtotalPaise)} · Discount -{formatInr(details.discountPaise)} ·
+                  Delivery {formatInr(details.deliveryFeePaise)} ·{' '}
+                  <strong>Total {formatInr(details.totalPaise)}</strong>
+                </p>
+              </div>
+            </Dialog.Content>
+          </Dialog.Portal>
+        </Dialog.Root>
+      )}
+      {!!eligible.length && (
+        <div className="order-tools delivery-print-hide">
+          <label className="order-tools">
+            <input
+              type="checkbox"
+              checked={selection.length === eligible.length}
+              ref={(el) => {
+                if (el) el.indeterminate = selection.length > 0 && selection.length < eligible.length
+              }}
+              onChange={(e) => setChecked(e.target.checked ? eligible.map((o) => o.id) : [])}
+            />
+            Select All on this page
+          </label>
+          {!!selection.length && (
+            <>
+              <strong>
+                {selection.length} {selection.length === 1 ? 'order' : 'orders'} selected
+              </strong>
+              <button className="btn secondary" onClick={() => setChecked([])}>
+                Clear Selection
+              </button>
+              <button
+                disabled={recycle.busy}
+                className={bin ? 'btn' : 'order-danger'}
+                onClick={() => recycle.ask(bin ? 'restore' : 'delete', selection)}
+              >
+                {bin ? 'Restore Selected' : 'Delete Selected'}
+              </button>
+            </>
+          )}
         </div>
       )}
-      <div className="table-scroller">
+      <div className="table-scroller order-list">
         <table>
           <thead>
             <tr>
+              {!!eligible.length && <th aria-label="Selection" />}
               <th>Reference</th>
               <th>Customer</th>
               <th>Delivery</th>
               <th>Total</th>
+              {bin && <th>Deleted</th>}
               <th>Order Status</th>
               <th>Payment</th>
               <th>Details</th>
             </tr>
           </thead>
           <tbody>
-            {visible.map(o => (
+            {rows.map((o) => (
               <tr key={o.id}>
+                {!!eligible.length && (
+                  <td>
+                    {eligible.includes(o) && (
+                      <input
+                        type="checkbox"
+                        aria-label={'Select ' + o.reference}
+                        checked={checked.includes(o.id)}
+                        onChange={(e) =>
+                          setChecked(
+                            e.target.checked ? [...checked, o.id] : checked.filter((id) => id !== o.id),
+                          )
+                        }
+                      />
+                    )}
+                  </td>
+                )}
                 <td>
                   <strong>{o.reference}</strong>
                   <small>{o.createdAt.slice(0, 10)}</small>
@@ -281,61 +433,97 @@ export function OrderPanel({
                   {o.customer?.full_name || 'Customer'}
                   <small>{o.customer?.mobile_e164}</small>
                 </td>
-                <td>
+                <td data-label="Delivery">
                   {o.deliveryDate}
                   <small>
                     {o.serviceArea?.name} ({o.serviceArea?.pin})
                   </small>
                 </td>
-                <td>{formatInr(o.totalPaise)}</td>
-                <td>
-                  <select
-                    aria-label={`Order status for ${o.reference}`}
-                    disabled={busyId === o.id}
-                    value={o.status}
-                    onChange={e => {
-                      const next = e.target.value
-                      if (next === 'cancelled') {
-                        const reason = window.prompt('Enter cancellation reason:')
-                        if (!reason?.trim()) return
-                        void updateOrder(o.id, { status: next, note: reason.trim() })
-                      } else {
-                        void updateOrder(o.id, { status: next })
-                      }
-                    }}
-                  >
-                    {ORDER_STATUSES.map(s => (
-                      <option key={s} value={s}>
-                        {s.replaceAll('_', ' ')}
-                      </option>
-                    ))}
-                  </select>
+                <td data-label="Amount">{formatInr(o.totalPaise)}</td>
+                {bin && (
+                  <td data-label="Deleted">
+                    {new Date(o.deletedAt!).toLocaleString('en-IN')}
+                    <small>Deleted by {o.deletedBy || 'Unknown'}</small>
+                  </td>
+                )}
+                <td data-label="Order status">
+                  {bin ? (
+                    o.status
+                  ) : (
+                    <select
+                      aria-label={`Order status for ${o.reference}`}
+                      disabled={busyId === o.id}
+                      value={o.status}
+                      onChange={(e) => {
+                        const next = e.target.value
+                        if (next === 'cancelled') {
+                          const reason = window.prompt('Enter cancellation reason:')
+                          if (!reason?.trim()) return
+                          void updateOrder(o.id, { status: next, note: reason.trim() })
+                        } else {
+                          void updateOrder(o.id, { status: next })
+                        }
+                      }}
+                    >
+                      {ORDER_STATUSES.map((s) => (
+                        <option key={s} value={s}>
+                          {s.replaceAll('_', ' ')}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </td>
+                <td data-label="Payment">
+                  {bin ? (
+                    o.paymentStatus
+                  ) : (
+                    <select
+                      aria-label={`Payment status for ${o.reference}`}
+                      disabled={busyId === o.id}
+                      value={o.paymentStatus}
+                      onChange={(e) => void updateOrder(o.id, { paymentStatus: e.target.value })}
+                    >
+                      {PAYMENT_STATUSES.map((s) => (
+                        <option key={s} value={s}>
+                          {s.replaceAll('_', ' ')}
+                        </option>
+                      ))}
+                    </select>
+                  )}
                 </td>
                 <td>
-                  <select
-                    aria-label={`Payment status for ${o.reference}`}
-                    disabled={busyId === o.id}
-                    value={o.paymentStatus}
-                    onChange={e => void updateOrder(o.id, { paymentStatus: e.target.value })}
-                  >
-                    {PAYMENT_STATUSES.map(s => (
-                      <option key={s} value={s}>
-                        {s.replaceAll('_', ' ')}
-                      </option>
-                    ))}
-                  </select>
-                </td>
-                <td>
-                  <button type="button" className="btn secondary" onClick={() => setSelected(o)}>
-                    Inspect
-                  </button>
+                  <div className="order-tools">
+                    <button type="button" className="btn secondary" onClick={() => setSelected(o.id)}>
+                      View Order
+                    </button>
+                    {recycle.actions(o, superAdmin)}
+                  </div>
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
-        {!visible.length && <p className="table-empty">No matching orders found.</p>}
+        {!visible.length && (
+          <p className="table-empty">
+            {bin && !orders.some((o) => o.deletedAt) ? 'Recycle Bin is empty.' : 'No matching orders found.'}
+          </p>
+        )}
       </div>
+      {visible.length > 25 && (
+        <div className="order-tools delivery-print-hide">
+          <button className="btn secondary" disabled={!current} onClick={() => changePage(current - 1)}>
+            Previous
+          </button>
+          Page {current + 1} of {Math.ceil(visible.length / 25)}
+          <button
+            className="btn secondary"
+            disabled={(current + 1) * 25 >= visible.length}
+            onClick={() => changePage(current + 1)}
+          >
+            Next
+          </button>
+        </div>
+      )}
     </div>
   )
 }

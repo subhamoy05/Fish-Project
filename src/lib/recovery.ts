@@ -28,7 +28,7 @@ export async function establishRecovery(auth: SupabaseClient['auth'], url: URL) 
     // Dashboard sends implicit links even when the SSR client uses PKCE.
     const access_token = hash.get('access_token')
     const refresh_token = hash.get('refresh_token')
-    if (!['recovery','invite'].includes(hash.get('type')??'') || !access_token || !refresh_token) return null
+    if (hash.get('type') !== 'recovery' || !access_token || !refresh_token) return null
     if (!(await auth.getUser(access_token)).data.user) return null
     const result = await auth.setSession({ access_token, refresh_token })
     if (result.error || result.data.session?.access_token !== access_token) return null

@@ -15,6 +15,16 @@ export async function GET(request: Request) {
   const origin = getRequestOrigin(request)
   const code = requestUrl.searchParams.get('code')
   const next = sanitizeRedirectPath(requestUrl.searchParams.get('next'), '/')
+  if (next === '/auth/accept-invite' || requestUrl.searchParams.get('type')==='invite') {
+    const target=new URL('/auth/accept-invite',origin)
+    const params=new URLSearchParams()
+    for(const key of ['type','token_hash','error_code','error']) {
+      const value=requestUrl.searchParams.get(key)
+      if(value)params.set(key,value)
+    }
+    if(params.has('token_hash')||params.has('error_code')||params.has('error'))target.hash=params.toString()
+    return NextResponse.redirect(target,{headers:{'Cache-Control':'no-store','Referrer-Policy':'no-referrer'}})
+  }
   if (next === '/auth/reset-password' || next === '/reset-password') {
     const target = new URL('/reset-password', origin)
     if (code && !requestUrl.searchParams.has('error')) {

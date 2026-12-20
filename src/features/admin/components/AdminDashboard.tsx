@@ -2,7 +2,7 @@
 
 import Operations from '@/components/delivery/Operations'
 import { useRouter } from 'next/navigation'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   Activity,
   BarChart3,
@@ -94,18 +94,20 @@ export function AdminDashboard({ supabase, section, role, onLogout }: DashboardP
     return () => clearTimeout(timer)
   }, [toast])
 
+  const loadVersion = useRef(0)
   const load = useCallback(async () => {
+    const version = ++loadVersion.current
     setLoading(true)
     setError('')
     try {
-      const dataset = await adminFetch<AdminDataset>(supabase, '/api/admin/bootstrap')
-      setData(dataset)
+      const dataset = await adminFetch<AdminDataset>(supabase, section === 'orders' ? '/api/admin/bootstrap?history=1' : '/api/admin/bootstrap')
+      if (version === loadVersion.current) setData(dataset)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not load dashboard data.')
+      if (version === loadVersion.current) setError(err instanceof Error ? err.message : 'Could not load dashboard data.')
     } finally {
-      setLoading(false)
+      if (version === loadVersion.current) setLoading(false)
     }
-  }, [supabase])
+  }, [supabase, section])
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -115,9 +117,14 @@ export function AdminDashboard({ supabase, section, role, onLogout }: DashboardP
   }, [load])
 
   useEffect(() => {
+    let refresh: ReturnType<typeof setTimeout>
+    function refreshOrders() {
+      clearTimeout(refresh)
+      refresh = setTimeout(() => void load(), 300)
+    }
     const channel = supabase
       .channel('admin-live-operations')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, () => void load())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, refreshOrders)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'products' }, () => void load())
       .on('postgres_changes', { event: '*', schema: 'public', table: 'product_variants' }, () => void load())
       .on('postgres_changes', { event: '*', schema: 'public', table: 'categories' }, () => void load())
@@ -127,6 +134,7 @@ export function AdminDashboard({ supabase, section, role, onLogout }: DashboardP
       .subscribe()
 
     return () => {
+      clearTimeout(refresh)
       void supabase.removeChannel(channel)
     }
   }, [supabase, load])
@@ -237,7 +245,7 @@ export function AdminDashboard({ supabase, section, role, onLogout }: DashboardP
 
         {!loading && !data ? (
           <button className="btn secondary" onClick={() => void load()}>Retry</button>
-        ) : loading || !data ? (
+        ) : !data || (loading && section !== 'orders') ? (
           <div className="admin-loading" role="status">
             Loading live Supabase data…
           </div>
@@ -295,7 +303,7 @@ export function AdminDashboard({ supabase, section, role, onLogout }: DashboardP
                       </tr>
                     </thead>
                     <tbody>
-                      {data.orders.slice(0, 10).map(o => (
+                      {data.orders.filter(o => !o.deletedAt).slice(0, 10).map(o => (
                         <tr key={o.id}>
                           <td>{o.reference}</td>
                           <td>{o.deliveryDate}</td>
@@ -306,7 +314,7 @@ export function AdminDashboard({ supabase, section, role, onLogout }: DashboardP
                       ))}
                     </tbody>
                   </table>
-                  {!data.orders.length && <p className="table-empty">No orders placed yet.</p>}
+                  {!data.orders.some(o => !o.deletedAt) && <p className="table-empty">No orders placed yet.</p>}
                 </div>
               </section>
               <section className="form-card">
@@ -355,7 +363,7 @@ export function AdminDashboard({ supabase, section, role, onLogout }: DashboardP
             notify={notify}
           />
         ) : section === 'orders' ? (
-          <OrderPanel zones={data.delivery.zones} supabase={supabase} orders={data.orders} onSaved={load} notify={notify} />
+          <OrderPanel superAdmin={isSuperAdmin} zones={data.delivery.zones} supabase={supabase} orders={data.orders} onSaved={load} notify={notify} />
         ) : section === 'cancellations' ? (
           <CancellationsPanel />
         ) : section === 'delivery' ? (

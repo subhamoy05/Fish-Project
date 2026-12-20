@@ -104,7 +104,19 @@ export async function POST(request: Request) {
     const inviting =
       body.action === 'resend' ||
       (body.action === 'create_partner' && !body.userId)
-    if (inviting && !origin)
+    let trusted = false
+    try {
+      const url = new URL(origin)
+      trusted =
+        url.origin === origin &&
+        (process.env.NODE_ENV === 'development'
+          ? ['http:', 'https:'].includes(url.protocol)
+          : url.protocol === 'https:' &&
+            !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname))
+    } catch {
+      /* fail closed for invalid server configuration */
+    }
+    if (inviting && !trusted)
       return NextResponse.json(
         {
           error:
@@ -142,7 +154,7 @@ export async function POST(request: Request) {
         )
       const resent = await supabase.auth.admin.inviteUserByEmail(
         p.invite_email,
-        { redirectTo: origin + '/reset-password' },
+        { redirectTo: origin + '/auth/accept-invite' },
       )
       if (resent.error) return inviteFailure(resent.error)
       if (resent.data.user.id !== target.id)
@@ -214,7 +226,7 @@ export async function POST(request: Request) {
     const result = body.userId
       ? await supabase.auth.admin.getUserById(body.userId)
       : await supabase.auth.admin.inviteUserByEmail(email, {
-          redirectTo: origin + '/reset-password',
+          redirectTo: origin + '/auth/accept-invite',
         })
     if (result.error && !body.userId) return inviteFailure(result.error)
     const prefix = body.userId

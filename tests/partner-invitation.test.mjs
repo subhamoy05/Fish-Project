@@ -19,7 +19,7 @@ async function invite(env, error=null, failure=false){
 }
 test('local invite uses loopback only during development',async()=>{
  const local=await invite({NODE_ENV:'development'})
- assert.deepEqual(local.calls,['http://localhost:3000/reset-password'])
+ assert.deepEqual(local.calls,['http://localhost:3000/auth/accept-invite'])
  assert.match(local.message,/accepted/)
  const prod=await invite({NODE_ENV:'production'})
  assert.equal(prod.calls.length,0)
@@ -29,7 +29,7 @@ test('invite distinguishes mail errors from incomplete account setup',async()=>{
  const env={APP_ORIGIN:'https://store.example.invalid/'}
  const limited=await invite(env,{status:429,message:'limited'})
  assert.equal(limited.status,429)
- assert.deepEqual(limited.calls,['https://store.example.invalid/reset-password'])
+ assert.deepEqual(limited.calls,['https://store.example.invalid/auth/accept-invite'])
  assert.match(limited.error,/rate limit/)
  assert.match((await invite(env,null,true)).error,/setup is incomplete/)
 })

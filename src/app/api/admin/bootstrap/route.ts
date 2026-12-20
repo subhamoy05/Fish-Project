@@ -22,6 +22,25 @@ export async function GET(request: Request) {
   const auth = await requireStaffRole(request, STAFF_ROLES)
   if (!auth.ok) return auth.response
 
+  const history = new URL(request.url).searchParams.get('history') === '1'
+  const orderQuery = () => auth.admin.from('orders')
+        .select(
+          '*, order_can_archive, customer_addresses(*), service_areas(id,name,pin), profiles(id,full_name,mobile_e164), payments(*), order_status_history(*), order_items(*, products(id,slug,name,image_path))'
+        )
+        .order('created_at', { ascending: false })
+  async function loadOrders() {
+    if (!history) return orderQuery().limit(200)
+    const first = await orderQuery().order('id').range(0,199)
+    if (first.error) return first
+    while (first.data.length && first.data.length % 200 === 0) {
+      const offset = first.data.length
+      const page = await orderQuery().order('id').range(offset,offset+199)
+      if (page.error) return page
+      if (!page.data.length) break
+      first.data.push(...page.data)
+    }
+    return first
+  }
   try {
     const [
       catalogData,
@@ -43,13 +62,7 @@ export async function GET(request: Request) {
       readBusinessSetting(auth.admin, 'operating_settings', defaultOperatingSettings),
       readBusinessSetting(auth.admin, 'payment_settings', defaultPaymentSettings),
       readBusinessSetting(auth.admin, 'feature_flags', defaultFeatureFlags),
-      auth.admin
-        .from('orders')
-        .select(
-          '*, customer_addresses(*), service_areas(id,name,pin), profiles(id,full_name,mobile_e164), payments(*), order_status_history(*), order_items(*, products(id,slug,name,image_path))'
-        )
-        .order('created_at', { ascending: false })
-        .limit(200),
+      loadOrders(),
       auth.admin.from('profiles').select('*').order('created_at', { ascending: false }).limit(200),
       auth.admin.from('customer_addresses').select('*'),
       auth.admin.from('support_tickets').select('*, profiles(full_name,mobile_e164)').order('created_at', { ascending: false }).limit(100),
@@ -83,6 +96,13 @@ export async function GET(request: Request) {
       addressesByCustomer.set(addr.customer_id, list)
     }
 
+    const deletedByNames = new Map((profilesRes.data ?? []).map(p => [p.id, p.full_name]))
+    const missingActors = [...new Set((ordersRes.data ?? []).map(o => o.deleted_by)
+      .filter(id => id && !deletedByNames.has(id)))]
+    if (history && missingActors.length) {
+      const { data } = await auth.admin.from('profiles').select('id,full_name').in('id', missingActors)
+      for (const actor of data ?? []) deletedByNames.set(actor.id, actor.full_name)
+    }
     const orderCountsByCustomer = new Map<string, { count: number; totalPaise: number }>()
     const orders = (ordersRes.data ?? []).map(row => {
       const prev = orderCountsByCustomer.get(row.customer_id) ?? { count: 0, totalPaise: 0 }
@@ -92,6 +112,9 @@ export async function GET(request: Request) {
       })
       return {
         id: row.id,
+        deletedAt: row.deleted_at,
+        deletedBy: deletedByNames.get(row.deleted_by) || row.deleted_by,
+        canArchive: row.order_can_archive,
         reference: row.reference,
         customerId: row.customer_id,
         status: row.status,

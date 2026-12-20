@@ -16,6 +16,9 @@ import type {
 } from '../../lib/platform-types'
 
 export type AdminOrder = {
+  deletedAt?: string | null
+  deletedBy?: string | null
+  canArchive?: boolean
   deliveryPartnerId?: string | null
   latitude?: number | null
   longitude?: number | null

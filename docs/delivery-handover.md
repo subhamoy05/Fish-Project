@@ -20,7 +20,7 @@ The tests in tests/handover.test.mjs use an ephemeral PGlite database, a minimal
 1. Back up the existing project and verify the migration history. Test on a local Supabase stack with Docker Desktop before release. Use a separate working copy with local configuration only. If supabase/config.toml is missing run `rtk npx supabase@3.7.0 init` there. Run `rtk npx supabase@3.7.0 start` and `rtk npx supabase@3.7.0 migration list --local`. On a running local stack with the prior migrations applied use `rtk npx supabase@3.7.0 migration up --local`. Do not reset, push or link to production during testing.
 2. The new file supabase/migrations/20261220225612_handover.sql follows 20261220221114_admin_boundary.sql and depends on 20261218142834_delivery_dispatch.sql, the existing profile trigger and cancellation migrations. It replaces dispatch_delivery with stop_action and adds change_staff. Apply as database owner in a maintenance window with the matching server release. Check existing open assignments before rollout. Reassign legacy packed/assigned work in Dispatch. Document actual custody for legacy out-for-delivery work. Completed orders retain their history. No new enum values are needed.
 3. Configure .env.local on the local server and the equivalent secret store on the deployed server. NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY point at the same project. SUPABASE_SERVICE_ROLE_KEY and DELIVERY_CODE_SECRET (independent random secret of at least 32 bytes) stay server-only. APP_ORIGIN is the exact externally reachable origin without trailing slash. Set PROOF_MAX_BYTES below the host request limit (default 5000000), INVITE_TTL_SECONDS to Auth email expiry (default 3600) and PROOF_RETENTION_DAYS to the owner's approved period. Never send server keys to the phone. Restart after changing environment variables.
-4. In Supabase Auth set Site URL to https://<store-host> for deployment, http://localhost:3000 locally. Allow the exact /auth/callback and /reset-password URLs on each intended origin, including the trusted phone test origin. Enable email and Google. In Google Cloud add the store origin and the Supabase provider callback https://<project-ref>.supabase.co/auth/v1/callback (use the callback displayed by local Auth for local testing). Configure the client ID and secret in Supabase. Use the standard ConfirmationURL in invitation and recovery email templates and configure SMTP for deployment. Use a local mail catcher during testing. Open password resets in the requesting browser. Invite links land on /reset-password and validate the invite session before password entry. Sign in again via /login. Check [redirects](https://supabase.com/docs/guides/auth/redirect-urls) and [invitations](https://supabase.com/docs/reference/javascript/auth-admin-inviteuserbyemail).
+4. Configure the owner settings below. Use a local mail catcher for development. Open recovery links in the requesting browser. Invites establish an isolated session on /auth/accept-invite, validate the user and membership through /api/auth/invite, then transfer the session to the shared browser client after password creation. See [redirects](https://supabase.com/docs/guides/auth/redirect-urls) and [email templates](https://supabase.com/docs/guides/auth/auth-email-templates).
 5. The migration creates the private delivery-proofs bucket and a restrictive Storage policy. Confirm it is private and that anonymous and authenticated clients cannot list, upload or download objects. Check service_role has the necessary existing table privileges and execute on stop_action and change_staff. Keep delivery_private outside the exposed schemas. Do not add private tables to realtime publications. Exclude /api, authentication routes, personal pages and media from proxies, service workers, capture tools and analytics. The manifest in src/app/manifest.ts launches / and uses the existing icons. No offline data cache is installed. See [private buckets](https://supabase.com/docs/guides/storage/buckets/fundamentals).
 6. For a first owner only, verify the account independently in Auth. As database owner substitute the existing verified UUID below. Confirm one returned row and sign in again. If any owner is already configured, use the existing super admin. Never change Auth credentials to bootstrap a role.
 
@@ -40,6 +40,24 @@ insert into public.audit_logs(actor_id,action,entity,entity_id,metadata)
  returning entity_id;
 commit;
 ```
+
+## Owner settings for email invitations
+
+The hosted project uses https://fish-project-sigma.vercel.app/ as its Site URL. Its only listed redirect during inspection was the separate wine deployment. In [Authentication → URL Configuration](https://supabase.com/dashboard/project/czeavmbwlysvzwbixhuu/auth/url-configuration) retain the sigma Site URL and add these individual Redirect URLs.
+
+- https://fish-project-sigma.vercel.app/auth/accept-invite
+- https://fish-project-sigma.vercel.app/auth/callback
+- https://fish-project-sigma.vercel.app/reset-password
+
+Confirm ownership and ongoing use of the old wine address before removing that wildcard. Set the Vercel production APP_ORIGIN to https://fish-project-sigma.vercel.app without a trailing slash and deploy the matching code. For a local project use http://localhost:3000 with the same three paths. A phone needs a reachable HTTPS origin. Keep the Google provider callback https://czeavmbwlysvzwbixhuu.supabase.co/auth/v1/callback in Google Cloud.
+
+[Emails → Invite user](https://supabase.com/dashboard/project/czeavmbwlysvzwbixhuu/auth/templates/invite-user) already uses the default link below. Keep it. The hosted dashboard requires custom SMTP to edit templates. Configure SMTP for non-team recipients. Keep password recovery on its existing template.
+
+    <a href="{{ .ConfirmationURL }}">Accept invitation</a>
+
+Never replace ConfirmationURL with a bare SiteURL or RedirectTo. The app also accepts a type=invite and token_hash fragment using verifyOtp if switching to a custom template later. Avoid app query strings containing credentials. Do not log invitation links.
+
+Pending or expired invitations can be resent in Delivery Management → Partners after the cooldown. Accepted indicates Auth confirmed the address, which can happen before the user sets a password. If the invitation was consumed, go to https://fish-project-sigma.vercel.app/reset-password?request=1 and request a fresh link using the invited email. Set the password, then sign in at /login. Never delete or recreate the account.
 
 ## First morning
 

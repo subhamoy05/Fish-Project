@@ -78,6 +78,7 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
   const { data: updated, error: updErr } = await auth.admin
     .from('orders')
     .update(updates)
+    .is('deleted_at', null)
     .eq('status',order.status)
     .eq('id', id)
     .select('*')
