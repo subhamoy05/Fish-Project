@@ -1,14 +1,12 @@
 import { NextResponse } from 'next/server'
-import { STAFF_ROLES, requireAuthUser, writeAuditLog } from '../../../../lib/supabase-server'
+import { requireStaffRole, writeAuditLog } from '../../../../lib/supabase-server'
 
 export const dynamic = 'force-dynamic'
 
 export async function GET(request: Request) {
-  const auth = await requireAuthUser(request)
+  const auth = await requireStaffRole(request)
   if (!auth.ok) return auth.response
-  if (!auth.roles.some((role) => STAFF_ROLES.includes(role))) {
-    return NextResponse.json({ error: 'Forbidden.' }, { status: 403 })
-  }
+
 
   const url = new URL(request.url)
   const search = (url.searchParams.get('search') ?? '').trim().toLowerCase()
@@ -235,11 +233,9 @@ export async function GET(request: Request) {
 }
 
 export async function PATCH(request: Request) {
-  const auth = await requireAuthUser(request)
+  const auth = await requireStaffRole(request)
   if (!auth.ok) return auth.response
-  if (!auth.roles.some((role) => STAFF_ROLES.includes(role))) {
-    return NextResponse.json({ error: 'Forbidden.' }, { status: 403 })
-  }
+
 
   const body = (await request.json().catch(() => ({}))) as {
     orderId?: string

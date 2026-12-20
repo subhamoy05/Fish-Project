@@ -1,3 +1,4 @@
+import 'server-only'
 import { createClient, type SupabaseClient, type User } from '@supabase/supabase-js'
 import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
@@ -5,8 +6,8 @@ import { NextResponse } from 'next/server'
 
 export type AppRole = 'super_admin' | 'owner' | 'admin' | 'operations_manager' | 'delivery_staff' | 'customer'
 
-export const STAFF_ROLES: AppRole[] = ['super_admin', 'owner', 'admin', 'operations_manager']
-export const SUPER_ADMIN_ROLES: AppRole[] = ['super_admin', 'owner']
+export const STAFF_ROLES: AppRole[] = ['super_admin', 'admin']
+export const SUPER_ADMIN_ROLES: AppRole[] = ['super_admin']
 
 export function getSupabaseEnv() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim()
@@ -55,7 +56,7 @@ export async function getRequestUser(request?: Request): Promise<{ user: User | 
     }
   }
 
-  if (!user) {
+  if (!authHeader) {
     try {
       const cookieStore = await cookies()
       const ssrClient = createServerClient(url, publishableKey, {
@@ -141,15 +142,16 @@ export async function writeAuditLog(
   metadata: Record<string, unknown> = {}
 ) {
   try {
-    await admin.from('audit_logs').insert({
+    const { error } = await admin.from('audit_logs').insert({
       actor_id: actorId,
       action,
       entity,
       entity_id: entityId,
       metadata,
     })
+    if (error) console.error('Audit insert failed', action, error.code)
   } catch {
-    // Audit write failures should not mask the primary error if caller already handles errors.
+    console.error('Audit insert unavailable', action)
   }
 }
 

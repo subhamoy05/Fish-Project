@@ -11,7 +11,6 @@ import {
   Eye,
   EyeOff,
   Fish,
-  KeyRound,
   Lock,
   Mail,
   RefreshCw,
@@ -23,14 +22,14 @@ import { supabaseBrowser } from '../../lib/supabase-browser'
 import { formatIndianPhone10, sanitizeRedirectPath } from '../../lib/auth-utils'
 import { Link } from '../shared/Link'
 
-type AuthStep = 'entry' | 'forgot' | 'complete_profile' | 'reset_password'
+type AuthStep = 'entry' | 'forgot' | 'complete_profile'
 
 export function CustomerAuthFlow({
   initialMode = 'signin',
   onAuthenticated,
   compact = false,
 }: {
-  initialMode?: 'signin' | 'signup' | 'reset'
+  initialMode?: 'signin' | 'signup'
   onAuthenticated?: () => Promise<void> | void
   compact?: boolean
 }) {
@@ -47,13 +46,12 @@ export function CustomerAuthFlow({
     initialMode === 'signup' ? 'signup' : 'signin'
   )
   const [step, setStep] = useState<AuthStep>(
-    initialMode === 'reset' ? 'reset_password' : forceComplete ? 'complete_profile' : 'entry'
+    forceComplete ? 'complete_profile' : 'entry'
   )
 
   // Email / password state
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [confirmPassword, setConfirmPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [emailVerificationPending, setEmailVerificationPending] = useState(false)
 
@@ -80,7 +78,7 @@ export function CustomerAuthFlow({
   // Check if already logged in and whether profile is complete
   useEffect(() => {
     const supabase = supabaseBrowser()
-    if (!supabase || initialMode === 'reset') return
+    if (!supabase) return
     let active = true
     void (async () => {
       const {
@@ -270,42 +268,14 @@ export function CustomerAuthFlow({
     if (!supabase) return
     setBusy(true)
     try {
-      const redirectTo = `${window.location.origin}/auth/callback?next=/auth/reset-password`
+      const redirectTo = `${window.location.origin}/reset-password`
       const { error: resetErr } = await supabase.auth.resetPasswordForEmail(email.trim().toLowerCase(), {
         redirectTo,
       })
       if (resetErr) throw resetErr
-      setNotice('Password reset instructions have been sent to your email.')
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to send reset email.')
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  async function handleResetPassword(e: React.FormEvent) {
-    e.preventDefault()
-    setError('')
-    setNotice('')
-    if (password.length < 8) {
-      setError('Password must be at least 8 characters.')
-      return
-    }
-    if (password !== confirmPassword) {
-      setError('Passwords do not match.')
-      return
-    }
-    const supabase = supabaseBrowser()
-    if (!supabase) return
-    setBusy(true)
-    try {
-      const { error: updErr } = await supabase.auth.updateUser({ password })
-      if (updErr) throw updErr
-      setNotice('Password updated! Redirecting to your account…')
-      await onAuthenticated?.()
-      setTimeout(() => router.push('/account'), 1000)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not update password.')
+      setNotice('If the email matches an account, a reset link is on its way. Open it in this browser.')
+    } catch {
+      setError('Unable to send reset email. Please try again later.')
     } finally {
       setBusy(false)
     }
@@ -424,8 +394,6 @@ export function CustomerAuthFlow({
         <h1>
           {step === 'forgot'
             ? 'Reset your password'
-            : step === 'reset_password'
-            ? 'Choose new password'
             : step === 'complete_profile'
             ? 'Complete your profile'
             : emailMode === 'signup'
@@ -667,43 +635,6 @@ export function CustomerAuthFlow({
               }}
             >
               <ArrowLeft size={14} /> Back to sign in
-            </button>
-          </motion.form>
-        )}
-
-        {step === 'reset_password' && (
-          <motion.form
-            key="reset"
-            className="auth-form"
-            onSubmit={handleResetPassword}
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={transition}
-          >
-            <label className="field">
-              New Password (min 8 characters)
-              <input
-                required
-                type="password"
-                minLength={8}
-                autoComplete="new-password"
-                value={password}
-                onChange={e => setPassword(e.target.value)}
-              />
-            </label>
-            <label className="field">
-              Confirm New Password
-              <input
-                required
-                type="password"
-                minLength={8}
-                autoComplete="new-password"
-                value={confirmPassword}
-                onChange={e => setConfirmPassword(e.target.value)}
-              />
-            </label>
-            <button className="btn primary full auth-submit" disabled={busy}>
-              <KeyRound size={16} /> {busy ? 'Updating…' : 'Update Password'}
             </button>
           </motion.form>
         )}

@@ -1,0 +1,11 @@
+.admin-route .admin-sidebar { min-width: 0; }
+.admin-route .admin-sidebar nav button { flex-shrink: 0; }
+.admin-route .admin-topbar > div { min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 850px) {
+  .admin-route .admin-shell { grid-template-columns: minmax(0, 1fr); }
+  .admin-route .admin-sidebar nav { min-width: 0; max-width: 100%; }
+  .admin-route .admin-topbar { flex-wrap: wrap; }
+  .admin-route .admin-topbar h1 { font-size: 1.35rem; }
+  .admin-route .admin-subtitle { display: none; }
+  .admin-route .admin-main { padding: 18px 14px; }
+}

@@ -73,7 +73,6 @@ import {
 
 const Checkout = lazy(() => import('@/features/checkout/components/CheckoutView').then(module => ({ default: module.Checkout })))
 const Confirmation = lazy(() => import('@/features/checkout/components/CheckoutView').then(module => ({ default: module.Confirmation })))
-const AdminAccess = lazy(() => import('@/features/admin/components/AdminAccess').then(module => ({ default: module.AdminAccess })))
 
 function AnnouncementMarquee({ messages }: { messages: string[] }) {
   const [paused, setPaused] = useState(false)
@@ -1611,8 +1610,7 @@ export function App() {
 
   const unreadNotifCount = customerNotifications.filter(n => !n.read_at).length
 
-  const admin = pathname === '/admin'
-  const deliveryBanner = !admin && time && selection && (!resolved || !nextDate) && (
+  const deliveryBanner = time && selection && (!resolved || !nextDate) && (
     <div className="delivery-banner">
       <span>{resolved ? (scheduleState?.reason ?? 'Checking delivery schedule…') : 'Delivery is currently unavailable at your selected location.'}</span>
       <button className="text-link" onClick={selectLocation}>
@@ -1621,7 +1619,7 @@ export function App() {
     </div>
   )
 
-  const maintenance = !admin && live.data.featureFlags.maintenanceMode
+  const maintenance = live.data.featureFlags.maintenanceMode
   const content = live.data.websiteContent
   const isCheckout = pathname === '/checkout' || pathname.startsWith('/checkout/')
 
@@ -1630,7 +1628,7 @@ export function App() {
       <a href="#main" className="skip">
         Skip to content
       </a>
-      {headerVisibility.variant !== 'full' && !admin && (
+      {headerVisibility.variant !== 'full' && (
         <MobileRouteHeader config={headerVisibility} checkout={isCheckout} count={count} onCart={() => setDrawer(true)} />
       )}
       {headerVisibility.variant === 'full' && !shop && (
@@ -1916,8 +1914,6 @@ export function App() {
               <CustomerAuthFlow initialMode="signin" onAuthenticated={loadCustomerSessionData} />
             ) : pathname === '/register' ? (
               <CustomerAuthFlow initialMode="signup" onAuthenticated={loadCustomerSessionData} />
-            ) : pathname === '/auth/reset-password' ? (
-              <CustomerAuthFlow initialMode="reset" onAuthenticated={loadCustomerSessionData} />
             ) : pathname === '/account' ? (
               <CustomerAccountDashboard
                 accountData={customerAccountData}
@@ -1945,8 +1941,6 @@ export function App() {
               />
             ) : pathname.startsWith('/order/') ? (
               <Confirmation key={pathname} customerUser={customerUser} authReady={authReady} openAuth={() => router.push('/login?next=' + encodeURIComponent(pathname))} />
-            ) : pathname === '/admin' ? (
-              <AdminAccess />
             ) : (
               <section className="wrap page">
                 <h1>Page not found</h1>
@@ -1969,7 +1963,7 @@ export function App() {
         deliveryAreas={live.data.delivery.zones.filter(z => z.active).map(z => z.name)}
         onSelectLocation={selectLocation}
       />
-      {!admin && pathname !== '/checkout' && count > 0 && (
+      {pathname !== '/checkout' && count > 0 && (
         <Link className="mobile-cart-summary" to="/cart" aria-label={`View cart: ${count} items, ${money(cartSubtotal)} subtotal`}>
           <span>{count} {count === 1 ? 'item' : 'items'} · {money(cartSubtotal)}</span>
           <strong>View Cart <ArrowRight size={17} aria-hidden="true" /></strong>
@@ -2076,7 +2070,7 @@ export function App() {
           )}
         </Overlay>
       )}
-      {!admin && (locationPicker || (!home && !shop && !selection && !dismissed)) && (
+      {(locationPicker || (!home && !shop && !selection && !dismissed)) && (
         <LocationSelectionModal
           open
           zones={deliveryCtx.zones}
@@ -2087,7 +2081,7 @@ export function App() {
           onConfirm={choice => { setSelection(choice); dismissLocation() }}
         />
       )}
-      {!admin && !isCheckout && !search && headerVisibility.variant !== 'minimal' && (
+      {!isCheckout && !search && headerVisibility.variant !== 'minimal' && (
         <MobileBottomNavigation
           activePath={pathname || '/'}
           searching={search || ((home || pathname === '/shop') && !!searchParams.get('q')?.trim())}

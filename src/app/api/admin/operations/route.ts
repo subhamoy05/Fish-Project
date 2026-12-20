@@ -38,7 +38,7 @@ export async function PATCH(request: Request) {
     const next = { ...current, ...p }
     const { error } = await writeBusinessSetting(auth.admin, 'operating_settings', next, auth.user.id)
     if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-    await writeAuditLog(auth.admin, auth.user.id, 'operating_settings.updated', 'business_settings', null, p)
+    await writeAuditLog(auth.admin, auth.user.id, 'operating_settings.updated', 'business_settings', null, { keys: Object.keys(p) })
     return NextResponse.json({ operatingSettings: next })
   }
 
@@ -47,7 +47,7 @@ export async function PATCH(request: Request) {
     const next = { ...current, ...p }
     const { error } = await writeBusinessSetting(auth.admin, 'payment_settings', next, auth.user.id)
     if (error) return NextResponse.json({ error: error.message }, { status: 500 })
-    await writeAuditLog(auth.admin, auth.user.id, 'payment_settings.updated', 'business_settings', null, p)
+    await writeAuditLog(auth.admin, auth.user.id, 'payment_settings.updated', 'business_settings', null, { keys: Object.keys(p) })
     return NextResponse.json({ paymentSettings: next })
   }
 

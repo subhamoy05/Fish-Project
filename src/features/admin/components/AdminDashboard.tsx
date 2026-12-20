@@ -1,5 +1,6 @@
 'use client'
 
+import { useRouter } from 'next/navigation'
 import { useCallback, useEffect, useState } from 'react'
 import {
   Activity,
@@ -24,6 +25,7 @@ import {
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { adminFetch, formatInr, type AdminDataset } from '@/components/admin/admin-types'
 import { ProductManagementPanel } from '@/components/admin/ProductManagementPanel'
+import { CancellationsPanel } from '@/components/admin/CancellationsPanel'
 import { ComboPacksPanel } from '@/components/admin/ComboPacksPanel'
 import { CategoryPanel, InventoryPanel } from '@/components/admin/CatalogInventoryPanels'
 import { DeliveryPanel, OrderPanel } from '@/components/admin/OrdersDeliveryPanels'
@@ -43,6 +45,7 @@ import {
 
 type DashboardProps = {
   supabase: SupabaseClient
+  section: string
   role: string
   onLogout: () => Promise<void>
 }
@@ -54,10 +57,11 @@ const ADMIN_NAV = [
   ['categories', 'Categories', FolderTree],
   ['inventory', 'Inventory & Pricing', Boxes],
   ['orders', 'Orders & Fulfillment', ClipboardList],
+  ['cancellations', 'Cancellations & Refunds', ClipboardList],
   ['delivery', 'Delivery Management', Truck],
   ['offers', 'Offers, Banners & Coupons', Tag],
   ['customers', 'Customers, Reviews & Support', Users],
-  ['content', 'Website Content & Settings', Globe],
+  ['settings', 'Website Content & Settings', Globe],
   ['reports', 'Reports & Analytics', BarChart3],
 ] as const
 
@@ -69,9 +73,10 @@ const SUPER_ADMIN_NAV = [
   ['health', 'System Health', Activity],
 ] as const
 
-export function AdminDashboard({ supabase, role, onLogout }: DashboardProps) {
-  const isSuperAdmin = role === 'super_admin' || role === 'owner'
-  const [section, setSection] = useState('overview')
+export function AdminDashboard({ supabase, section, role, onLogout }: DashboardProps) {
+  const isSuperAdmin = role === 'super_admin'
+  const router = useRouter()
+  const setSection = (id: string) => router.push(id === 'overview' ? '/admin' : '/admin/' + id)
   const [collapsed, setCollapsed] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -173,7 +178,7 @@ export function AdminDashboard({ supabase, role, onLogout }: DashboardProps) {
         </div>
         <nav aria-label="Admin navigation">
           {ADMIN_NAV.map(([id, label, Icon]) => (
-            <button key={id} aria-current={section === id ? 'page' : undefined} className={section === id ? 'active' : ''} onClick={() => setSection(id)}>
+            <button key={id} aria-label={label} aria-current={section === id ? 'page' : undefined} className={section === id ? 'active' : ''} onClick={() => setSection(id)}>
               <Icon size={18} />
               {!collapsed && label}
             </button>
@@ -186,7 +191,7 @@ export function AdminDashboard({ supabase, role, onLogout }: DashboardProps) {
                 </small>
               )}
               {SUPER_ADMIN_NAV.map(([id, label, Icon]) => (
-                <button key={id} aria-current={section === id ? 'page' : undefined} className={section === id ? 'active' : ''} onClick={() => setSection(id)}>
+                <button key={id} aria-label={label} aria-current={section === id ? 'page' : undefined} className={section === id ? 'active' : ''} onClick={() => setSection(id)}>
                   <Icon size={18} />
                   {!collapsed && label}
                 </button>
@@ -194,7 +199,7 @@ export function AdminDashboard({ supabase, role, onLogout }: DashboardProps) {
             </>
           )}
         </nav>
-        <button className="admin-logout" onClick={() => void onLogout()}>
+        <button className="admin-logout" aria-label="Log out" onClick={() => void onLogout()}>
           <LogOut size={18} />
           {!collapsed && 'Log out'}
         </button>
@@ -229,7 +234,9 @@ export function AdminDashboard({ supabase, role, onLogout }: DashboardProps) {
           </div>
         ) : null}
 
-        {loading || !data ? (
+        {!loading && !data ? (
+          <button className="btn secondary" onClick={() => void load()}>Retry</button>
+        ) : loading || !data ? (
           <div className="admin-loading" role="status">
             Loading live Supabase data…
           </div>
@@ -348,6 +355,8 @@ export function AdminDashboard({ supabase, role, onLogout }: DashboardProps) {
           />
         ) : section === 'orders' ? (
           <OrderPanel zones={data.delivery.zones} supabase={supabase} orders={data.orders} onSaved={load} notify={notify} />
+        ) : section === 'cancellations' ? (
+          <CancellationsPanel />
         ) : section === 'delivery' ? (
           <DeliveryPanel
             supabase={supabase}
@@ -370,7 +379,7 @@ export function AdminDashboard({ supabase, role, onLogout }: DashboardProps) {
           />
         ) : section === 'customers' ? (
           <CustomersOperationsPanel supabase={supabase} data={data} onSaved={load} notify={notify} />
-        ) : section === 'content' ? (
+        ) : section === 'settings' ? (
           <WebsiteContentSettingsPanel supabase={supabase} data={data} onSaved={load} notify={notify} />
         ) : section === 'reports' ? (
           <ReportsPanel orders={data.orders} products={data.catalog.products} />

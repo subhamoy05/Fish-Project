@@ -20,6 +20,16 @@ export async function GET(request: Request) {
   const origin = getRequestOrigin(request)
   const code = requestUrl.searchParams.get('code')
   const next = sanitizeRedirectPath(requestUrl.searchParams.get('next'), '/account')
+  if (next === '/auth/reset-password' || next === '/reset-password') {
+    const target = new URL('/reset-password', requestUrl.origin)
+    if (code && !requestUrl.searchParams.has('error')) {
+      const params = new URLSearchParams({ code })
+      const flow = requestUrl.searchParams.get('sb_flow_id')
+      if (flow) params.set('sb_flow_id', flow)
+      target.hash = params.toString()
+    }
+    return NextResponse.redirect(target, { headers: { 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' } })
+  }
   const errorDesc = requestUrl.searchParams.get('error_description') || requestUrl.searchParams.get('error')
 
   if (errorDesc) {
@@ -57,7 +67,7 @@ export async function GET(request: Request) {
 
     let redirectTarget = next
 
-    if (data.user && next !== '/auth/reset-password') {
+    if (data.user) {
       const admin = createSupabaseAdmin()
       if (admin) {
         let { data: profile } = await admin

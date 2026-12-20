@@ -20,10 +20,11 @@ export async function PATCH(request: Request) {
   }
 
   // Never allow modifying staff/admin accounts from the customer status endpoint
-  const { data: targetRoles } = await auth.admin
+  const { data: targetRoles, error: lookupError } = await auth.admin
     .from('user_roles')
     .select('role')
     .eq('user_id', customerId)
+  if (lookupError) return NextResponse.json({ error: 'Role check failed' }, { status: 503 })
 
   const isStaffTarget = (targetRoles ?? []).some(r =>
     ['super_admin', 'owner', 'admin', 'operations_manager'].includes(String(r.role))
