@@ -189,7 +189,7 @@ export async function GET(request: Request) {
       status: 200,
       headers: {
         'Content-Type': 'text/csv; charset=utf-8',
-        'Content-Disposition': `attachment; filename="tazamachh-cancellations-${todayIst}.csv"`,
+        'Content-Disposition': `attachment; filename="rojfresh-cancellations-${todayIst}.csv"`,
       },
     })
   }

@@ -52,14 +52,16 @@ export function CancelOrderModal({
   } | null>(null)
 
   useEffect(() => {
-    if (!open) {
+    if (open) return
+    const reset = window.setTimeout(() => {
       setReason('')
       setNote('')
       setInternalAdminNote('')
       setOverrideConfirmed(false)
       setError('')
       setSuccessInfo(null)
-    }
+    }, 0)
+    return () => window.clearTimeout(reset)
   }, [open])
 
   useEffect(() => {

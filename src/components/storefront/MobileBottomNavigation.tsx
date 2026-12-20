@@ -1,12 +1,17 @@
 'use client'
 
 import { AnimatePresence, motion } from 'framer-motion'
-import { Grid2X2, Home, Package, Search, ShoppingBag, UserRound } from 'lucide-react'
+import { ShoppingBag } from 'lucide-react'
 import { money } from '../../store'
+
+import { WaveHome, FishGrid, TideSearch, CatchBox, WaveAccount } from './SeaIcons'
+import styles from './MobileBottomNavigation.module.css'
 
 interface MobileBottomNavigationProps {
   activePath: string
+  searching: boolean
   cartCount: number
+  images: string[]
   cartTotal: number
   onNavigate: (path: string) => void
   onOpenCart: () => void
@@ -14,29 +19,44 @@ interface MobileBottomNavigationProps {
 }
 
 const NAV_ITEMS = [
-  { id: 'home', label: 'Home', path: '/', icon: Home },
-  { id: 'categories', label: 'Categories', path: '/shop', icon: Grid2X2 },
-  { id: 'search', label: 'Search', path: '#search', icon: Search },
-  { id: 'orders', label: 'Orders', path: '/orders', icon: Package },
-  { id: 'account', label: 'Account', path: '/account', icon: UserRound },
-]
+  { id: 'home', label: 'Home', path: '/', icon: WaveHome },
+  { id: 'categories', label: 'Categories', path: '/shop', icon: FishGrid },
+  { id: 'search', label: 'Search', path: '#search', icon: TideSearch },
+  { id: 'orders', label: 'Orders', path: '/orders', icon: CatchBox },
+  { id: 'account', label: 'Account', path: '/account', icon: WaveAccount },
+] as const
+
+const gestures = {
+  home: 'translateX(1.6px) translateY(-1px)',
+  categories: 'translateX(-1.8px) rotate(-7deg)',
+  search: 'rotate(-12deg)',
+  orders: 'translateY(-2px)',
+  account: 'scale(1.09)',
+}
+
+function animateIcon(button: HTMLButtonElement, id: keyof typeof gestures) {
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  const target = button.querySelector('[data-motion]') ?? button.querySelector('svg')
+  target?.animate([{ transform: 'none' }, { transform: gestures[id] }, { transform: 'none' }],
+    { duration: 270, easing: 'ease-in-out' })
+}
 
 export function MobileBottomNavigation({
   activePath,
+  searching,
   cartCount,
-  cartTotal,
+  images, cartTotal,
   onNavigate,
   onOpenCart,
   onOpenSearch,
 }: MobileBottomNavigationProps) {
-  const isItemActive = (path: string) => {
-    if (path === '/') return activePath === '/'
-    if (path === '#search') return false
-    return activePath.startsWith(path)
-  }
+  const current = searching ? 'search'
+    : activePath === '/' ? 'home'
+    : activePath.startsWith('/order/') ? 'orders'
+    : NAV_ITEMS.find(item => activePath === item.path || activePath.startsWith(item.path + '/'))?.id
 
   return (
-    <div className="fixed inset-x-0 bottom-0 z-40 md:hidden">
+    <div className="shopping-bottom-navigation fixed inset-x-0 bottom-0 z-40 min-[769px]:hidden" data-has-cart={cartCount > 0}>
       <AnimatePresence>
         {cartCount > 0 && (
           <motion.div
@@ -52,7 +72,7 @@ export function MobileBottomNavigation({
               className="flex min-h-[48px] w-full items-center justify-between rounded-xl bg-[#0066CC] px-4 py-2.5 text-white shadow-lg transition hover:bg-[#0052A3] active:scale-[0.99]"
             >
               <span className="flex items-center gap-2 text-sm font-semibold">
-                <ShoppingBag size={18} aria-hidden="true" />
+                {images.length ? <span className="shop-mini">{images.map((src,i)=><i key={i} style={{backgroundImage:'url('+JSON.stringify(src)+')'}}/>)}</span> : <ShoppingBag size={18} aria-hidden="true" />}
                 <span>
                   {cartCount} {cartCount === 1 ? 'item' : 'items'} | {money(cartTotal)}
                 </span>
@@ -63,40 +83,23 @@ export function MobileBottomNavigation({
         )}
       </AnimatePresence>
 
-      <nav
-        aria-label="Mobile navigation"
-        className="border-t border-[#DCE7F0] bg-white/95 backdrop-blur-md"
-        style={{ paddingBottom: 'max(6px, env(safe-area-inset-bottom))' }}
-      >
-        <ul className="grid grid-cols-5">
-          {NAV_ITEMS.map((item) => {
-            const Icon = item.icon
-            const active = isItemActive(item.path)
+      <nav className={styles.bar} aria-label="Mobile navigation">
+        <ul>
+          {NAV_ITEMS.map(({ id, label, path, icon: Icon }) => {
+            const active = current === id
             return (
-              <li key={item.id} className="relative">
-                {active && (
-                  <motion.span
-                    layoutId="mobile-nav-indicator"
-                    className="absolute top-0 left-1/2 h-0.5 w-8 -translate-x-1/2 rounded-full bg-[#0066CC]"
-                    transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                  />
-                )}
+              <li key={id}>
                 <button
                   type="button"
-                  onClick={() => {
-                    if (item.id === 'search') {
-                      onOpenSearch()
-                    } else {
-                      onNavigate(item.path)
-                    }
-                  }}
-                  className={`flex min-h-[52px] w-full flex-col items-center justify-center gap-1 px-1 py-1.5 text-[11px] font-medium transition ${
-                    active ? 'text-[#0066CC]' : 'text-[#64748B] hover:text-[#102A43]'
-                  }`}
                   aria-current={active ? 'page' : undefined}
+                  onClick={event => {
+                    animateIcon(event.currentTarget, id)
+                    if (id === 'search') onOpenSearch()
+                    else onNavigate(path)
+                  }}
                 >
-                  <Icon size={20} strokeWidth={active ? 2.2 : 1.75} aria-hidden="true" />
-                  <span>{item.label}</span>
+                  <span className={styles.mark}><Icon active={active} /></span>
+                  {label}
                 </button>
               </li>
             )

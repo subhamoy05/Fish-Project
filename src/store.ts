@@ -1,3 +1,4 @@
+import { portionPaise, type Fee } from './lib/portion.ts'
 import { useEffect, useRef, useState } from 'react'
 import type { DeliverySnapshot } from './delivery'
 
@@ -15,7 +16,7 @@ export const catalog = [
   { id: 'magur', name: 'Magur', bn: 'মাগুর', price: 620, category: 'River Fish', note: 'Firm, nutritious catfish for traditional preparations.' },
   { id: 'koi', name: 'Koi', bn: 'কৈ', price: 580, category: 'River Fish', note: 'A Bengali favourite with a clean, firm texture.' },
 ]
-export type Product = typeof catalog[number]
+export type Product = typeof catalog[number] & { fees?: Record<string, Fee> }
 export const weights = [250, 500, 1000, 2000]
 export const cuts = ['Whole Fish', 'Curry Cut', 'Cleaned Fish', 'Fry Cut']
 export type Line = { id: string; product: Product; grams: number; cut: string; qty: number }
@@ -24,7 +25,7 @@ export type Order = { ref: string; customer: string; phone: string; address: str
 export const statuses = ['Placed', 'Preparing', 'Packed', 'Out for delivery', 'Delivered', 'Cancelled']
 export const money = (n: number) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2, minimumFractionDigits: 0 }).format(n)
 export const weight = (n: number) => n >= 1000 ? n / 1000 + ' kg' : n + ' g'
-export const lineTotal = (l: Line) => Math.round(l.product.price * l.grams * l.qty / 10) / 100
+export const lineTotal = (l: Line) => portionPaise(Math.round(l.product.price * 100), l.grams, l.product.fees?.[l.cut]) * l.qty / 100
 export const subtotal = (lines: Line[]) => lines.reduce((sum, line) => sum + lineTotal(line), 0)
 export const deliveryFee = (amount: number, fee: number, freeAt = 999) => amount > 0 && amount < freeAt ? fee : 0
 

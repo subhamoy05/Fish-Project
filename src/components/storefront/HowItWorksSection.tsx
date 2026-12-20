@@ -37,7 +37,7 @@ export function HowItWorksSection() {
         <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
           <div>
             <h2 className="text-xl font-bold text-[#102A43] sm:text-2xl">
-              How TazaMachh Works
+              How RojFresh Works
             </h2>
             <p className="mt-1 text-sm text-[#64748B]">
               Three simple steps from selection to your kitchen.
@@ -93,7 +93,7 @@ export function HowItWorksSection() {
             <div className="animate-truck-drive absolute top-1/2 left-0 -translate-y-1/2">
               <div className="inline-flex items-center gap-1.5 rounded-full border border-[#0066CC]/30 bg-[#EAF6FF] px-3 py-1 text-xs font-bold text-[#003B73] shadow-xs">
                 <Truck size={15} className="text-[#0066CC]" />
-                <span>TazaMachh Morning Delivery</span>
+                <span>RojFresh Morning Delivery</span>
               </div>
             </div>
           </div>

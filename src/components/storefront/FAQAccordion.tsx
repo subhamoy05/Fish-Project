@@ -40,7 +40,7 @@ export function FAQAccordion() {
           Frequently Asked Questions
         </h2>
         <p className="mt-1 text-sm text-[#64748B]">
-          Everything you need to know about ordering fresh fish with TazaMachh.
+          Everything you need to know about ordering fresh fish with RojFresh.
         </p>
       </div>
 

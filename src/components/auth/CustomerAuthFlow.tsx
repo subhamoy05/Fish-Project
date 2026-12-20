@@ -419,7 +419,7 @@ export function CustomerAuthFlow({
     <div className="auth-panel">
       <div className="auth-panel-head">
         <span className="eyebrow">
-          <Fish size={15} /> TazaMachh Account
+          <Fish size={15} /> RojFresh Account
         </span>
         <h1>
           {step === 'forgot'
@@ -587,7 +587,7 @@ export function CustomerAuthFlow({
                     onChange={e => setTermsAccepted(e.target.checked)}
                   />
                   <span>
-                    I agree to the TazaMachh Terms of Service and Privacy Policy.
+                    I agree to the RojFresh Terms of Service and Privacy Policy.
                   </span>
                 </label>
               )}
@@ -826,7 +826,7 @@ export function CustomerAuthFlow({
                 onChange={e => setTermsAccepted(e.target.checked)}
               />
               <span>
-                I accept the TazaMachh Terms of Service and Privacy Policy.
+                I accept the RojFresh Terms of Service and Privacy Policy.
               </span>
             </label>
 

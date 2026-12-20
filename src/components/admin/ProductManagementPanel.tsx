@@ -365,7 +365,7 @@ export function ProductManagementPanel({
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }))
     const a = document.createElement('a')
     a.href = url
-    a.download = 'tazamachh-products.csv'
+    a.download = 'rojfresh-products.csv'
     a.click()
     setTimeout(() => URL.revokeObjectURL(url), 1000)
   }

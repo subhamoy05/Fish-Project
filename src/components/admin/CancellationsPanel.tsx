@@ -93,7 +93,8 @@ export function CancellationsPanel() {
   }, [search, reason, paymentMethod, refundStatus, cancelledBy, dateFrom, dateTo, page])
 
   useEffect(() => {
-    fetchCancellations()
+    const request = window.setTimeout(() => { void fetchCancellations() }, 0)
+    return () => window.clearTimeout(request)
   }, [fetchCancellations])
 
   async function handleExportCsv() {
@@ -117,7 +118,7 @@ export function CancellationsPanel() {
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
-    a.download = `tazamachh-cancellations.csv`
+    a.download = `rojfresh-cancellations.csv`
     a.click()
     URL.revokeObjectURL(url)
   }

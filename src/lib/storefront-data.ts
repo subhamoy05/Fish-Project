@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { currentBrandText } from './brand'
 import {
   computeEffectivePricePaise,
   defaultFeatureFlags,
@@ -440,8 +441,18 @@ export async function loadStorefrontDataset(admin: SupabaseClient) {
       bookedByDateAndZone,
       bookedByDateTotal,
     },
-    websiteContent,
-    banners: banners.filter(b => b.active).sort((a, b) => a.sortOrder - b.sortOrder),
+    websiteContent: {
+      ...websiteContent,
+      aboutEyebrow: currentBrandText(websiteContent.aboutEyebrow),
+      aboutBody: currentBrandText(websiteContent.aboutBody),
+    },
+    banners: banners.filter(b => b.active).sort((a, b) => a.sortOrder - b.sortOrder).map(b => ({
+      ...b,
+      eyebrow: currentBrandText(b.eyebrow),
+      title: currentBrandText(b.title),
+      subtitle: currentBrandText(b.subtitle),
+      ctaLabel: currentBrandText(b.ctaLabel),
+    })),
     paymentSettings,
     featureFlags,
     reviews,

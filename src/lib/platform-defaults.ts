@@ -5,17 +5,18 @@ import type {
   PaymentSettingsConfig,
   WebsiteContentConfig,
 } from './platform-types'
+import { BRAND } from './brand'
 
 export const defaultWebsiteContent: WebsiteContentConfig = {
   announcementPrefix: 'Order Today',
   announcementHighlight: 'Fresh Delivery Tomorrow Morning',
   hero: {
     kicker: 'MARKET FRESH · KOLKATA',
-    headlinePrefix: "Today's Order.",
-    headlineEmphasis: "Tomorrow's Freshness.",
+    headlinePrefix: 'Order Today.',
+    headlineEmphasis: 'Fresh Tomorrow.',
     subtitle:
       'Discover premium fresh fish, carefully cleaned, expertly prepared and delivered to your doorstep the next morning.',
-    primaryCtaLabel: "Shop Today's Catch",
+    primaryCtaLabel: 'Shop Fresh Fish',
     primaryCtaHref: '/shop',
     secondaryCtaLabel: 'Explore Fish',
     secondaryCtaHref: '/#categories',
@@ -42,10 +43,10 @@ export const defaultWebsiteContent: WebsiteContentConfig = {
     { title: 'Packed for dispatch', copy: 'We hygienically pack your prepared fish for delivery.' },
     { title: 'At your door', copy: 'Your fresh fish arrives that same morning.' },
   ],
-  aboutEyebrow: 'Why TazaMachh',
+  aboutEyebrow: 'Why RojFresh',
   aboutTitle: 'Good fish starts at the market.',
   aboutBody:
-    'TazaMachh brings the rhythm of the Bengali fish market to your kitchen. Order the amount you need, pick your preparation, and see exactly when your fish is due to arrive.',
+    'RojFresh brings the rhythm of the Bengali fish market to your kitchen. Order the amount you need, pick your preparation, and see exactly when your fish is due to arrive.',
   aboutPoints: ['Daily market sourcing', 'Prepared to order', 'Clear delivery windows'],
   faqEyebrow: 'Customer Help',
   faqTitle: 'Frequently Asked Questions',
@@ -119,7 +120,7 @@ export const defaultOperatingSettings: OperatingSettingsConfig = {
   weekdays: [0, 1, 2, 3, 4, 5, 6],
   holidays: [],
   suspended: false,
-  businessName: 'TazaMachh',
+  businessName: BRAND.name,
   legalName: 'TazaMachh Fresh Foods',
   gstNumber: '',
   fssaiLicense: '',

@@ -1,20 +1,24 @@
 import type { Metadata } from 'next'
-import '../styles.css'
+import { BRAND } from '@/lib/brand'
+import '@/styles/globals.css'
 
 export const metadata: Metadata = {
   title: {
-    default: 'TazaMachh | Order Today. Fresh Tomorrow.',
-    template: '%s | TazaMachh',
+    default: `${BRAND.name} | Fresh Fish Delivery Every Morning`,
+    template: `%s | ${BRAND.name}`,
   },
   description:
-    'Order market-fresh fish today for next-morning delivery in Sodepur, Agarpara, Kamarhati & Belgharia. Hygienically cleaned, custom-cut & delivered fresh.',
+    'Order fresh fish online from RojFresh. Choose your preferred cut and enjoy convenient next-morning doorstep delivery.',
+  applicationName: BRAND.name,
+  appleWebApp: { capable: true, title: BRAND.name },
+  twitter: { card: 'summary', title: `${BRAND.name} | Fresh Fish Delivery Every Morning`, description: 'Order fresh fish online from RojFresh for next-morning doorstep delivery.' },
   openGraph: {
-    title: 'TazaMachh | Order Today. Fresh Tomorrow.',
+    title: `${BRAND.name} | Fresh Fish Delivery Every Morning`,
     description:
       'Freshly sourced fish delivered during the next available morning delivery schedule.',
     type: 'website',
     locale: 'en_IN',
-    siteName: 'TazaMachh',
+    siteName: BRAND.name,
   },
 }
 

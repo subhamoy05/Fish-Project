@@ -140,7 +140,8 @@ export function MyOrdersView() {
   }, [])
 
   useEffect(() => {
-    fetchOrders()
+    const request = window.setTimeout(() => { void fetchOrders() }, 0)
+    return () => window.clearTimeout(request)
   }, [fetchOrders])
 
   // Supabase Realtime subscription for customer's own orders

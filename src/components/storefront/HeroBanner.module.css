@@ -1,0 +1,81 @@
+.hero {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  width: 100%;
+  height: clamp(170px, 50vw, 210px);
+  margin-top: 12px;
+  border-radius: 16px;
+  background: #02182b;
+  color: white;
+  touch-action: pan-y pinch-zoom;
+}
+.layer, .hero::after {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.layer { opacity: 0; }
+.layer[data-state=previous] { opacity: 1; }
+.layer[data-state=current] {
+  z-index: 1;
+  opacity: 1;
+  animation: dissolve 1.2s ease-in-out both;
+}
+.layer:first-child[data-state=current] { animation: none; }
+.layer img { object-fit: cover; object-position: 16% 50%; }
+.layer[data-market=true] img { object-position: 50% 50%; }
+.layer:not([data-state=next]) img { animation: camera 6.2s linear both; }
+.layer[data-reverse=true] img { animation-direction: reverse; }
+.hero[data-running=false] .layer img,
+.hero[data-running=false] .dots i { animation-play-state: paused; }
+.hero::after {
+  content: '';
+  z-index: 2;
+  background: linear-gradient(90deg,rgba(2,24,43,.85) 0%,rgba(2,24,43,.65) 35%,rgba(2,24,43,.25) 70%,rgba(2,24,43,.08) 100%);
+}
+.copy, .toggle, .dots { position: absolute; z-index: 3; }
+.copy { left: 18px; right: 12px; top: 0; bottom: 26px; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; }
+.copy h1 {
+  margin: 0;
+  font: inherit;
+  font-size: clamp(22px, 6vw, 28px);
+  font-weight: 800;
+  letter-spacing: -.035em;
+  line-height: 1.13;
+  text-shadow: 0 1px 5px #02182bcc;
+  color: white;
+}
+.copy span { display: block; animation: reveal 380ms ease-out both; }
+.copy span + span { color: #67f5b5; animation-delay: 100ms; }
+.copy a { display: none; }
+.dots { display: flex; left: 4px; bottom: 1px; width: min(264px,calc(100% - 58px)); }
+.hero button { display: grid; place-items: center; height: 44px; color: white; background: transparent; border: none; padding: 0; }
+.dots button { flex: 1; min-width: 0; }
+.dots span { display: block; width: 7px; height: 7px; border-radius: 8px; background: #ffffffc9; overflow: hidden; transition: width .26s ease; }
+.dots [aria-current] span { width: 28px; background: #ffffff73; }
+.dots i { display: block; height: 100%; background: #67f5b5; transform-origin: left; animation: fill 5s linear both; }
+.dots [aria-current] span { box-shadow: inset 0 0 0 1px #67f5b5; }
+.toggle { right: 6px; bottom: 2px; width: 44px; }
+.toggle svg { background: #02182b80; border: 1px solid #ffffffb3; border-radius: 50%; width: 32px; height: 32px; padding: 7px; }
+.hero :focus-visible { outline: 2px solid white; outline-offset: -3px; border-radius: 10px; }
+@keyframes camera { from {transform: scale(1)} to {transform: translate(-1.8%,1.2%) scale(1.1)} }
+@keyframes dissolve { from {opacity: 0} to {opacity: 1} }
+@keyframes fill { from {transform: scaleX(0)} to {transform: scaleX(1)} }
+@keyframes reveal { from {opacity: 0; transform: translateY(12px)} to {opacity: 1; transform: none} }
+@media (min-width: 768px) {
+  .hero { height: clamp(260px,32vw,320px); border-radius: 18px; }
+  .copy { left: 5%; }
+  .copy h1 { font-size: clamp(36px,4.2vw,60px); }
+  .dots { left: calc(5% - 10px); bottom: 12px; }
+  .toggle { bottom: 12px; right: 16px; }
+}
+@media (min-width: 1024px) {
+  .hero { height: clamp(380px,31vw,460px); }
+  .copy a { display: inline-flex; align-items: center; gap: 12px; margin-top: 24px; padding: 14px 22px; background: #67f5b5; color: #02182b; border-radius: 10px; font-weight: 800; }
+  .copy a:hover { background: white; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hero .layer, .hero .layer img, .copy span { animation: none; }
+  .hero .dots i { animation-duration: 5s !important; animation-timing-function: steps(1); transform: none; }
+}

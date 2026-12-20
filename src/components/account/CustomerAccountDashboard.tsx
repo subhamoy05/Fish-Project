@@ -30,8 +30,8 @@ import {
 } from 'lucide-react'
 import { supabaseBrowser } from '../../lib/supabase-browser'
 import { formatIndianPhone10 } from '../../lib/auth-utils'
-import type { LiveDeliveryContext } from '../../delivery-location'
-import type { StorefrontProduct } from '../../catalog-live'
+import type { LiveDeliveryContext } from '@/features/delivery/components/DeliveryLocationModal'
+import type { StorefrontProduct } from '@/features/products/hooks/useStorefrontData'
 import { dateLabel, money, weight } from '../../store'
 import { Link } from '../shared/Link'
 import { OrderTrackingTimeline, type OrderHistoryRow } from './OrderTrackingTimeline'
@@ -588,7 +588,7 @@ export function CustomerAccountDashboard({
           </div>
           <div>
             <span className="eyebrow">Customer Account</span>
-            <h1>{accountData.profile.full_name || 'Welcome to TazaMachh'}</h1>
+            <h1>{accountData.profile.full_name || 'Welcome to RojFresh'}</h1>
             <p>
               {accountData.profile.mobile_e164 || accountData.user.email}
               {accountData.profile.status === 'deletion_requested' && (
@@ -1346,7 +1346,7 @@ export function CustomerAccountDashboard({
                 ) : (
                   <>
                     <p>
-                      You can request permanent deletion of your TazaMachh profile and saved addresses.
+                      You can request permanent deletion of your RojFresh profile and saved addresses.
                       Past order invoices required for tax compliance are retained anonymously.
                     </p>
                     <label className="field">

@@ -41,7 +41,7 @@ export function seedDelivery(): DeliveryConfig {
   }
 }
 // Legacy demo defaults remain for backwards-compatible fixtures. Production settings
-// must be loaded from the business_settings table and set to the approved TazaMachh values.
+// must be loaded from the business_settings table and set to the approved RojFresh values.
 export const defaults: Settings = { open: true, cutoff: '22:00', fee: 49 }
 export const activeZone = (zone: Zone) => zone.active && !zone.archived
 export const localitiesFor = (config: DeliveryConfig, zoneId: string) => config.localities.filter(item => item.zoneId === zoneId && item.active && !item.archived)

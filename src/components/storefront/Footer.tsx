@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+
 import {
   Camera,
   Clock3,
@@ -8,14 +8,14 @@ import {
   Mail,
   MapPin,
   MessageCircle,
-  Pause,
-  Play,
+
+
   Phone,
   ShieldCheck,
   Sparkles,
 } from 'lucide-react'
 import { Link } from '../shared/Link'
-import { useAnimationVisibility } from './useAnimationVisibility'
+
 
 export interface FooterProps {
   businessName?: string
@@ -70,7 +70,7 @@ const TRUST_ITEMS = [
 ]
 
 export function OceanFreshFooter({
-  businessName = 'TazaMachh',
+  businessName = 'RojFresh',
   tagline = 'Order Today. Fresh Tomorrow.',
   email,
   phone,
@@ -81,9 +81,9 @@ export function OceanFreshFooter({
   onSelectLocation,
 }: FooterProps) {
   const year = new Date().getFullYear()
-  const { ref, isPaused } = useAnimationVisibility<HTMLElement>()
-  const [manualPaused, setManualPaused] = useState(false)
-  const paused = manualPaused || isPaused
+
+
+
 
   const socialLinks = [
     instagramUrl
@@ -96,8 +96,8 @@ export function OceanFreshFooter({
 
   return (
     <footer
-      ref={ref}
-      data-paused={paused ? 'true' : 'false'}
+
+
       className="relative mt-16 bg-[#003B73] text-white pb-24 lg:pb-10"
     >
       {/* Thin animated ocean-blue accent line */}
@@ -113,7 +113,7 @@ export function OceanFreshFooter({
           <div>
             <Link to="/" className="inline-block rounded-lg bg-white p-2">
               <img
-                src="/tazamachh.png"
+                src="/rojfresh.svg"
                 width={150}
                 height={50}
                 alt={businessName}
@@ -231,10 +231,10 @@ export function OceanFreshFooter({
 
         {/* MOBILE LAYOUT (District-inspired exact order) */}
         <div className="flex flex-col items-center text-center lg:hidden">
-          {/* 1. Centered TazaMachh logo */}
+          {/* 1. Centered RojFresh logo */}
           <Link to="/" className="inline-block rounded-lg bg-white p-2">
             <img
-              src="/tazamachh.png"
+              src="/rojfresh.svg"
               width={140}
               height={46}
               alt={businessName}
@@ -364,25 +364,6 @@ export function OceanFreshFooter({
               <span>{label}</span>
             </div>
           ))}
-        </div>
-
-        {/* 8. Animated decorative divider with pause control */}
-        <div className="mt-7 flex items-center gap-3">
-          <div className="relative h-px flex-1 overflow-hidden bg-[#38638D]">
-            <div
-              className="animate-light-sweep absolute inset-y-0 w-1/3 bg-gradient-to-r from-transparent via-[#00A8E8] to-transparent"
-              aria-hidden="true"
-            />
-          </div>
-          <button
-            type="button"
-            onClick={() => setManualPaused(prev => !prev)}
-            aria-label={manualPaused ? 'Play footer animations' : 'Pause footer animations'}
-            className="inline-flex h-7 items-center gap-1 rounded-md border border-[#38638D] bg-[#064880] px-2 text-[11px] font-medium text-[#BFD9F0] transition hover:border-[#00A8E8] hover:text-white"
-          >
-            {manualPaused ? <Play size={11} aria-hidden="true" /> : <Pause size={11} aria-hidden="true" />}
-            <span>{manualPaused ? 'Play' : 'Pause'}</span>
-          </button>
         </div>
 
         {/* 9 & 10. Copyright & Legal Links */}

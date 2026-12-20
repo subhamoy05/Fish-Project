@@ -261,7 +261,7 @@ export default function LocationSelectionModal({
               Where should we deliver your fresh fish?
             </h2>
             <p className="mt-0.5 text-sm text-slate-600">
-              Select your exact delivery location for fresh fish delivery tomorrow morning.
+              Select your doorstep to check delivery coverage.
             </p>
           </div>
           <button
@@ -409,6 +409,11 @@ export default function LocationSelectionModal({
                 } : undefined}
               />
 
+              {matchedZone && <p className="text-sm text-slate-700">
+                {matchedZone.name} · {matchedZone.pin} · Delivery ₹{matchedZone.deliveryFeePaise/100}
+                {matchedZone.freeDeliveryAbovePaise != null && ' · Free from ₹'+matchedZone.freeDeliveryAbovePaise/100}
+                {matchedZone.minimumOrderPaise>0 && ' · Minimum order ₹'+matchedZone.minimumOrderPaise/100}
+              </p>}
               {/* Manual PIN & Locality selectors */}
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <div>

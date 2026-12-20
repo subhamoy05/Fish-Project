@@ -194,7 +194,7 @@ export async function PATCH(request: Request) {
       return NextResponse.json(
         {
           error:
-            'This mobile number is already linked to another TazaMachh account. Please sign in with your mobile number instead.',
+            'This mobile number is already linked to another RojFresh account. Please sign in with your mobile number instead.',
         },
         { status: 409 }
       )

@@ -47,7 +47,7 @@ export function TrustSection() {
     <section id="trust" className="mx-auto max-w-[1440px] px-4 py-10 sm:px-6 lg:px-10">
       <div className="mb-6">
         <h2 className="text-xl font-bold text-[#102A43] sm:text-2xl">
-          Why Choose TazaMachh
+          Why Choose RojFresh
         </h2>
         <p className="mt-1 text-sm text-[#64748B]">
           Simple, transparent, and built around morning freshness.

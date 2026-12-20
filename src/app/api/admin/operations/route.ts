@@ -124,7 +124,7 @@ export async function PATCH(request: Request) {
         customer_id: String(p.customerId),
         channel: String(p.channel ?? 'web'),
         template: String(p.template ?? 'admin_message'),
-        payload: { title: String(p.title ?? 'TazaMachh Update'), message: String(p.message ?? '') },
+        payload: { title: String(p.title ?? 'RojFresh Update'), message: String(p.message ?? '') },
         status: 'sent',
         sent_at: new Date().toISOString(),
       })
