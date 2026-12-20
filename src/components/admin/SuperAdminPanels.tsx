@@ -75,7 +75,7 @@ export function StaffPanel({
     try {
       await adminFetch(supabase, '/api/super-admin/staff', {
         method: 'PATCH',
-        body: JSON.stringify({ userId, ...body }),
+        body: JSON.stringify({ userId, ...body,reason:prompt('Reason for access change') }),
       })
       notify('Staff permissions updated')
       await load()

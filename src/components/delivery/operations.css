@@ -1,0 +1,91 @@
+.stops {
+  color: #102f4a;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.mobileStops {
+  max-width: 540px;
+  margin: auto;
+  padding: 24px 14px calc(110px + env(safe-area-inset-bottom));
+  background: #f1f7f7;
+  min-height: 100dvh;
+}
+.stops article {
+  background: white;
+  border: 1px solid #cedfe0;
+  border-radius: 16px;
+  margin: 12px 0;
+  padding: 16px;
+}
+.stops fieldset {
+  border: 0;
+  padding: 0;
+  min-width: 0;
+}
+.stops :is(video, canvas) {
+  width: 100%;
+  border-radius: 12px;
+}
+.stops :is(input:not([type="checkbox"]), select, button) {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 10px;
+  margin: 5px 0;
+  border: 1px solid #b6cacc;
+  border-radius: 10px;
+  min-height: 46px;
+  font: inherit;
+}
+.stops button {
+  background: #006e61;
+  color: white;
+  cursor: pointer;
+}
+.stops button:disabled {
+  opacity: 0.55;
+}
+.stops .issue {
+  background: white;
+  color: #a13922;
+}
+.stops h2 {
+  font-size: 21px;
+  font-weight: 700;
+}
+.stops p {
+  margin: 9px 0;
+}
+.stops a,
+.stops summary {
+  color: #006e61;
+  text-decoration: underline;
+  cursor: pointer;
+  display: inline-block;
+  padding: 12px 0;
+}
+.stops nav {
+  display: flex;
+  gap: 3px;
+  background: white;
+}
+.mobileStops nav {
+  position: fixed;
+  z-index: 10;
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(100%, 540px);
+  padding: 4px 4px calc(4px + env(safe-area-inset-bottom));
+}
+.stops nav button {
+  font-size: 13px;
+  padding: 4px;
+}
+.stops nav button[aria-pressed="false"] {
+  background: white;
+  color: #12334f;
+}
+.stops output {
+  color: #904211;
+  display: block;
+}

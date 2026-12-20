@@ -1,9 +1,8 @@
-import DeliveryPartnerDashboard from '../../components/delivery/DeliveryPartnerDashboard'
-
-export default function DeliveryPartnerPage() {
-  return (
-    <main className="min-h-screen bg-slate-50">
-      <DeliveryPartnerDashboard />
-    </main>
-  )
+import {redirect} from 'next/navigation'
+import {getRequestUser} from '@/lib/supabase-server'
+import Operations from '@/components/delivery/Operations'
+export default async function Delivery(){
+ const auth=await getRequestUser()
+ if(!auth.roles.includes('delivery_staff')) redirect('/login')
+ return <Operations/>
 }

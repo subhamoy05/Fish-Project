@@ -2,26 +2,21 @@ import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
 import { NextResponse } from 'next/server'
 import { sanitizeRedirectPath } from '../../../lib/auth-utils'
-import { createSupabaseAdmin, getSupabaseEnv } from '../../../lib/supabase-server'
+import { resolveRoles, landing, createSupabaseAdmin, getSupabaseEnv } from '../../../lib/supabase-server'
 
 export const dynamic = 'force-dynamic'
 
 function getRequestOrigin(request: Request): string {
-  const forwardedHost = request.headers.get('x-forwarded-host')?.split(',')[0]?.trim()
-  const forwardedProto = request.headers.get('x-forwarded-proto')?.split(',')[0]?.trim() || 'https'
-  if (forwardedHost) {
-    return `${forwardedProto}://${forwardedHost}`
-  }
-  return new URL(request.url).origin
+  return process.env.APP_ORIGIN || new URL(request.url).origin
 }
 
 export async function GET(request: Request) {
   const requestUrl = new URL(request.url)
   const origin = getRequestOrigin(request)
   const code = requestUrl.searchParams.get('code')
-  const next = sanitizeRedirectPath(requestUrl.searchParams.get('next'), '/account')
+  const next = sanitizeRedirectPath(requestUrl.searchParams.get('next'), '/')
   if (next === '/auth/reset-password' || next === '/reset-password') {
-    const target = new URL('/reset-password', requestUrl.origin)
+    const target = new URL('/reset-password', origin)
     if (code && !requestUrl.searchParams.has('error')) {
       const params = new URLSearchParams({ code })
       const flow = requestUrl.searchParams.get('sb_flow_id')
@@ -65,7 +60,7 @@ export async function GET(request: Request) {
       )
     }
 
-    let redirectTarget = next
+    let redirectTarget = '/login?error=Retry+account+lookup'
 
     if (data.user) {
       const admin = createSupabaseAdmin()
@@ -119,8 +114,10 @@ export async function GET(request: Request) {
         }
 
         const isProfileComplete = Boolean(profile?.full_name?.trim() && profile?.mobile_e164?.trim())
-        if (!isProfileComplete) {
-          redirectTarget = `/register?complete=1&next=${encodeURIComponent(next)}`
+        const resolved=await resolveRoles(data.user)
+        redirectTarget=resolved.error?'/login?error=Retry+account+lookup':landing(resolved.roles,next)
+        if (!isProfileComplete && !resolved.error && !resolved.roles.some(r=>['delivery_staff','admin','super_admin'].includes(r))) {
+          redirectTarget = `/register?complete=1&next=${encodeURIComponent(redirectTarget)}`
         }
       }
     }

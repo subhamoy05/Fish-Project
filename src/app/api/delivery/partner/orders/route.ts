@@ -1,111 +1,333 @@
-import { NextResponse } from 'next/server'
-import { requireAuthUser } from '../../../../../lib/supabase-server'
+import { requireAuthUser, writeAuditLog } from '@/lib/supabase-server'
+import { randomInt, createHmac } from 'node:crypto'
+import sharp from 'sharp'
 
-const ALLOWED_TRANSITIONS: Record<string, string[]> = {
-  Assigned: ['Out for Delivery', 'Delivery Failed', 'Rescheduled'],
-  'Out for Delivery': ['Delivered', 'Delivery Failed', 'Rescheduled'],
-  Rescheduled: ['Out for Delivery', 'Delivered', 'Delivery Failed'],
-}
-
-export async function GET(request: Request) {
-  try {
-    const auth = await requireAuthUser(request)
-    if (!auth.ok) return auth.response
-    const {admin: supabase, user} = auth
-
-    const { data: partner, error: partnerError } = await supabase
-      .from('delivery_partners')
-      .select('id, name, phone, is_active')
-      .eq('user_id', user.id)
-      .eq('is_active', true)
-      .maybeSingle()
-
-    if (partnerError || !partner) {
-      return NextResponse.json({ error: 'Delivery partner account not found or inactive.' }, { status: 403 })
-    }
-
-    const { data: orders, error: ordersError } = await supabase
-      .from('orders')
+const headers = { 'Cache-Control': 'private, no-store' }
+const json = (data: unknown, status = 200) =>
+  Response.json(data, { headers, status })
+const fail = (
+  error = 'Order changed or unavailable. Refresh and retry.',
+  status = 409,
+) => json({ error }, status)
+const bucket = 'delivery-proofs'
+export async function GET(req: Request) {
+  const auth = await requireAuthUser(req)
+  if (!auth.ok) return auth.response
+  const { admin: db, user, roles } = auth
+  const q = new URL(req.url).searchParams
+  const staff = q.has('admin')
+  if (
+    staff
+      ? !roles.some((r) => r === 'admin' || r === 'super_admin')
+      : !roles.includes('delivery_staff')
+  )
+    return fail('Access denied', 403)
+  const review = q.get('review')
+  if (staff && review) {
+    const { data, error } = await db
+      .from('stop_attempts')
       .select(
-        'id,order_ref:reference,delivery_address_snapshot,delivery_latitude,delivery_longitude,delivery_pincode,delivery_date,delivery_status,payment_status,total_paise,customer_addresses(address_line,locality,pin),payments(provider),profiles(full_name,mobile_e164),items:order_items(quantity,gross_grams,products(name))'
+        'id,started,stage,rider,issue,delivery_proofs(id,state,kind,condition,created_at)',
       )
-      .eq('delivery_partner_id', partner.id)
-      .order('delivery_date', { ascending: true })
-
-    if (ordersError) {
-      return NextResponse.json({ error: 'Failed to load assigned orders.' }, { status: 500 })
+      .eq('order_id', review)
+      .order('started', { ascending: false })
+    if (error) return fail()
+    const photo = q.get('photo')
+    if (photo) {
+      if (!data.some((a) => a.delivery_proofs.some((p) => p.id === photo)))
+        return fail()
+      const result = await db
+        .from('delivery_proofs')
+        .select('photo_path')
+        .eq('id', photo)
+        .eq('order_id', review)
+        .single()
+      if (!result.data?.photo_path) return fail()
+      const file = await db.storage
+        .from(bucket)
+        .download(result.data.photo_path)
+      if (!file.data) return fail()
+      await writeAuditLog(
+        db,
+        user.id,
+        'delivery.review',
+        'delivery_proofs',
+        photo,
+        { order: review },
+      )
+      return new Response(file.data, {
+        headers: { ...headers, 'Content-Type': 'image/jpeg' },
+      })
     }
-
-    return NextResponse.json({ partner, orders: (orders ?? []).map(order => {
-      const address=Array.isArray(order.customer_addresses) ? order.customer_addresses[0] : order.customer_addresses
-      const profile=Array.isArray(order.profiles) ? order.profiles[0] : order.profiles
-      const snapshot=order.delivery_address_snapshot ?? {street:address?.address_line,area:address?.locality,pin:address?.pin}
-      return {id:order.id, order_ref:order.order_ref, delivery_date:order.delivery_date, delivery_status:order.delivery_status,
-        delivery_latitude:order.delivery_latitude,delivery_longitude:order.delivery_longitude,delivery_pincode:order.delivery_pincode ?? snapshot.pin,
-        delivery_address_snapshot:snapshot,customer_name:snapshot.customerName ?? profile?.full_name,customer_phone:snapshot.phone ?? profile?.mobile_e164,
-        payment_method:snapshot.paymentMethod ?? order.payments[0]?.provider,total_amount:order.payment_status==='paid' ? 0 : order.total_paise/100,
-        items:order.items.map(item=>({quantity:item.quantity,weight:item.gross_grams+' g',name:(item.products as unknown as {name?:{en?:string}})?.name?.en}))
-      }
-    })})
-
-  } catch {
-    return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
+    return json({ attempts: data })
   }
+  const partners = db
+    .from('delivery_partners')
+    .select(
+      'id,user_id,name,assigned_zone_ids,is_active,available,capacity,invited_at,invite_email',
+    )
+  if (!staff) partners.eq('user_id', user.id).eq('is_active', true)
+  const orders = db
+    .from('orders')
+    .select(
+      'id,reference,delivery_date,delivery_window,service_area_id,status,payment_status,total_paise,delivery_address_snapshot,delivery_latitude,delivery_longitude,delivery_partner_id,order_items(quantity,preparation,gross_grams,products(name)),stop_attempts(id,rider,stage,closed,revision,pending_until,verified,issued,issue,delivery_proofs(state),stop_cash(amount,state))',
+    )
+    .order('delivery_date', { ascending: false })
+  const { data: people, error } = await partners
+  if (error || (!staff && !people.length)) return fail()
+  if (!staff) orders.eq('delivery_partner_id', people[0].id)
+  else
+    orders.in('status', [
+      'packed',
+      'assigned',
+      'out_for_delivery',
+      'delivery_failed',
+      'delivered',
+      'cancelled',
+    ])
+  const { data, error: err } = await orders
+  if (err) return fail()
+  const rows = data.flatMap((o) => {
+    const a = o.stop_attempts.find((x) => !x.closed || x.stage === 'delivered')
+    if (!staff && (!a || a.rider !== user.id)) return []
+    const address = o.delivery_address_snapshot
+    const active =
+      ['assigned', 'out_for_delivery'].includes(o.status) &&
+      a?.stage !== 'failed'
+    const due =
+      o.payment_status === 'paid'
+        ? 0
+        : o.payment_status === 'pending' && address?.paymentMethod === 'cod'
+          ? o.total_paise
+          : -1
+    const slot = o.delivery_window
+      .match(/\d{4}-\d\d-\d\d[ T][^",\]]+/g)
+      ?.map((d: string) =>
+        new Date(d).toLocaleTimeString('en-GB', {
+          timeZone: 'Asia/Kolkata',
+          hour: '2-digit',
+          minute: '2-digit',
+        }),
+      )
+      .join(' – ')
+    return [
+      {
+        id: o.id,
+        reference: o.reference,
+        date: o.delivery_date,
+        slot,
+        area: address?.area,
+        partner: o.delivery_partner_id,
+        status: o.status,
+        due,
+        attempt: a?.id,
+        revision: a?.revision,
+        stage: o.status === 'cancelled' ? 'cancelled' : a?.stage,
+        issue: a?.issue,
+        cash: Array.isArray(a?.stop_cash) ? a?.stop_cash[0] : a?.stop_cash,
+        proof:
+          !!a &&
+          !a.pending_until &&
+          a.delivery_proofs.some((p) => p.state === 'valid'),
+        verified:
+          !!a &&
+          a.verified === a.revision &&
+          Date.parse(a.issued) + 600000 > Date.now(),
+        items: o.order_items.map((i) => ({
+          qty: i.quantity,
+          grams: i.gross_grams,
+          cut: Object.values(i.preparation ?? {}).join(' '),
+          name: (i.products as unknown as { name: { en: string } })?.name?.en,
+        })),
+        ...(!staff && active
+          ? {
+              address: [
+                address?.house,
+                address?.building,
+                address?.street,
+                address?.area,
+                address?.landmark,
+                address?.pin,
+              ]
+                .filter(Boolean)
+                .join(', '),
+              phone: address?.phone,
+              instructions: address?.instructions,
+              coords: o.delivery_latitude
+                ? [o.delivery_latitude, o.delivery_longitude].join(',')
+                : null,
+            }
+          : {}),
+      },
+    ]
+  })
+  const partnersWithStatus = await Promise.all(
+    people.map(async (p) => {
+      if (!staff || !p.invited_at) return p
+      const result = await db.auth.admin.getUserById(p.user_id)
+      const expiry = 1000 * (Number(process.env.INVITE_TTL_SECONDS) || 3600)
+      return {
+        ...p,
+        invite: result.error
+          ? 'Unknown'
+          : result.data.user.email_confirmed_at
+            ? 'Accepted'
+            : Date.parse(p.invited_at) + expiry < Date.now()
+              ? 'Expired'
+              : 'Pending',
+      }
+    }),
+  )
+  return json({ rows, people: partnersWithStatus, user: user.id })
 }
 
-export async function PATCH(request: Request) {
-  try {
-    const auth = await requireAuthUser(request)
-    if (!auth.ok) return auth.response
-    const {admin: supabase, user} = auth
-
-    const { data: partner } = await supabase
+export async function POST(req: Request) {
+  if (req.headers.get('sec-fetch-site') === 'cross-site')
+    return fail('Access denied', 403)
+  const auth = await requireAuthUser(req)
+  if (!auth.ok) return auth.response
+  const { admin: db, user, roles } = auth
+  const upload = req.headers.get('content-type') === 'image/jpeg'
+  if (
+    !upload &&
+    !req.headers.get('content-type')?.startsWith('application/json')
+  )
+    return fail()
+  const b = upload
+    ? await Promise.resolve()
+        .then(() =>
+          JSON.parse(decodeURIComponent(req.headers.get('x-stop') || '{}')),
+        )
+        .catch(() => null)
+    : await req.json().catch(() => null)
+  if (!b || typeof b !== 'object') return fail('Invalid input', 400)
+  const op = upload ? 'save' : b.op
+  if (typeof op !== 'string') return fail()
+  if (['assign', 'confirm', 'dispute', 'returned'].includes(op)) {
+    if (!roles.some((r) => r === 'super_admin' || r === 'admin'))
+      return fail('Forbidden', 403)
+  } else if (op !== 'code' && !roles.includes('delivery_staff'))
+    return fail('Forbidden', 403)
+  if (op === 'duty') {
+    const result = await db
       .from('delivery_partners')
-      .select('id, is_active')
+      .update({ available: b.available === true })
       .eq('user_id', user.id)
       .eq('is_active', true)
-      .maybeSingle()
-
-    if (!partner) {
-      return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
-    }
-
-    const body = (await request.json()) as {
-      orderId?: string
-      nextStatus?: string
-      failureReason?: string
-      deliveryNotes?: string
-    }
-
-    if (!body.orderId || !body.nextStatus) {
-      return NextResponse.json({ error: 'orderId and nextStatus are required.' }, { status: 400 })
-    }
-
-    const { data: order } = await supabase
-      .from('orders')
-      .select('id, delivery_partner_id, delivery_status')
-      .eq('id', body.orderId)
-      .eq('delivery_partner_id', partner.id)
-      .maybeSingle()
-
-    if (!order) {
-      return NextResponse.json({ error: 'Assigned order not found.' }, { status: 404 })
-    }
-
-    const currentStatus = order.delivery_status || 'Assigned'
-    const allowed = ALLOWED_TRANSITIONS[currentStatus] || []
-    if (!allowed.includes(body.nextStatus)) {
-      return NextResponse.json(
-        { error: `Invalid status transition from ${currentStatus} to ${body.nextStatus}.` },
-        { status: 400 }
-      )
-    }
-
-    const {error} = await supabase.rpc('dispatch_delivery',{target_order: order.id,target_partner:partner.id,actor:user.id,
-      next_step:body.nextStatus,notes:body.failureReason || body.deliveryNotes || null})
-    if (error) return NextResponse.json({error:'Assignment changed or transition unavailable.'},{status:409})
-    return NextResponse.json({ ok: true, status: body.nextStatus })
-  } catch {
-    return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
+      .select('id')
+      .single()
+    return result.error ? fail() : json({ ok: true })
   }
+  const args = {
+    attempt: b.attempt,
+    revision: b.revision,
+    order: b.order,
+    partner: b.partner,
+    amount: b.amount,
+    reference: b.reference,
+    note: String(b.note || '').slice(0, 500),
+    kind: b.kind,
+    condition: b.condition,
+  }
+  const action = (extra: object = {}) =>
+    db.rpc('stop_action', { actor: user.id, op, args: { ...args, ...extra } })
+  if (upload) {
+    const limit = Number(process.env.PROOF_MAX_BYTES) || 5000000
+    const size = Number(req.headers.get('content-length'))
+    if (!size || size > limit) return fail('Image too large or empty')
+    const partner = await db
+      .from('delivery_partners')
+      .select('id')
+      .eq('user_id', user.id)
+      .eq('is_active', true)
+      .single()
+    if (!partner.data) return fail()
+    const check = await db
+      .from('stop_attempts')
+      .select('id,revision,orders!inner(status,delivery_partner_id)')
+      .eq('id', b.attempt)
+      .eq('rider', user.id)
+      .eq('revision', b.revision)
+      .eq('stage', 'arrived')
+      .eq('orders.status', 'out_for_delivery')
+      .eq('orders.delivery_partner_id', partner.data.id)
+      .is('closed', null)
+      .gt('pending_until', new Date().toISOString())
+      .single()
+    if (!check.data) return fail()
+    const path = check.data.id + '/' + check.data.revision + '.jpg'
+    const storage = db.storage.from(bucket)
+    try {
+      const reader = req.body?.getReader()
+      if (!reader) return fail()
+      const chunks: Uint8Array[] = []
+      let read = 0
+      while (true) {
+        const chunk = await reader.read()
+        if (chunk.done) break
+        read += chunk.value.length
+        if (read > limit) {
+          await reader.cancel()
+          return fail('Image too large')
+        }
+        chunks.push(chunk.value)
+      }
+      const bytes = Buffer.concat(chunks)
+      const image = sharp(bytes, {
+        limitInputPixels: 24000000,
+        failOn: 'warning',
+      })
+      const meta = await image.metadata()
+      if (
+        bytes.length !== size ||
+        meta.format !== 'jpeg' ||
+        Math.min(meta.width, meta.height) < 360
+      )
+        return fail('Retake a clear JPEG')
+      const clean = await image
+        .rotate()
+        .resize(1600, 1600, { fit: 'inside', withoutEnlargement: true })
+        .jpeg({ quality: 87 })
+        .toBuffer()
+      if (
+        (
+          await storage.upload(path, clean, {
+            contentType: 'image/jpeg',
+            upsert: false,
+          })
+        ).error
+      )
+        return fail('Upload failed. Retry.')
+      const stored = await storage.download(path)
+      if (
+        stored.data &&
+        Buffer.from(await stored.data.arrayBuffer()).equals(clean)
+      ) {
+        const result = await action({ path })
+        if (!result.error) return json(result.data)
+      }
+      // An ambiguous RPC response may have committed. Retention checks metadata before deleting.
+    } catch {
+      return fail('Photo could not be saved. Retry or contact dispatch.')
+    }
+    return fail()
+  }
+  if (op === 'save') return fail()
+  if (op === 'verify' || op === 'code') {
+    const code =
+      op === 'code' ? String(randomInt(100000, 1000000)) : String(b.code)
+    if (!/^\d{6}$/.test(code) || !process.env.DELIVERY_CODE_SECRET)
+      return fail('Code unavailable. Contact support.')
+    const digest = createHmac('sha256', process.env.DELIVERY_CODE_SECRET)
+      .update(code)
+      .digest('hex')
+    const { data, error } = await action({ digest })
+    return error
+      ? fail(
+          'Check photo, code expiry and retry limits. Contact support if needed.',
+        )
+      : json(op === 'code' ? { code } : data)
+  }
+  const { data, error } = await action()
+  return error ? fail() : json(data)
 }

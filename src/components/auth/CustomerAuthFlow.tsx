@@ -38,7 +38,8 @@ export function CustomerAuthFlow({
   const reducedMotion = useReducedMotion()
 
   const rawNext = searchParams.get('next')
-  const safeNext = sanitizeRedirectPath(rawNext, '/account')
+  const candidate = sanitizeRedirectPath(rawNext, '/')
+  const safeNext = /^\/(checkout|shop|account|cart|orders|order\/[\w-]+|product\/[\w-]+|admin\/[\w-]+|delivery\/dashboard|super-admin\/dashboard)?([?#].*)?$/.test(candidate)?candidate:'/'
   const urlError = searchParams.get('error')
   const forceComplete = searchParams.get('complete') === '1'
 
@@ -90,12 +91,14 @@ export function CustomerAuthFlow({
         }
         return
       }
-      const res = await fetch('/api/customer/account', {
+      const res = await fetch('/api/customer/account?next='+encodeURIComponent(safeNext), {
         headers: { Authorization: `Bearer ${session.access_token}` },
       })
-      if (!res.ok || !active) return
+      if (!active) return
+      if(!res.ok) return setError('Account unavailable. Reload to retry.')
       const data = await res.json()
-      if (data.profile?.status === 'suspended') {
+      if(data.destination?.startsWith('/admin/') || data.destination?.startsWith('/super-admin/') || data.destination?.startsWith('/delivery/')) return window.location.replace(data.destination)
+        if (data.profile?.status === 'suspended') {
         await supabase.auth.signOut()
         setError('Your account has been suspended. Please contact support.')
         return
@@ -110,7 +113,7 @@ export function CustomerAuthFlow({
         setStep('complete_profile')
       } else if (forceComplete || !compact) {
         await onAuthenticated?.()
-        router.replace(safeNext)
+        router.replace(data.destination)
       }
     })()
     return () => {
@@ -123,11 +126,13 @@ export function CustomerAuthFlow({
     const token =
       accessToken ?? (supabase ? (await supabase.auth.getSession()).data.session?.access_token : undefined)
     if (token) {
-      const res = await fetch('/api/customer/account', {
+      const res = await fetch('/api/customer/account?next='+encodeURIComponent(safeNext), {
         headers: { Authorization: `Bearer ${token}` },
       })
+      if (!res.ok) return setError('Account unavailable. Reload to retry.')
       if (res.ok) {
         const data = await res.json()
+        if(data.destination?.startsWith('/admin/') || data.destination?.startsWith('/super-admin/') || data.destination?.startsWith('/delivery/')) return window.location.replace(data.destination)
         if (data.profile?.status === 'suspended') {
           await supabase?.auth.signOut()
           setError('Your account has been suspended. Please contact customer support.')
@@ -147,7 +152,7 @@ export function CustomerAuthFlow({
       }
     }
     await onAuthenticated?.()
-    router.push(safeNext)
+    router.push(/^\/(admin|delivery|super-admin|login|register|auth|api)/.test(safeNext)?'/':safeNext)
   }
 
   async function handleGoogleLogin() {
@@ -375,7 +380,7 @@ export function CustomerAuthFlow({
       }
 
       await onAuthenticated?.()
-      router.push(safeNext)
+      router.push(/^\/(admin|delivery|super-admin|login|register|auth|api)/.test(safeNext)?'/':safeNext)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not complete profile.')
     } finally {

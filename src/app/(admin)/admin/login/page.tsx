@@ -1,5 +1,2 @@
-import { AdminAccess } from '@/features/admin/components/AdminAccess'
-
-export default function AdminPage() {
-  return <AdminAccess />
-}
+import {redirect} from 'next/navigation'
+export default function Login(){redirect('/login')}

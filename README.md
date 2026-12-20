@@ -66,6 +66,7 @@ Fresh fish ordering and morning delivery storefront with customer, admin, and de
 
 ## Operations
 
+- [Shared login, dispatch and photo setup](docs/delivery-handover.md)
 - [Database setup and schema](docs/database.md)
 - [Deployment](docs/deployment.md)
 - [Security and outstanding blockers](docs/security.md)

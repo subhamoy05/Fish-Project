@@ -1,5 +1,6 @@
 'use client'
 
+import Operations from '@/components/delivery/Operations'
 import dynamic from 'next/dynamic'
 import { useState, useEffect } from 'react'
 import type { FormEvent } from 'react'
@@ -45,12 +46,13 @@ const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 
 export function OrderPanel({
   supabase,
-  orders, zones,
+  orders, zones, partnersOnly=false,
   onSaved,
   notify,
 }: {
   supabase: SupabaseClient
   zones: ServiceAreaRecord[]
+  partnersOnly?:boolean
   orders: AdminOrder[]
   onSaved: () => Promise<void>
   notify: (msg: string) => void
@@ -62,26 +64,34 @@ export function OrderPanel({
   const [busyId, setBusyId] = useState('')
   const [error, setError] = useState('')
 
-  const [partners,setPartners] = useState<Array<{id:string;name:string;phone:string;assigned_zone_ids:string[];is_active:boolean}>>([])
+  const [partners,setPartners] = useState<Array<{id:string;name:string;phone:string;assigned_zone_ids:string[];is_active:boolean;capacity?:number}>>([])
   useEffect(() => {
     adminFetch<{partners:typeof partners}>(supabase,'/api/admin/delivery-partners').then(result=>setPartners(result.partners)).catch(err=>setError(err.message))
   },[supabase])
   const [editingPartner,setEditingPartner] = useState('')
   const partner = partners.find(p=>p.id===editingPartner)
+  const [savingPartner,setSavingPartner]=useState(false)
+  const [partnerMessage,setPartnerMessage]=useState('')
+  const [existingId,setExistingId]=useState('')
   async function savePartner(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if(savingPartner)return
+    setSavingPartner(true)
+    setPartnerMessage('')
     const fields=new FormData(event.currentTarget)
     setError('')
     try {
-      await adminFetch(supabase,'/api/admin/delivery-partners',{method:'POST',body:JSON.stringify({
+      const saved=await adminFetch<{message?:string}>(supabase,'/api/admin/delivery-partners',{method:'POST',body:JSON.stringify({
         action:partner ? 'edit_partner':'create_partner',deliveryPartnerId:partner?.id,
-        name:fields.get('name'),phone:fields.get('phone'),active:fields.has('active'),
-        email:fields.get('email'),password:fields.get('password'),assignedZoneIds:fields.getAll('zone'),
+        capacity:Number(fields.get('capacity'))||null,name:fields.get('name'),phone:fields.get('phone'),active:fields.has('active'),
+        email:fields.get('email'),userId:existingId.trim(),assignedZoneIds:fields.getAll('zone'),
       })})
+      setPartnerMessage(saved.message??'Partner updated.')
+      setExistingId('')
       const result=await adminFetch<{partners:typeof partners}>(supabase,'/api/admin/delivery-partners')
       setPartners(result.partners);setEditingPartner('');notify('Delivery partner saved')
       event.target instanceof HTMLFormElement && event.target.reset()
-    } catch(err){setError(err instanceof Error ? err.message:'Unable to save partner')}
+    } catch(err){setError(err instanceof TypeError?'Connection lost. Check Partners before retrying.':err instanceof Error ? err.message:'Unable to save partner')} finally{setSavingPartner(false)}
   }
   const visible = orders.filter(o => {
     const q = query.trim().toLowerCase()
@@ -136,11 +146,10 @@ export function OrderPanel({
     setTimeout(() => URL.revokeObjectURL(url), 1000)
   }
 
-  return (
-    <div className="form-card delivery-print">
-      <details>
+  const partnerForm = (
+      <details open={partnersOnly}>
         <summary>Delivery partners</summary>
-        <label>Partner <select value={editingPartner} onChange={e=>setEditingPartner(e.target.value)}>
+        <label>Partner <select disabled={savingPartner} value={editingPartner} onChange={e=>{setEditingPartner(e.target.value);setExistingId("");setError("");setPartnerMessage("")}}>
           <option value="">Create delivery account</option>
           {partners.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
         </select></label>
@@ -149,14 +158,22 @@ export function OrderPanel({
           <label>Name<input name="name" required defaultValue={partner?.name}/></label>
           <label>Mobile<input name="phone" type="tel" required defaultValue={partner?.phone}/></label>
           {!partner && <><label>Email<input name="email" type="email" required/></label>
-            <label>Initial password<input name="password" type="password" minLength={10} required autoComplete="new-password"/></label></>}
+            <label>Existing verified user ID (leave empty to invite)<input name="userId" value={existingId} onChange={e=>setExistingId(e.target.value)}/></label></>}
+          <label>Daily capacity (optional)<input name="capacity" min="1" type="number" defaultValue={partner?.capacity??""}/></label>
           <fieldset><legend>Delivery zones (leave empty for all)</legend>
             {zones.filter(z=>z.active && !z.archived).map(z=><label key={z.id}><input type="checkbox" name="zone" value={z.id}
               defaultChecked={partner?.assigned_zone_ids.includes(z.id)}/>{z.name}</label>)}</fieldset>
           {partner && <label><input name="active" type="checkbox" defaultChecked={partner.is_active}/>Active</label>}
-          <button className="btn primary" type="submit">Save partner</button>
+          <button disabled={savingPartner} className="btn primary" type="submit">{partner?savingPartner?'Saving…':'Save partner':existingId.trim()?savingPartner?'Linking…':'Link existing account':savingPartner?'Sending invitation…':'Send invitation'}</button>
         </form>
+        {partnerMessage&&<p role="status" style={{color:'#006e61'}}>{partnerMessage}</p>}
+        {error&&<p role="alert" style={{color:'#9b291c'}}>{error}</p>}
       </details>
+  )
+  if(partnersOnly)return partnerForm
+  return (
+    <div className="form-card delivery-print">
+      {partnerForm}
 
       <div className="admin-filters delivery-print-hide">
         <label className="field">
@@ -198,10 +215,10 @@ export function OrderPanel({
       {selected && (
         <div className="form-card" style={{ marginBottom: 14 }}>
           <div className="panel-head">
-            <h3>Order {selected.reference}</h3>
+            <h3>Order {selected.reference}</h3><Operations review={selected.id} admin/>
             {typeof selected.latitude==='number' && typeof selected.longitude==='number' &&
               <OrderMap latitude={selected.latitude} longitude={selected.longitude} />}
-            {['packed','assigned'].includes(selected.status) && <label>Assign delivery partner
+            {selected.status==='packed' && <label>Assign delivery partner
               <select defaultValue="" onChange={async event=>{
                 const deliveryPartnerId=event.target.value
                 if(!deliveryPartnerId) return

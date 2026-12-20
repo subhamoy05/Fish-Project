@@ -15,6 +15,7 @@ function guard(roles, lookupFailed = false) {
       data: { user: token === 'invalid' ? null : { id: 'verified', user_metadata: { role: 'super_admin' } } },
     }) },
     from(table) {
+      if(table==='profiles'||table==='delivery_partners') return {select(){return this},eq(){return this},single(){return {data:{status:'active'}}},maybeSingle(){return {data:{id:'partner'}}}}
       assert.equal(table, 'user_roles')
       return { select: () => ({ eq(column, value) {
         assert.equal(column, 'user_id')
@@ -52,4 +53,16 @@ test('invalid bearer cannot inherit a valid cookie and lookup errors fail closed
   const invalid = new Request(request, { headers: { Authorization: 'Bearer invalid' } })
   assert.equal((await guard(['admin']).requireStaffRole(invalid)).response.status, 401)
   assert.equal((await guard(['admin'], true).requireStaffRole(request)).ok, false)
+})
+
+test('shared role landing respects priority and allowed destinations',()=>{
+ const {landing}=guard([])
+ assert.equal(landing(['customer'],'/checkout'),'/checkout')
+ assert.equal(landing(['customer'],'//example.com'),'/')
+ assert.equal(landing(['customer'],'/admin/staff'),'/')
+ assert.equal(landing(['delivery_staff','customer']),'/delivery/dashboard')
+ assert.equal(landing(['admin','delivery_staff']),'/admin/dashboard')
+ assert.equal(landing(['admin'],'/admin/staff'),'/admin/dashboard')
+ assert.equal(landing(['super_admin','admin']),'/super-admin/dashboard')
+ assert.equal(landing(['super_admin'],'/admin/audit'),'/admin/audit')
 })

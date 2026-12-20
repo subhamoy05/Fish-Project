@@ -1,3 +1,4 @@
+import {DeliveryCode} from '@/components/delivery/Operations'
 import dynamic from 'next/dynamic'
 import { isValidCoordinates } from '@/lib/map-config'
 import { PREP_LABEL_MAP } from '@/lib/preparation-labels'
@@ -1051,7 +1052,7 @@ export function Confirmation({
         )}
         {tracking && (
           <section className="tracking" aria-label="Order tracking">
-            <h3>Live Order Tracking</h3>
+            <h3>Live Order Tracking</h3>{effectiveStatus==='out_for_delivery'&&<DeliveryCode reference={order.reference}/>}
             <OrderTrackingTimeline
               status={effectiveStatus}
               paymentStatus={order.paymentStatus}

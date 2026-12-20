@@ -67,6 +67,8 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
     updates.status = body.status
   }
   if (body.paymentStatus) {
+    if(order.delivery_address_snapshot?.paymentMethod==='cod' && body.paymentStatus==='paid' && order.payment_status!=='paid')
+      return NextResponse.json({error:'Record COD during handover.'},{status:409})
     if (!VALID_PAYMENT_STATUSES.includes(body.paymentStatus)) {
       return NextResponse.json({ error: 'Invalid payment status.' }, { status: 400 })
     }

@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { normalizeIndianMobile } from '../../../../business'
 import {
-  isMissingColumnError,
+  landing, isMissingColumnError,
   isMissingTableError,
   requireAuthUser,
   writeAuditLog,
@@ -51,6 +51,7 @@ export async function GET(request: Request) {
 
   return NextResponse.json(
     {
+      destination: landing(auth.roles,new URL(request.url).searchParams.get('next')??'/'),
       user: {
         id: auth.user.id,
         email: auth.user.email ?? '',

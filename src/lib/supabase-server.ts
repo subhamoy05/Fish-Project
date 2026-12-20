@@ -82,6 +82,14 @@ export async function getRequestUser(request?: Request): Promise<{ user: User | 
     return { user: null, roles: [] }
   }
 
+  return resolveRoles(user)
+}
+
+export async function resolveRoles(user: User) {
+  const admin = createSupabaseAdmin()!
+  if(user.banned_until && Date.parse(user.banned_until)>Date.now())return {user,roles:[] as AppRole[],error:'Account suspended'}
+  const profile = await admin.from('profiles').select('status').eq('id',user.id).single()
+  if(profile.error || profile.data?.status==='suspended') return {user,roles:[] as AppRole[],error:'Account unavailable. Retry or contact support.'}
   const { data: roleRows, error: roleError } = await admin
     .from('user_roles')
     .select('role')
@@ -92,7 +100,23 @@ export async function getRequestUser(request?: Request): Promise<{ user: User | 
   }
 
   const roles = (roleRows ?? []).map(row => row.role as AppRole)
+  if(roles.includes('delivery_staff')){
+    const partner=await admin.from('delivery_partners').select('id').eq('user_id',user.id).eq('is_active',true).maybeSingle()
+    if(partner.error) return {user,roles:[] as AppRole[],error:'Retry membership lookup'}
+    if(!partner.data || !user.email_confirmed_at) roles.splice(roles.indexOf('delivery_staff'),1)
+  }
   return { user, roles }
+}
+
+export function landing(roles: AppRole[], next='/'){
+  const owner=roles.includes('super_admin')
+  if(owner || roles.includes('admin')){
+    if(/^\/admin\/(overview|orders|delivery|products|customers|settings|offers|inventory|combos|categories|cancellations|reports)$/.test(next) ||
+      owner && /^\/admin\/(staff|audit|analytics|features|health)$/.test(next)) return next
+    return owner?'/super-admin/dashboard':'/admin/dashboard'
+  }
+  if(roles.includes('delivery_staff'))return '/delivery/dashboard'
+  return /^\/(checkout|shop|cart|account|orders|order\/[\w-]+|product\/[\w-]+)?([?#].*)?$/.test(next)?next:'/'
 }
 
 export async function requireAuthUser(request: Request) {

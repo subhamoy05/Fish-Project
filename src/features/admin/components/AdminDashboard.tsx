@@ -1,5 +1,6 @@
 'use client'
 
+import Operations from '@/components/delivery/Operations'
 import { useRouter } from 'next/navigation'
 import { useCallback, useEffect, useState } from 'react'
 import {
@@ -358,7 +359,7 @@ export function AdminDashboard({ supabase, section, role, onLogout }: DashboardP
         ) : section === 'cancellations' ? (
           <CancellationsPanel />
         ) : section === 'delivery' ? (
-          <DeliveryPanel
+          <><Operations admin><OrderPanel partnersOnly zones={data.delivery.zones} supabase={supabase} orders={data.orders} onSaved={load} notify={notify} /></Operations><DeliveryPanel
             supabase={supabase}
             zones={data.delivery.zones}
             localities={data.delivery.localities}
@@ -367,7 +368,7 @@ export function AdminDashboard({ supabase, section, role, onLogout }: DashboardP
             operating={data.operatingSettings}
             onSaved={load}
             notify={notify}
-          />
+          /></>
         ) : section === 'offers' ? (
           <OffersBannersPanel
             supabase={supabase}
