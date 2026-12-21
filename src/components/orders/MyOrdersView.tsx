@@ -1,5 +1,6 @@
 'use client'
 
+import { DeliveryCode } from '@/components/delivery/Operations'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
@@ -410,6 +411,7 @@ export function MyOrdersView() {
                     </span>
                   </div>
 
+                  {order.status === 'out_for_delivery' && <DeliveryCode reference={order.reference} />}
                   {/* Product & Delivery Summary */}
                   <div className="mt-4 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
                     <div className="flex gap-3.5">

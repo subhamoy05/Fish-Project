@@ -1,5 +1,5 @@
 import { requireAuthUser, writeAuditLog } from '@/lib/supabase-server'
-import { randomInt, createHmac } from 'node:crypto'
+import { createHmac } from 'node:crypto'
 import sharp from 'sharp'
 
 const headers = { 'Cache-Control': 'private, no-store' }
@@ -314,19 +314,59 @@ export async function POST(req: Request) {
   }
   if (op === 'save') return fail()
   if (op === 'verify' || op === 'code') {
-    const code =
-      op === 'code' ? String(randomInt(100000, 1000000)) : String(b.code)
-    if (!/^\d{6}$/.test(code) || !process.env.DELIVERY_CODE_SECRET)
-      return fail('Code unavailable. Contact support.')
-    const digest = createHmac('sha256', process.env.DELIVERY_CODE_SECRET)
-      .update(code)
-      .digest('hex')
-    const { data, error } = await action({ digest })
-    return error
-      ? fail(
-          'Check photo, code expiry and retry limits. Contact support if needed.',
-        )
-      : json(op === 'code' ? { code } : data)
+    const secret = process.env.DELIVERY_CODE_SECRET
+    if (!secret) return fail('Delivery codes are unavailable. Contact support.')
+    const digest = (value: string) => createHmac('sha256', secret).update(value).digest('hex')
+    if (op === 'verify') {
+      const input = String(b.code).trim()
+      if (!/^\d{6}$/.test(input)) return fail('Enter the six-digit delivery code.')
+      const { data, error } = await action({ digest: digest(input) })
+      return error
+        ? fail('Check photo, code expiry and retry limits. Contact support if needed.')
+        : json(data)
+    }
+    if (typeof b.reference !== 'string') return fail('Access denied', 403)
+    const order = await db
+      .from('orders')
+      .select('id,status')
+      .eq('customer_id', user.id)
+      .eq('reference', b.reference)
+      .maybeSingle()
+    if (order.error || !order.data) return fail('Order unavailable.', 404)
+    if (order.data.status !== 'out_for_delivery') return json({ state: 'closed' })
+    const { data: stop, error } = await db
+      .from('stop_attempts')
+      .select(
+        'id,revision,stage,pending_until,verified,verifier,issued,sends,tries,delivery_proofs(state,condition)',
+      )
+      .eq('order_id', order.data.id)
+      .is('closed', null)
+      .maybeSingle()
+    if (error) return fail()
+    if (
+      !stop ||
+      stop.stage !== 'arrived' ||
+      stop.pending_until ||
+      !stop.delivery_proofs.some((p) => p.state === 'valid' && p.condition === 'Looks OK')
+    )
+      return json({ state: 'waiting' })
+    // Recover the same code across tabs without storing plaintext or rotating it on refresh.
+    const codeFor = (sequence: number) => {
+      const seed = JSON.stringify(['handover', user.id, stop.id, stop.revision, sequence])
+      const value = parseInt(digest(seed).slice(0, 12), 16)
+      return String(100000 + (value % 900000))
+    }
+    const remaining = Date.parse(stop.issued) + 600000 - Date.now()
+    if (remaining > 0 && stop.verified === stop.revision) return json({ state: 'verified' })
+    const current = codeFor(stop.sends)
+    if (remaining > 0 && stop.tries < 5 && stop.verifier === digest(current))
+      return json({ code: current, remaining })
+    if (stop.sends >= 6) return fail('Code limit reached. Contact support.')
+    if (stop.sends && b.retry !== true) return json({ state: 'expired' })
+    const code = codeFor(stop.sends + 1)
+    const issued = await action({ digest: digest(code) })
+    if (issued.error) return fail('Wait a minute before requesting another code.')
+    return json({ code, remaining: 600000 })
   }
   const { data, error } = await action()
   return error ? fail() : json(data)

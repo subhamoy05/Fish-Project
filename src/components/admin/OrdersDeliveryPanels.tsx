@@ -281,64 +281,61 @@ export function OrderPanel({
             <Dialog.Overlay className="order-shade" />
             <Dialog.Content
               aria-describedby={undefined}
-              className="order-confirm"
+              className="order-confirm order-view"
               style={{ width: 'min(840px,94vw)' }}
             >
-              <div className="form-card" style={{ marginBottom: 14 }}>
-                <div className="panel-head">
+              <div className="order-info">
+                <div className="order-view-head">
                   <Dialog.Title>Order {details.reference}</Dialog.Title>
                   {recycle.actions(details, superAdmin, true)}
-                  <Operations review={details.id} admin />
-                  {typeof details.latitude === 'number' && typeof details.longitude === 'number' && (
-                    <OrderMap latitude={details.latitude} longitude={details.longitude} />
-                  )}
-                  {details.status === 'packed' && (
-                    <label>
-                      Assign delivery partner
-                      <select
-                        defaultValue=""
-                        onChange={async (event) => {
-                          const deliveryPartnerId = event.target.value
-                          if (!deliveryPartnerId) return
-                          try {
-                            await adminFetch(supabase, '/api/admin/delivery-partners', {
-                              method: 'POST',
-                              body: JSON.stringify({
-                                action: 'assign_order',
-                                orderId: details.id,
-                                deliveryPartnerId,
-                              }),
-                            })
-                            notify('Delivery assigned')
-                            setSelected(null)
-                            await onSaved()
-                          } catch (err) {
-                            setError(err instanceof Error ? err.message : 'Assignment failed')
-                          }
-                        }}
-                      >
-                        <option value="">Choose a partner</option>
-                        {partners
-                          .filter((p) => p.is_active)
-                          .map((p) => (
-                            <option key={p.id} value={p.id}>
-                              {p.name}
-                            </option>
-                          ))}
-                      </select>
-                    </label>
-                  )}
-
                   <button type="button" className="btn secondary" onClick={() => setSelected(null)}>
                     Close
                   </button>
                 </div>
+                {details.status === 'packed' && (
+                  <label>
+                    Assign delivery partner
+                    <select
+                      defaultValue=""
+                      onChange={async (event) => {
+                        const deliveryPartnerId = event.target.value
+                        if (!deliveryPartnerId) return
+                        try {
+                          await adminFetch(supabase, '/api/admin/delivery-partners', {
+                            method: 'POST',
+                            body: JSON.stringify({
+                              action: 'assign_order',
+                              orderId: details.id,
+                              deliveryPartnerId,
+                            }),
+                          })
+                          notify('Delivery assigned')
+                          setSelected(null)
+                          await onSaved()
+                        } catch (err) {
+                          setError(err instanceof Error ? err.message : 'Assignment failed')
+                        }
+                      }}
+                    >
+                      <option value="">Choose a partner</option>
+                      {partners
+                        .filter((p) => p.is_active)
+                        .map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.name}
+                          </option>
+                        ))}
+                    </select>
+                  </label>
+                )}
+
                 <p>
                   <strong>{details.customer?.full_name || 'Customer'}</strong> ·{' '}
                   {details.customer?.mobile_e164} · Delivery {details.deliveryDate}
                 </p>
                 <p>
-                  {details.address?.address_line} ({details.address?.locality} · {details.address?.pin})
+                  {details.address?.address_line} ({details.address?.locality} ·{' '}
+                  {details.address?.pin})
                 </p>
                 <ul>
                   {(details.items ?? []).map((item) => (
@@ -350,10 +347,18 @@ export function OrderPanel({
                   ))}
                 </ul>
                 <p>
-                  Subtotal {formatInr(details.subtotalPaise)} · Discount -{formatInr(details.discountPaise)} ·
-                  Delivery {formatInr(details.deliveryFeePaise)} ·{' '}
+                  Subtotal {formatInr(details.subtotalPaise)} · Discount -
+                  {formatInr(details.discountPaise)} · Delivery{' '}
+                  {formatInr(details.deliveryFeePaise)} ·{' '}
                   <strong>Total {formatInr(details.totalPaise)}</strong>
                 </p>
+                <div className="order-media">
+                  <Operations review={details.id} admin />
+                  {typeof details.latitude === 'number' &&
+                    typeof details.longitude === 'number' && (
+                      <OrderMap latitude={details.latitude} longitude={details.longitude} />
+                    )}
+                </div>
               </div>
             </Dialog.Content>
           </Dialog.Portal>
@@ -366,7 +371,8 @@ export function OrderPanel({
               type="checkbox"
               checked={selection.length === eligible.length}
               ref={(el) => {
-                if (el) el.indeterminate = selection.length > 0 && selection.length < eligible.length
+                if (el)
+                  el.indeterminate = selection.length > 0 && selection.length < eligible.length
               }}
               onChange={(e) => setChecked(e.target.checked ? eligible.map((o) => o.id) : [])}
             />
@@ -418,7 +424,9 @@ export function OrderPanel({
                         checked={checked.includes(o.id)}
                         onChange={(e) =>
                           setChecked(
-                            e.target.checked ? [...checked, o.id] : checked.filter((id) => id !== o.id),
+                            e.target.checked
+                              ? [...checked, o.id]
+                              : checked.filter((id) => id !== o.id),
                           )
                         }
                       />
@@ -493,7 +501,11 @@ export function OrderPanel({
                 </td>
                 <td>
                   <div className="order-tools">
-                    <button type="button" className="btn secondary" onClick={() => setSelected(o.id)}>
+                    <button
+                      type="button"
+                      className="btn secondary"
+                      onClick={() => setSelected(o.id)}
+                    >
                       View Order
                     </button>
                     {recycle.actions(o, superAdmin)}
@@ -505,13 +517,19 @@ export function OrderPanel({
         </table>
         {!visible.length && (
           <p className="table-empty">
-            {bin && !orders.some((o) => o.deletedAt) ? 'Recycle Bin is empty.' : 'No matching orders found.'}
+            {bin && !orders.some((o) => o.deletedAt)
+              ? 'Recycle Bin is empty.'
+              : 'No matching orders found.'}
           </p>
         )}
       </div>
       {visible.length > 25 && (
         <div className="order-tools delivery-print-hide">
-          <button className="btn secondary" disabled={!current} onClick={() => changePage(current - 1)}>
+          <button
+            className="btn secondary"
+            disabled={!current}
+            onClick={() => changePage(current - 1)}
+          >
             Previous
           </button>
           Page {current + 1} of {Math.ceil(visible.length / 25)}

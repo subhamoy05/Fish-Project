@@ -89,3 +89,7 @@
   color: #904211;
   display: block;
 }
+
+.customer-code { display:grid; gap:6px; border:1px solid #aadbd2; background:#effbf8; color:#104a45; padding:14px; margin-block:14px; border-radius:14px; overflow-wrap:anywhere; }
+.customer-code strong { font-size:clamp(24px,6vw,32px); letter-spacing:.16em; font-variant-numeric:tabular-nums; }
+.customer-code .btn { justify-self:start; }

@@ -83,42 +83,109 @@ async function send(body: object, file?: Blob) {
   return result
 }
 export function DeliveryCode({ reference }: { reference: string }) {
-  const [code, set] = useState('')
+  return <CustomerCode key={reference} reference={reference} />
+}
+
+function CustomerCode({ reference }: { reference: string }) {
+  const [result, setResult] = useState<{
+    code?: string
+    state?: string
+    error?: string
+    expires?: number
+  }>({})
+  const [retry, setRetry] = useState(0)
   useEffect(() => {
-    if (!code) return
-    const timeout = setTimeout(() => set(''), 600000)
-    return () => clearTimeout(timeout)
-  }, [code])
-  useEffect(() => {
-    const sub = supabaseBrowser()?.auth.onAuthStateChange((event: string) => {
-      if (event === 'SIGNED_OUT' || event === 'SIGNED_IN') set('')
-    })
-    return () => sub?.data.subscription.unsubscribe()
-  }, [])
-  return (
-    <section>
-      <p>
-        Check the package before sharing this delivery code. Never share a
-        banking OTP or UPI PIN.
-      </p>
-      <button
-        className="btn"
-        onClick={() =>
-          send({ op: 'code', reference })
-            .then((r) => set(r.code + ' · valid 10 minutes'))
-            .catch(() =>
-              set(
-                'Wait for the rider’s photo or try again after a minute. Contact support if unavailable.',
-              ),
-            )
+    let stopped = false,
+      busy = false,
+      manual = retry > 0
+    let timer: ReturnType<typeof setTimeout>, expiry: ReturnType<typeof setTimeout>
+    let account: string | undefined
+    async function refresh() {
+      if (stopped || busy || document.hidden) return
+      clearTimeout(timer)
+      busy = true
+      const started = Date.now()
+      try {
+        const response = await send({ op: 'code', reference, retry: manual })
+        if (stopped) return
+        clearTimeout(expiry)
+        const expires = started + response.remaining
+        if (response.code)
+          expiry = setTimeout(
+            () => setResult({ state: 'expired' }),
+            Math.max(0, expires - Date.now()),
+          )
+        setResult({ ...response, expires })
+        if (!['closed', 'expired'].includes(response.state)) {
+          timer = setTimeout(refresh, Math.min(15000, response.remaining || 15000))
         }
-      >
-        Get delivery code
-      </button>{' '}
-      <strong>{code}</strong>
+      } catch (error) {
+        if (!stopped) setResult({ error: error instanceof Error ? error.message : 'Please retry.' })
+      } finally {
+        busy = false
+        manual = false
+      }
+    }
+    const sub = supabaseBrowser()?.auth.onAuthStateChange(
+      (event: string, session: { user: { id: string } } | null) => {
+        if (event === 'SIGNED_OUT' || (account && session?.user.id !== account)) {
+          stopped = true
+          clearTimeout(timer)
+          clearTimeout(expiry)
+          setResult({ state: 'closed' })
+        }
+        account = session?.user.id
+      },
+    )
+    document.addEventListener('visibilitychange', refresh)
+    void refresh()
+    return () => {
+      stopped = true
+      clearTimeout(expiry)
+      clearTimeout(timer)
+      document.removeEventListener('visibilitychange', refresh)
+      sub?.data.subscription.unsubscribe()
+    }
+  }, [reference, retry])
+  if (result.state === 'closed') return null
+  return (
+    <section className="customer-code" aria-live="polite">
+      <b>Delivery confirmation</b>
+      {result.code && result.expires ? (
+        <>
+          <strong>{result.code}</strong>
+          <small>Valid until {ist(new Date(result.expires).toISOString())}</small>
+          <p>
+            Inspect your package first. Share only this delivery code with the rider. Never share a
+            banking OTP or UPI PIN.
+          </p>
+        </>
+      ) : result.state === 'verified' ? (
+        <p>Code verified. Collect your package from the rider.</p>
+      ) : result.error || result.state === 'expired' ? (
+        <>
+          <p>{result.error || 'Your previous code is no longer valid.'}</p>
+          <button
+            type="button"
+            className="btn"
+            onClick={() => {
+              setResult({})
+              setRetry((n) => n + 1)
+            }}
+          >
+            Get delivery code
+          </button>
+        </>
+      ) : (
+        <p>
+          Your six-digit code will appear here automatically once the rider arrives and uploads the
+          package photo.
+        </p>
+      )}
     </section>
   )
 }
+
 export default function Operations({
   admin = false,
   review,
