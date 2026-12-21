@@ -1,5 +1,6 @@
 'use client'
 
+import { DashboardSkeleton, ButtonLoader } from '@/components/loading'
 import Operations from '@/components/delivery/Operations'
 import { useRouter } from 'next/navigation'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -77,8 +78,21 @@ const SUPER_ADMIN_NAV = [
 export function AdminDashboard({ supabase, section, role, onLogout }: DashboardProps) {
   const isSuperAdmin = role === 'super_admin'
   const router = useRouter()
-  const setSection = (id: string) => router.push(id === 'overview' ? '/admin' : '/admin/' + id)
-  const [collapsed, setCollapsed] = useState(false)
+  const drawer = useRef<HTMLDialogElement>(null)
+  const [mobile, setMobile] = useState(false)
+  const [desktopCollapsed, setDesktopCollapsed] = useState(false)
+  const collapsed = !mobile && desktopCollapsed
+  useEffect(() => {
+    const query = window.matchMedia('(max-width: 850px)')
+    const sync = () => setMobile(query.matches)
+    sync()
+    query.addEventListener('change', sync)
+    return () => query.removeEventListener('change', sync)
+  }, [])
+  const setSection = (id: string) => {
+    drawer.current?.close()
+    router.push(id === 'overview' ? '/admin' : '/admin/' + id)
+  }
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [data, setData] = useState<AdminDataset | null>(null)
@@ -172,8 +186,7 @@ export function AdminDashboard({ supabase, section, role, onLogout }: DashboardP
   const activeTitle =
     [...ADMIN_NAV, ...SUPER_ADMIN_NAV].find(([id]) => id === section)?.[1] ?? 'Administration'
 
-  return (
-    <div className={'admin-shell' + (collapsed ? ' sidebar-collapsed' : '')}>
+  const sidebar = (
       <aside className="admin-sidebar">
         <div className="admin-brand">
           <strong>TM</strong>
@@ -183,6 +196,11 @@ export function AdminDashboard({ supabase, section, role, onLogout }: DashboardP
               <br />
               <small>{isSuperAdmin ? 'Super Admin' : 'Admin Operations'}</small>
             </span>
+          )}
+          {mobile && (
+            <button className="admin-icon" aria-label="Close navigation" onClick={() => drawer.current?.close()}>
+              <X size={20} />
+            </button>
           )}
         </div>
         <nav aria-label="Admin navigation">
@@ -213,10 +231,23 @@ export function AdminDashboard({ supabase, section, role, onLogout }: DashboardP
           {!collapsed && 'Log out'}
         </button>
       </aside>
+  )
+
+  return (
+    <div className={'admin-shell' + (collapsed ? ' sidebar-collapsed' : '')}>
+      {mobile ? (
+        <dialog ref={drawer} className="admin-drawer" aria-label="Admin menu"
+          onClick={event => {
+            if (event.target === event.currentTarget) event.currentTarget.close()
+          }}>
+          {sidebar}
+        </dialog>
+      ) : sidebar}
       <main className="admin-main">
         <header className="admin-topbar">
-          <button className="admin-icon" onClick={() => setCollapsed(!collapsed)} aria-label="Toggle sidebar">
-            {collapsed ? <Menu size={20} /> : <X size={20} />}
+          <button className="admin-icon" onClick={() => mobile ? drawer.current?.showModal() : setDesktopCollapsed(!collapsed)}
+            aria-label={mobile ? 'Open navigation' : 'Toggle sidebar'} aria-haspopup={mobile ? 'dialog' : undefined}>
+            {mobile || collapsed ? <Menu size={20} /> : <X size={20} />}
           </button>
           <div>
             <span className="eyebrow">
@@ -226,6 +257,7 @@ export function AdminDashboard({ supabase, section, role, onLogout }: DashboardP
             <p className="admin-subtitle">Single-source Supabase database · Asia/Kolkata</p>
           </div>
           <button className="btn secondary" onClick={() => void load()} disabled={loading}>
+            {loading && <ButtonLoader />}
             <RefreshCw size={16} /> Refresh
           </button>
         </header>
@@ -245,10 +277,8 @@ export function AdminDashboard({ supabase, section, role, onLogout }: DashboardP
 
         {!loading && !data ? (
           <button className="btn secondary" onClick={() => void load()}>Retry</button>
-        ) : !data || (loading && section !== 'orders') ? (
-          <div className="admin-loading" role="status">
-            Loading live Supabase data…
-          </div>
+        ) : !data ? (
+          <DashboardSkeleton />
         ) : section === 'overview' ? (
           <>
             <div className="admin-metrics">

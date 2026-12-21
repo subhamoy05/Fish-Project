@@ -1,0 +1,383 @@
+.rf-start,
+.rf-state,
+.rf-brand {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  color: var(--color-sapphire-bright);
+  text-align: center;
+  font-size: 14px;
+  font-weight: 600;
+}
+.rf-start {
+  position: fixed;
+  inset: 0;
+  height: 100vh;
+  height: 100dvh;
+  z-index: 2147483646;
+  background: white;
+  padding: max(16px, env(safe-area-inset-top))
+    max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom))
+    max(16px, env(safe-area-inset-left));
+  overflow: auto;
+  transition:
+    opacity 0.18s 0.14s,
+    visibility 0.18s;
+  animation: rf-expire 0s 15s forwards;
+}
+@starting-style {
+  .rf-start:not([inert]) {
+    opacity: 0;
+  }
+}
+.rf-start[inert] {
+  transition-delay: 0s;
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
+  animation: none;
+}
+.rf-start[inert] * {
+  animation-play-state: paused;
+}
+.rf-brand {
+  gap: 7px;
+  max-width: 100%;
+  animation: rf-reveal 0.5s 0.14s backwards;
+}
+.rf-brand > svg {
+  width: 160px;
+  max-height: 42dvh;
+}
+.rf-brand > img {
+  margin-left: 34px;
+  animation: rf-reveal 0.55s 0.24s backwards;
+}
+.rf-brand > span:first-of-type {
+  color: #395978;
+  font-weight: 500;
+}
+.rf-brand > .rf-tide {
+  margin-top: 16px;
+  width: 136px;
+}
+.rf-ring {
+  transform-origin: 80px 80px;
+  animation: rf-wave 2.82s linear infinite;
+}
+.rf-tail {
+  transform-origin: 54px 80px;
+  animation: rf-beat 0.38s ease-in-out infinite alternate;
+}
+.rf-fish {
+  transform-origin: center;
+  animation: rf-swim 3s ease-in-out infinite;
+}
+.rf-bubble {
+  animation: rf-rise 2.16s ease-out infinite;
+}
+.rf-tide {
+  display: block;
+  overflow: hidden;
+  border-radius: 8px;
+  width: 100%;
+  height: 3px;
+  background: var(--color-ice-blue);
+}
+.rf-tide > span {
+  display: block;
+  width: 38%;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--color-sapphire-bright);
+  animation: rf-flow 1.25s ease-in-out infinite;
+}
+.rf-page {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 2147483645;
+  pointer-events: none;
+  animation: rf-show 0.12s 0.12s backwards;
+}
+.rf-state {
+  min-height: 32dvh;
+  animation: rf-show 0.16s 0.12s backwards;
+}
+.rf-state > svg {
+  width: 48px;
+  height: 48px;
+  stroke-width: 1.6;
+}
+.rf-basket {
+  animation: rf-swing 0.65s infinite alternate ease-in-out;
+}
+.rf-box {
+  animation: rf-pack 1.3s infinite ease-in-out;
+}
+.rf-ride,
+.rf-payment,
+.rf-pin,
+.rf-dots,
+.rf-label,
+.rf-auth,
+.rf-upload {
+  display: inline-flex;
+  position: relative;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  vertical-align: middle;
+}
+.rf-ride svg {
+  animation: rf-drive 0.85s ease-in-out alternate infinite;
+}
+.rf-pin:after {
+  content: '';
+  position: absolute;
+  border: 1px solid;
+  border-radius: 50%;
+  width: 30px;
+  height: 30px;
+  animation: rf-wave 1.3s infinite;
+}
+.rf-payment > .rf-tide,
+.rf-upload > .rf-tide,
+.rf-auth > .rf-tide {
+  position: absolute;
+  top: 100%;
+  background: currentColor;
+  height: 2px;
+}
+:is(.rf-payment, .rf-upload, .rf-auth) > .rf-tide > span {
+  background: #65c6ff;
+}
+.rf-label > .rf-dots {
+  position: absolute;
+}
+.rf-dots {
+  min-width: 18px;
+  gap: 3px;
+}
+.rf-dots > i {
+  background: currentColor;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  animation: rf-hop 0.52s infinite alternate;
+}
+.rf-dots > i:nth-child(2) {
+  animation-delay: 0.14s;
+}
+.rf-dots > i:last-child {
+  animation-delay: 0.28s;
+}
+.rf-dashboard,
+.rf-card,
+.rf-order,
+.rf-table {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  min-width: 0;
+}
+.rf-dashboard {
+  width: min(100%, 1120px);
+  margin: auto;
+}
+.rf-card,
+.rf-order,
+.rf-chart,
+.rf-table {
+  background: white;
+  border-radius: 16px;
+  border: 1px solid #dce8f2;
+}
+.rf-card {
+  padding: 12px;
+  align-content: start;
+}
+:is(.rf-card, .rf-categories, .rf-order, .rf-stats, .rf-chart, .rf-table) > i {
+  display: block;
+  background: #e4eff8;
+  border-radius: 8px;
+  height: 14px;
+  animation: rf-pulse 0.92s ease-in-out infinite alternate;
+}
+:is(.rf-card, .rf-categories, .rf-dashboard) i:nth-child(even) {
+  animation-delay: -0.36s;
+}
+.rf-card > i:first-child {
+  aspect-ratio: 1.4;
+  width: 100%;
+  height: auto;
+}
+.rf-card > i:nth-child(3),
+.rf-order > i:last-child {
+  width: 60%;
+}
+.rf-card > i:last-child {
+  height: 38px;
+  margin-top: 8px;
+}
+.rf-categories,
+.rf-chart {
+  display: flex;
+  overflow: hidden;
+  gap: 16px;
+  padding: 12px;
+  align-items: end;
+}
+.rf-categories > i {
+  height: 60px;
+  flex: 0 0 60px;
+  border-radius: 50%;
+}
+.rf-stats {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(4, 1fr);
+}
+.rf-stats > i {
+  height: 90px;
+}
+.rf-chart {
+  height: 180px;
+  gap: 3%;
+}
+.rf-chart > i {
+  flex: 1;
+}
+.rf-table > i {
+  height: 26px;
+}
+@media (max-width: 640px) {
+  .rf-brand > svg {
+    width: 120px;
+  }
+  .rf-stats {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .rf-categories > i {
+    height: 48px;
+    flex-basis: 48px;
+  }
+}
+@keyframes rf-expire {
+  to {
+    visibility: hidden;
+    pointer-events: none;
+  }
+}
+@keyframes rf-show {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes rf-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(7px);
+  }
+}
+@keyframes rf-wave {
+  from {
+    transform: scale(0.38);
+    opacity: 0.45;
+  }
+  to {
+    transform: scale(1.12);
+    opacity: 0;
+  }
+}
+@keyframes rf-beat {
+  from {
+    transform: scaleX(0.66) skewY(10deg);
+  }
+  to {
+    transform: scaleX(1) skewY(-10deg);
+  }
+}
+@keyframes rf-rise {
+  from {
+    transform: translateY(4px);
+    opacity: 0;
+  }
+  25% {
+    opacity: 0.72;
+  }
+  to {
+    transform: translate(8px, -46px);
+    opacity: 0;
+  }
+}
+@keyframes rf-swim {
+  0%,
+  100% {
+    transform: translate(-6px, 3px) rotate(-3deg);
+  }
+  50% {
+    transform: translate(6px, -4px) rotate(3deg);
+  }
+}
+@keyframes rf-flow {
+  from {
+    transform: translateX(-105%);
+  }
+  to {
+    transform: translateX(270%);
+  }
+}
+@keyframes rf-hop {
+  from {
+    transform: translateY(2px);
+    opacity: 0.45;
+  }
+  to {
+    transform: translateY(-2px);
+  }
+}
+@keyframes rf-pulse {
+  to {
+    opacity: 0.42;
+  }
+}
+@keyframes rf-swing {
+  from {
+    transform: rotate(-8deg);
+  }
+  to {
+    transform: rotate(8deg) translateY(-4px);
+  }
+}
+@keyframes rf-pack {
+  50% {
+    transform: translateY(-7px) rotate(6deg);
+  }
+  75% {
+    transform: scale(1.04, 0.94);
+  }
+}
+@keyframes rf-drive {
+  from {
+    transform: translateX(-5px);
+  }
+  to {
+    transform: translate(3px, -2px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rf-pin::after,
+  [class^='rf-'],
+  [class^='rf-'] * {
+    animation: none !important;
+    transition: none !important;
+  }
+  .rf-start:not([inert]) {
+    animation: rf-expire 0s 15s forwards !important;
+  }
+  .rf-ring {
+    opacity: 0.12;
+  }
+}

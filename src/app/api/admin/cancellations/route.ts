@@ -27,7 +27,7 @@ export async function GET(request: Request) {
     auth.admin
       .from('orders')
       .select(
-        'id, reference, customer_id, customer_name, customer_phone, total_paise, payment_method, payment_status, status, previous_order_status, cancellation_reason, cancellation_note, cancelled_by, cancelled_by_role, cancelled_at, refund_status, refund_amount_paise, refunded_at, created_at'
+        'id, reference, customer_id, delivery_address_snapshot, total_paise, payment_status, status, previous_order_status, cancellation_reason, cancellation_note, cancelled_by, cancelled_by_role, cancelled_at, refund_status, refund_amount_paise, refunded_at, created_at'
       )
       .eq('status', 'cancelled')
       .order('cancelled_at', { ascending: false, nullsFirst: false }),
@@ -38,7 +38,10 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: cErr.message }, { status: 500 })
   }
 
-  const allCancelled = cancelledOrders ?? []
+  const allCancelled = (cancelledOrders ?? []).map(({delivery_address_snapshot: snapshot,...order})=>({
+    ...order, customer_name:String(snapshot?.customerName ?? ''), customer_phone:String(snapshot?.phone ?? ''),
+    payment_method:String(snapshot?.paymentMethod ?? '')
+  }))
 
   // Fetch refund transactions for provider_refund_id
   const orderIds = allCancelled.map((o) => o.id)

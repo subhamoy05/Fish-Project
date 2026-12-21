@@ -1,8 +1,17 @@
 'use client'
 
+import { StoreImage } from '@/components/shared/StoreImage'
+import { MyReviews, OrderReviews } from '@/components/Reviews'
+import { timedFetch } from '@/lib/timed-fetch'
+import { UploadProgress, BusyLabel, AuthLoader } from '@/components/loading'
 import dynamic from 'next/dynamic'
-import { useState } from 'react'
-import { useRouter, useSearchParams } from 'next/navigation'
+import { useRef, useState } from 'react'
+import { useRouter } from 'next/navigation'
+import NextLink from 'next/link'
+import { accountTitles, type AccountTab } from './routes'
+export type { AccountTab } from './routes'
+import { getCustomerCancellationEligibility } from '@/lib/cancellation'
+import { CancelOrderModal, type CancelOrderModalOrder } from '../orders/CancelOrderModal'
 import {
   ArrowRight,
   Bell,
@@ -14,7 +23,7 @@ import {
   Heart,
   HelpCircle,
   Home,
-  LayoutDashboard,
+  ChevronRight, Star,
   Link2,
   LocateFixed,
   LogOut,
@@ -35,17 +44,6 @@ import type { StorefrontProduct } from '@/features/products/hooks/useStorefrontD
 import { dateLabel, money, weight } from '../../store'
 import { Link } from '../shared/Link'
 import { OrderTrackingTimeline, type OrderHistoryRow } from './OrderTrackingTimeline'
-
-export type AccountTab =
-  | 'overview'
-  | 'profile'
-  | 'orders'
-  | 'addresses'
-  | 'wishlist'
-  | 'coupons'
-  | 'notifications'
-  | 'support'
-  | 'privacy'
 
 const AddressMap = dynamic(() => import('../map/CustomerLocationMap'), {ssr:false})
 
@@ -161,6 +159,7 @@ const ACTIVE_ORDER_STATUSES = new Set([
 ])
 
 export function CustomerAccountDashboard({
+  tab, ordersError,
   accountData,
   orders,
   products,
@@ -171,6 +170,8 @@ export function CustomerAccountDashboard({
   onReload,
   onLogout,
 }: {
+  tab: AccountTab
+  ordersError?: string
   accountData: CustomerAccountData | null
   orders: CustomerAccountOrder[]
   products: StorefrontProduct[]
@@ -182,16 +183,12 @@ export function CustomerAccountDashboard({
   onLogout: () => Promise<void>
 }) {
   const router = useRouter()
-  const searchParams = useSearchParams()
-  const rawUrlTab = searchParams.get('tab') as AccountTab | null
-  const validTabs: AccountTab[] = ['overview', 'profile', 'orders', 'addresses', 'wishlist', 'coupons', 'notifications', 'support', 'privacy']
-  const urlTab = rawUrlTab && validTabs.includes(rawUrlTab) ? rawUrlTab : null
-  const [tabState, setTabState] = useState<{ urlTab: AccountTab | null; tab: AccountTab }>({
-    urlTab,
-    tab: urlTab || 'overview',
-  })
-  const tab = tabState.urlTab === urlTab ? tabState.tab : urlTab || 'overview'
-  const setTab = (next: AccountTab) => setTabState({ urlTab, tab: next })
+
+  const [cancelTarget, setCancelTarget] = useState<CancelOrderModalOrder | null>(null)
+  const confirmation = useRef<HTMLDialogElement>(null)
+  const [deleteId, setDeleteId] = useState<string | null>(null)
+  const setTab = (next: AccountTab) => router.push('/account/' + next)
+  const destination = tab === 'overview' ? '/account' : '/account/' + tab
 
   const [busy, setBusy] = useState(false)
   const [feedback, setFeedback] = useState('')
@@ -202,6 +199,7 @@ export function CustomerAccountDashboard({
   const [draftMobile10, setDraftMobile10] = useState<string | null>(null)
   const [draftEmail, setDraftEmail] = useState<string | null>(null)
   const [draftLanguage, setDraftLanguage] = useState<'en' | 'bn' | 'hi' | null>(null)
+  const [linking, setLinking] = useState(false)
   const [avatarUploading, setAvatarUploading] = useState(false)
 
   const fullName = draftName ?? accountData?.profile.full_name ?? ''
@@ -218,6 +216,7 @@ export function CustomerAccountDashboard({
   const [expandedOrderId, setExpandedOrderId] = useState<string | null>(null)
 
   // Address form state
+  const addressForm = useRef<HTMLFormElement>(null)
   const [addrFormOpen, setAddrFormOpen] = useState(false)
   const [editingAddrId, setEditingAddrId] = useState<string | null>(null)
   const [addrLabel, setAddrLabel] = useState<'Home' | 'Work' | 'Other'>('Home')
@@ -253,10 +252,10 @@ export function CustomerAccountDashboard({
           <h2>Sign in to access your account</h2>
           <p>Manage your orders, saved Kolkata delivery addresses, wishlist, and notifications.</p>
           <div className="hero-actions" style={{ justifyContent: 'center' }}>
-            <Link className="btn primary" to="/login?next=/account">
+            <Link className="btn primary" to={'/login?next=' + destination}>
               Sign In
             </Link>
-            <Link className="btn secondary" to="/register?next=/account">
+            <Link className="btn secondary" to={'/register?next=' + destination}>
               Create Account
             </Link>
           </div>
@@ -279,7 +278,7 @@ export function CustomerAccountDashboard({
   async function authedFetch(url: string, init?: RequestInit) {
     const supabase = supabaseBrowser()
     const token = supabase ? (await supabase.auth.getSession()).data.session?.access_token : undefined
-    const res = await fetch(url, {
+    const res = await timedFetch(url, {
       ...init,
       headers: {
         'Content-Type': 'application/json',
@@ -348,6 +347,7 @@ export function CustomerAccountDashboard({
     if (!supabase) return
     setError('')
     try {
+      setLinking(true)
       const { error: linkErr } = await supabase.auth.linkIdentity({
         provider: 'google',
         options: {
@@ -357,6 +357,8 @@ export function CustomerAccountDashboard({
       if (linkErr) throw linkErr
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to link Google account.')
+    } finally {
+      setLinking(false)
     }
   }
 
@@ -380,6 +382,7 @@ export function CustomerAccountDashboard({
     setAddrDefault(accountData!.addresses.length === 0)
     setGpsStatus('')
     setAddrFormOpen(true)
+    requestAnimationFrame(() => addressForm.current?.scrollIntoView({ block: 'start' }))
   }
 
   function openEditAddress(addr: CustomerAddressRow) {
@@ -398,6 +401,7 @@ export function CustomerAccountDashboard({
     setAddrDefault(addr.is_default)
     setGpsStatus('')
     setAddrFormOpen(true)
+    requestAnimationFrame(() => addressForm.current?.scrollIntoView({ block: 'start' }))
   }
 
   function detectGps() {
@@ -563,52 +567,66 @@ export function CustomerAccountDashboard({
     }
   }
 
-  const navItems: Array<{ id: AccountTab; label: string; Icon: typeof LayoutDashboard; badge?: number }> = [
-    { id: 'overview', label: 'Overview', Icon: LayoutDashboard },
-    { id: 'orders', label: 'My Orders', Icon: PackageCheck, badge: activeOrders.length || undefined },
-    { id: 'addresses', label: 'Addresses', Icon: MapPin, badge: accountData.addresses.length || undefined },
-    { id: 'wishlist', label: 'Wishlist', Icon: Heart, badge: wishlistProducts.length || undefined },
-    { id: 'coupons', label: 'Coupons', Icon: Tag, badge: accountData.coupons.length || undefined },
-    { id: 'notifications', label: 'Notifications', Icon: Bell, badge: unreadNotifs || undefined },
-    { id: 'profile', label: 'Profile', Icon: UserRound },
-    { id: 'support', label: 'Support', Icon: HelpCircle },
-    { id: 'privacy', label: 'Privacy & Data', Icon: Shield },
-  ]
+  const icons = { orders: PackageCheck, wishlist: Heart, addresses: MapPin, coupons: Tag,
+    profile: UserRound, notifications: Bell, reviews: Star, support: HelpCircle, privacy: Shield }
+  function menuLink(id: keyof typeof icons) {
+    const Icon = icons[id]
+    return (
+      <NextLink key={id} href={'/account/' + id} scroll={false} aria-current={tab === id ? 'page' : undefined}>
+        <Icon size={20} />
+        <span>{accountTitles[id]}</span>
+        {id === 'notifications' && unreadNotifs > 0 && <b>{unreadNotifs}</b>}
+        <ChevronRight size={16} />
+      </NextLink>
+    )
+  }
 
   return (
-    <section className="wrap page account-shell">
-      <div className="account-header">
-        <div className="account-identity">
-          <div className="account-avatar-lg">
-            {accountData.profile.avatar_url ? (
-              <img src={accountData.profile.avatar_url} alt={accountData.profile.full_name || 'Customer'} />
-            ) : (
-              <span>{(accountData.profile.full_name || accountData.user.email || 'T')[0]?.toUpperCase()}</span>
-            )}
+    <section className="wrap customer-area" data-menu={tab === 'overview'}>
+      <aside className="customer-menu">
+        <NextLink className="customer-profile" href="/account/profile" scroll={false}>
+          <div className="customer-avatar">
+            {accountData.profile.avatar_url ? <StoreImage src={accountData.profile.avatar_url} alt="" />
+              : (accountData.profile.full_name || accountData.user.email || 'R')[0].toUpperCase()}
           </div>
           <div>
-            <span className="eyebrow">Customer Account</span>
-            <h1>{accountData.profile.full_name || 'Welcome to RojFresh'}</h1>
-            <p>
-              {accountData.profile.mobile_e164 || accountData.user.email}
-              {accountData.profile.status === 'deletion_requested' && (
-                <span className="status-chip warn">Deletion Requested</span>
-              )}
-            </p>
+            <strong>{accountData.profile.full_name || accountData.user.email || 'RojFresh customer'}</strong>
+            <small>View profile</small>
+            {accountData.profile.status === 'deletion_requested' && <small>Deletion requested</small>}
           </div>
-        </div>
-        <button
-          type="button"
-          className="btn secondary"
-          onClick={async () => {
-            await onLogout()
-            router.push('/')
-          }}
-        >
-          <LogOut size={16} /> Logout
-        </button>
-      </div>
-
+          <ChevronRight size={18} />
+        </NextLink>
+        <nav aria-label="Account sections">
+          <NextLink className="customer-overview" href="/account" scroll={false} aria-current={tab === 'overview' ? 'page' : undefined}>
+            <Home size={20} />Overview
+          </NextLink>
+          <div className="customer-actions">
+            {menuLink('orders')}{menuLink('wishlist')}{menuLink('addresses')}{menuLink('coupons')}
+          </div>
+          <h2>Account Settings</h2>
+          {menuLink('profile')}{menuLink('notifications')}{menuLink('reviews')}
+          {menuLink('support')}{menuLink('privacy')}
+        </nav>
+        <button className="customer-logout" onClick={() => {
+          setDeleteId(null)
+          confirmation.current?.showModal()
+        }}><LogOut size={18} />Logout</button>
+      </aside>
+      <dialog className="customer-confirm" ref={confirmation} aria-labelledby="confirm-title">
+        <h2 id="confirm-title">{deleteId ? 'Delete this address?' : 'Log out of RojFresh?'}</h2>
+        <form method="dialog">
+          <button className="btn secondary">Cancel</button>
+          <button className="btn primary" onClick={async () => {
+            if (deleteId) await deleteAddress(deleteId)
+            else {
+              await onLogout()
+              router.replace('/')
+            }
+          }}>{deleteId ? 'Delete' : 'Logout'}</button>
+        </form>
+      </dialog>
+      <div className="account-content">
+        <h1>{accountTitles[tab]}</h1>
       {error && (
         <p className="notice auth-alert" role="alert">
           {error}
@@ -619,28 +637,6 @@ export function CustomerAccountDashboard({
           <Check size={16} /> {feedback}
         </p>
       )}
-
-      <div className="account-grid">
-        <aside className="account-nav" aria-label="Account sections">
-          {navItems.map(({ id, label, Icon, badge }) => (
-            <button
-              key={id}
-              type="button"
-              className={tab === id ? 'selected' : ''}
-              onClick={() => {
-                setTab(id)
-                setError('')
-                setFeedback('')
-              }}
-            >
-              <Icon size={17} />
-              <span>{label}</span>
-              {badge !== undefined && <b>{badge}</b>}
-            </button>
-          ))}
-        </aside>
-
-        <div className="account-content">
           {tab === 'overview' && (
             <div className="account-stack">
               <div className="account-stats">
@@ -667,7 +663,7 @@ export function CustomerAccountDashboard({
                   <div className="panel-head">
                     <h2>Active Order · {activeOrders[0].reference}</h2>
                     <Link className="btn secondary" to={`/order/${activeOrders[0].reference}`}>
-                      Track Live <ArrowRight size={15} />
+                      Track Order <ArrowRight size={15} />
                     </Link>
                   </div>
                   <p>
@@ -737,19 +733,19 @@ export function CustomerAccountDashboard({
           {tab === 'profile' && (
             <div className="account-stack">
               <form className="form-card checkout-form" onSubmit={saveProfile}>
-                <h2>Personal Profile</h2>
+
                 <div className="avatar-upload-row">
                   <div className="avatar-preview">
                     {accountData.profile.avatar_url ? (
-                      <img src={accountData.profile.avatar_url} alt="Profile" />
+                      <StoreImage src={accountData.profile.avatar_url} alt="Profile" />
                     ) : (
                       <UserRound size={26} />
                     )}
                   </div>
                   <label className="btn secondary">
-                    <Camera size={15} /> {avatarUploading ? 'Uploading…' : 'Change Photo'}
+                    <Camera size={15} /> {avatarUploading ? <UploadProgress /> : 'Change Photo'}
                     <input
-                      type="file"
+                      type="file" disabled={avatarUploading}
                       accept="image/*"
                       hidden
                       onChange={e => {
@@ -802,7 +798,7 @@ export function CustomerAccountDashboard({
                 </label>
 
                 <button className="btn primary" disabled={busy}>
-                  {busy ? 'Saving…' : 'Save Profile'}
+                  <BusyLabel busy={busy}>Save Profile</BusyLabel>
                 </button>
               </form>
 
@@ -831,8 +827,8 @@ export function CustomerAccountDashboard({
                     {accountData.user.providers?.includes('google') ? (
                       <span className="status-chip">Connected</span>
                     ) : (
-                      <button type="button" className="btn secondary" onClick={linkGoogleIdentity}>
-                        <Link2 size={15} /> Link Google
+                      <button type="button" className="btn secondary" disabled={linking} onClick={linkGoogleIdentity}>
+                        <Link2 size={15} /> {linking ? <AuthLoader /> : 'Link Google'}
                       </button>
                     )}
                   </div>
@@ -841,8 +837,12 @@ export function CustomerAccountDashboard({
             </div>
           )}
 
+          {tab === 'reviews' && <MyReviews />}
           {tab === 'orders' && (
             <div className="account-stack">
+              <CancelOrderModal order={cancelTarget} open={!!cancelTarget}
+                onClose={() => setCancelTarget(null)} onCancelled={() => void onReload()} />
+              {ordersError && <p role="alert">{ordersError}</p>}
               <div className="pills">
                 {[
                   ['all', `All (${orders.length})`],
@@ -852,6 +852,7 @@ export function CustomerAccountDashboard({
                   <button
                     key={k}
                     type="button"
+                    aria-pressed={orderFilter === k}
                     className={orderFilter === k ? 'selected' : ''}
                     onClick={() => setOrderFilter(k as 'all' | 'active' | 'past')}
                   >
@@ -870,38 +871,20 @@ export function CustomerAccountDashboard({
               ) : (
                 filteredOrders.map(order => {
                   const expanded = expandedOrderId === order.id
+                  const active = ACTIVE_ORDER_STATUSES.has(order.status)
+                  const eligibility = getCustomerCancellationEligibility(order)
+                  const image = order.items[0]?.product?.image_path
                   return (
                     <article key={order.id} className="form-card order-history-card">
-                      <div className="panel-head">
+                      <div className="customer-order">
+                        {image ? <StoreImage src={image} alt="" /> : <Fish size={32} />}
                         <div>
-                          <strong>{order.reference}</strong>
-                          <p style={{ margin: '4px 0 0' }}>
-                            Delivery: {dateLabel(order.deliveryDate)} ·{' '}
-                            <span className="status-chip">{order.status.replaceAll('_', ' ')}</span> ·{' '}
-                            <strong>{money(order.totalPaise / 100)}</strong>
-                          </p>
+                          <strong>#{order.reference}</strong>
+                          <p>Delivery · {dateLabel(order.deliveryDate)}</p>
+                          <span className="status-chip">{order.status.replaceAll('_', ' ')}</span>
                         </div>
-                        <div className="form-actions">
-                          <button
-                            type="button"
-                            className="btn secondary"
-                            onClick={() => onReorder(order)}
-                          >
-                            <RotateCcw size={15} /> Reorder
-                          </button>
-                          <button
-                            type="button"
-                            className="btn secondary"
-                            onClick={() => setExpandedOrderId(expanded ? null : order.id)}
-                          >
-                            {expanded ? 'Hide Details' : 'Track & Details'}
-                          </button>
-                          <Link className="btn primary" to={`/order/${order.reference}`}>
-                            Full Tracker
-                          </Link>
-                        </div>
+                        <strong>{money(order.totalPaise / 100)}</strong>
                       </div>
-
                       <div className="order-mini-items">
                         {order.items.map(it => (
                           <span key={it.id} className="mini-item-pill">
@@ -910,7 +893,25 @@ export function CustomerAccountDashboard({
                           </span>
                         ))}
                       </div>
-
+                      <div className="form-actions">
+                        <button className="btn secondary" aria-expanded={expanded}
+                          onClick={() => setExpandedOrderId(expanded ? null : order.id)}>
+                          {expanded ? 'Hide Details' : 'View Details'}
+                        </button>
+                        {!active && order.items.length > 0 && (
+                          <button className="btn secondary" onClick={() => onReorder(order)}>
+                            <RotateCcw size={15} />Reorder
+                          </button>
+                        )}
+                        {active && <Link className="btn primary" to={'/order/' + order.reference}>Track Order</Link>}
+                        {active && eligibility.eligible && (
+                          <button className="btn secondary" onClick={() => setCancelTarget({
+                            ...order, deadlineLabel: eligibility.deadline.deadlineLabel,
+                            itemsSummary: order.items.map(item => item.product?.name?.en ?? 'Fresh Fish').join(', '),
+                          })}>Cancel Order</button>
+                        )}
+                      </div>
+                      {order.status === 'delivered' && <OrderReviews order={order.id} />}
                       {expanded && (
                         <div className="order-expanded-details">
                           {order.address && (
@@ -937,14 +938,13 @@ export function CustomerAccountDashboard({
           {tab === 'addresses' && (
             <div className="account-stack">
               <div className="panel-head">
-                <h2>Saved Delivery Addresses</h2>
                 <button type="button" className="btn primary" onClick={openNewAddress}>
-                  <Plus size={16} /> Add Address
+                  <Plus size={16} /> Add New Address
                 </button>
               </div>
 
               {addrFormOpen && (
-                <form className="form-card checkout-form" onSubmit={saveAddress}>
+                <form ref={addressForm} className="form-card checkout-form address-editor" onSubmit={saveAddress}>
                   <div className="panel-head">
                     <h3>{editingAddrId ? 'Edit Address' : 'New Delivery Address'}</h3>
                     <button type="button" className="btn secondary" onClick={detectGps}>
@@ -1062,7 +1062,7 @@ export function CustomerAccountDashboard({
                       Cancel
                     </button>
                     <button className="btn primary" disabled={busy}>
-                      {busy ? 'Saving…' : 'Save Address'}
+                      <BusyLabel busy={busy}>Save Address</BusyLabel>
                     </button>
                   </div>
                 </form>
@@ -1103,7 +1103,10 @@ export function CustomerAccountDashboard({
                             type="button"
                             className="icon"
                             aria-label="Delete address"
-                            onClick={() => void deleteAddress(addr.id)}
+                            onClick={() => {
+                              setDeleteId(addr.id)
+                              confirmation.current?.showModal()
+                            }}
                           >
                             <Trash2 size={15} />
                           </button>
@@ -1123,7 +1126,7 @@ export function CustomerAccountDashboard({
 
           {tab === 'wishlist' && (
             <div className="account-stack">
-              <h2>Saved Fish Wishlist</h2>
+
               {wishlistProducts.length === 0 ? (
                 <div className="form-card">
                   <p>You haven&apos;t saved any fish yet.</p>
@@ -1160,7 +1163,7 @@ export function CustomerAccountDashboard({
 
           {tab === 'coupons' && (
             <div className="account-stack">
-              <h2>Available Coupons</h2>
+
               {accountData.coupons.length === 0 ? (
                 <div className="form-card">
                   <p>No active coupons right now.</p>
@@ -1199,7 +1202,7 @@ export function CustomerAccountDashboard({
           {tab === 'notifications' && (
             <div className="account-stack">
               <div className="panel-head">
-                <h2>Notifications</h2>
+
                 {unreadNotifs > 0 && (
                   <button type="button" className="btn secondary" onClick={() => void markNotificationsRead()}>
                     Mark all read
@@ -1225,7 +1228,7 @@ export function CustomerAccountDashboard({
           {tab === 'support' && (
             <div className="account-stack">
               <form className="form-card checkout-form" onSubmit={submitTicket}>
-                <h2>Customer Support</h2>
+
                 <label className="field">
                   Category
                   <select value={ticketCategory} onChange={e => setTicketCategory(e.target.value)}>
@@ -1267,7 +1270,7 @@ export function CustomerAccountDashboard({
                   />
                 </label>
                 <button className="btn primary" disabled={busy}>
-                  {busy ? 'Submitting…' : 'Submit Request'}
+                  <BusyLabel busy={busy}>Submit Request</BusyLabel>
                 </button>
               </form>
 
@@ -1369,7 +1372,7 @@ export function CustomerAccountDashboard({
                       className="btn secondary"
                       disabled={!confirmDelete || busy}
                     >
-                      {busy ? 'Submitting…' : 'Submit Deletion Request'}
+                      <BusyLabel busy={busy}>Submit Deletion Request</BusyLabel>
                     </button>
                   </>
                 )}
@@ -1377,7 +1380,6 @@ export function CustomerAccountDashboard({
             </div>
           )}
         </div>
-      </div>
     </section>
   )
 }

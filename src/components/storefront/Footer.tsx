@@ -1,6 +1,7 @@
 'use client'
 
 
+import { StoreImage } from '@/components/shared/StoreImage'
 import {
   Camera,
   Clock3,
@@ -56,10 +57,11 @@ const SUPPORT_LINKS = [
 ]
 
 const LEGAL_LINKS = [
-  { label: 'Terms and Conditions', to: '/account' },
-  { label: 'Privacy Policy', to: '/account' },
-  { label: 'Refund and Cancellation Policy', to: '/#faq' },
-  { label: 'Shipping and Delivery Policy', to: '/#delivery-areas' },
+  { label: 'Terms and Conditions', to: '/policies/terms' },
+  { label: 'Privacy Policy', to: '/policies/privacy' },
+  { label: 'Refund Policy', to: '/policies/refund' },
+  { label: 'Cancellation Policy', to: '/policies/cancellation' },
+  { label: 'Delivery Policy', to: '/policies/delivery' },
 ]
 
 const TRUST_ITEMS = [
@@ -112,7 +114,7 @@ export function OceanFreshFooter({
           {/* Column 1 — Brand */}
           <div>
             <Link to="/" className="inline-block rounded-lg bg-white p-2">
-              <img
+              <StoreImage
                 src="/rojfresh.svg"
                 width={150}
                 height={50}
@@ -233,7 +235,7 @@ export function OceanFreshFooter({
         <div className="flex flex-col items-center text-center lg:hidden">
           {/* 1. Centered RojFresh logo */}
           <Link to="/" className="inline-block rounded-lg bg-white p-2">
-            <img
+            <StoreImage
               src="/rojfresh.svg"
               width={140}
               height={46}

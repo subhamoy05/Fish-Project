@@ -1,13 +1,20 @@
 'use client'
 
-import NextLink from 'next/link'
+import { PageLoader } from '@/components/loading'
+import { createPortal } from 'react-dom'
+import NextLink, {useLinkStatus} from 'next/link'
 import { usePathname } from 'next/navigation'
 import type { ComponentProps, ReactNode } from 'react'
 
 type LinkProps = Omit<ComponentProps<typeof NextLink>, 'href' | 'className'> & { to: string; children: ReactNode; className?: string }
 
+function NavigationProgress() {
+  const {pending} = useLinkStatus()
+  return pending ? createPortal(<PageLoader />, document.body) : null
+}
+
 export function Link({ to, children, ...props }: LinkProps) {
-  return <NextLink href={to} {...props}>{children}</NextLink>
+  return <NextLink href={to} {...props}>{children}<NavigationProgress /></NextLink>
 }
 
 export function NavLink({ to, end = false, children, className, ...props }: LinkProps & { end?: boolean }) {

@@ -1,5 +1,6 @@
 'use client'
 
+import { BusyLabel } from '@/components/loading'
 import {useOrderBin} from './OrderBin'
 import * as Dialog from '@radix-ui/react-dialog'
 import Operations from '@/components/delivery/Operations'
@@ -34,15 +35,7 @@ const ORDER_STATUSES = [
   'cancelled',
 ]
 
-const PAYMENT_STATUSES = [
-  'pending',
-  'authorized',
-  'paid',
-  'failed',
-  'expired',
-  'partially_refunded',
-  'refunded',
-]
+
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 
@@ -133,7 +126,10 @@ export function OrderPanel({
     setBusyId(orderId)
     setError('')
     try {
-      await adminFetch(supabase, `/api/admin/orders/${orderId}`, {
+      if(payload.status==='cancelled'){
+        if(!window.confirm('Confirm cancellation and release eligible stock?')) return
+        await adminFetch(supabase, '/api/orders/'+encodeURIComponent(orderId)+'/cancel',{method:'POST',body:JSON.stringify({reason:payload.note,overrideConfirmed:true})})
+      } else await adminFetch(supabase, `/api/admin/orders/${orderId}`, {
         method: 'PATCH',
         body: JSON.stringify(payload),
       })
@@ -187,7 +183,7 @@ export function OrderPanel({
             {zones.filter(z=>z.active && !z.archived).map(z=><label key={z.id}><input type="checkbox" name="zone" value={z.id}
               defaultChecked={partner?.assigned_zone_ids.includes(z.id)}/>{z.name}</label>)}</fieldset>
           {partner && <label><input name="active" type="checkbox" defaultChecked={partner.is_active}/>Active</label>}
-          <button disabled={savingPartner} className="btn primary" type="submit">{partner?savingPartner?'Saving…':'Save partner':existingId.trim()?savingPartner?'Linking…':'Link existing account':savingPartner?'Sending invitation…':'Send invitation'}</button>
+          <button disabled={savingPartner} className="btn primary" type="submit"><BusyLabel busy={savingPartner}>{partner ? 'Save partner' : existingId.trim() ? 'Link existing account' : 'Send invitation'}</BusyLabel></button>
         </form>
         {partnerMessage&&<p role="status" style={{color:'#006e61'}}>{partnerMessage}</p>}
         {error&&<p role="alert" style={{color:'#9b291c'}}>{error}</p>}
@@ -467,7 +463,7 @@ export function OrderPanel({
                         if (next === 'cancelled') {
                           const reason = window.prompt('Enter cancellation reason:')
                           if (!reason?.trim()) return
-                          void updateOrder(o.id, { status: next, note: reason.trim() })
+                          void updateOrder(o.reference, { status: next, note: reason.trim() })
                         } else {
                           void updateOrder(o.id, { status: next })
                         }
@@ -481,24 +477,7 @@ export function OrderPanel({
                     </select>
                   )}
                 </td>
-                <td data-label="Payment">
-                  {bin ? (
-                    o.paymentStatus
-                  ) : (
-                    <select
-                      aria-label={`Payment status for ${o.reference}`}
-                      disabled={busyId === o.id}
-                      value={o.paymentStatus}
-                      onChange={(e) => void updateOrder(o.id, { paymentStatus: e.target.value })}
-                    >
-                      {PAYMENT_STATUSES.map((s) => (
-                        <option key={s} value={s}>
-                          {s.replaceAll('_', ' ')}
-                        </option>
-                      ))}
-                    </select>
-                  )}
-                </td>
+                <td data-label="Payment">{o.paymentStatus}</td>
                 <td>
                   <div className="order-tools">
                     <button
@@ -763,7 +742,7 @@ export function DeliveryPanel({
                   Cancel
                 </button>
                 <button type="submit" className="btn primary" disabled={saving}>
-                  {saving ? 'Saving…' : 'Save Zone'}
+                  <BusyLabel busy={saving}>Save Zone</BusyLabel>
                 </button>
               </div>
             </form>

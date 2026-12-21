@@ -18,6 +18,7 @@
     const query = new URLSearchParams(location.search)
     if (
       hash.get('type') === 'recovery' ||
+      query.get('type') === 'recovery' ||
       query.has('code') ||
       [hash, query].some((p) => p.has('error') || p.has('error_code'))
     ) {

@@ -1,5 +1,6 @@
+import { BusyLabel } from '@/components/loading'
 import * as Dialog from '@radix-ui/react-dialog'
-import { AlertTriangle, LoaderCircle, RotateCcw, Trash2 } from 'lucide-react'
+import { AlertTriangle, RotateCcw, Trash2 } from 'lucide-react'
 import { useRef, useState } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { adminFetch, formatInr, type AdminOrder } from './admin-types'
@@ -156,8 +157,7 @@ export function useOrderBin(
               disabled={busy || (action === 'purge' && typed !== 'DELETE')}
               onClick={submit}
             >
-              {busy && <LoaderCircle className="order-spin" size={16} />}
-              {label}
+              <BusyLabel busy={busy}>{label}</BusyLabel>
             </button>
           </div>
         </Dialog.Content>

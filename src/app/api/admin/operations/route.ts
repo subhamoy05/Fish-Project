@@ -18,7 +18,7 @@ export async function PATCH(request: Request) {
   if (!auth.ok) return auth.response
 
   const body = (await request.json().catch(() => ({}))) as {
-    kind: 'website_content' | 'operating_settings' | 'payment_settings' | 'review' | 'ticket' | 'refund' | 'payment' | 'notification'
+    kind: 'website_content' | 'operating_settings' | 'payment_settings' | 'ticket' | 'refund' | 'payment' | 'notification'
     payload?: Record<string, unknown>
   }
 
@@ -51,26 +51,6 @@ export async function PATCH(request: Request) {
     return NextResponse.json({ paymentSettings: next })
   }
 
-  if (body.kind === 'review') {
-    const id = String(p.id ?? '')
-    const { data, error } = await auth.admin
-      .from('reviews')
-      .update({ published: Boolean(p.published), verified: Boolean(p.verified ?? true) })
-      .eq('id', id)
-      .select('*')
-      .single()
-    if (error) {
-      if (isMissingTableError(error)) {
-        return NextResponse.json(
-          { error: 'Reviews table requires migration 202612140003_production_hardening.sql.' },
-          { status: 503 }
-        )
-      }
-      return NextResponse.json({ error: error.message }, { status: 400 })
-    }
-    await writeAuditLog(auth.admin, auth.user.id, 'review.moderated', 'reviews', id, { published: Boolean(p.published) })
-    return NextResponse.json({ review: data })
-  }
 
   if (body.kind === 'ticket') {
     const id = String(p.id ?? '')

@@ -1,5 +1,6 @@
 'use client'
 
+import { StoreImage } from '@/components/shared/StoreImage'
 import { useState } from 'react'
 import { ArrowRight, Pause, Play } from 'lucide-react'
 import { useAnimationVisibility } from './useAnimationVisibility'
@@ -75,7 +76,7 @@ export function PromotionalBanner({ items }: PromotionalBannerProps) {
             </div>
 
             <div className="animate-hero-float relative z-10 h-24 w-24 shrink-0 overflow-hidden rounded-lg border border-[#DCE7F0] bg-white sm:h-28 sm:w-28">
-              <img
+              <StoreImage
                 src={item.imageSrc}
                 alt={item.imageAlt}
                 width={160}

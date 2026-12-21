@@ -20,16 +20,6 @@ const VALID_ORDER_STATUSES = [
   'cancelled',
 ]
 
-const VALID_PAYMENT_STATUSES = [
-  'pending',
-  'authorized',
-  'paid',
-  'failed',
-  'expired',
-  'partially_refunded',
-  'refunded',
-]
-
 export async function PATCH(request: Request, context: { params: Promise<{ id: string }> }) {
   const auth = await requireStaffRole(request, STAFF_ROLES)
   if (!auth.ok) return auth.response
@@ -66,15 +56,12 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
     }
     updates.status = body.status
   }
-  if (body.paymentStatus) {
-    if(order.delivery_address_snapshot?.paymentMethod==='cod' && body.paymentStatus==='paid' && order.payment_status!=='paid')
-      return NextResponse.json({error:'Record COD during handover.'},{status:409})
-    if (!VALID_PAYMENT_STATUSES.includes(body.paymentStatus)) {
-      return NextResponse.json({ error: 'Invalid payment status.' }, { status: 400 })
-    }
-    updates.payment_status = body.paymentStatus
-  }
 
+
+  if(body.paymentStatus && body.paymentStatus!==order.payment_status)
+    return NextResponse.json({error:'Use the verified payment workflow.'},{status:409})
+  if(body.status==='cancelled')
+    return NextResponse.json({error:'Use the cancellation workflow with a reason.'},{status:409})
   const { data: updated, error: updErr } = await auth.admin
     .from('orders')
     .update(updates)
@@ -97,28 +84,6 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
       note: body.note?.trim() || null,
     })
 
-    // Release capacity & restore stock when transitioning into cancelled
-    if (body.status === 'cancelled' && order.status !== 'cancelled') {
-      await auth.admin
-        .from('capacity_reservations')
-        .update({ released_at: new Date().toISOString() })
-        .eq('order_id', id)
-
-      for (const item of (order.order_items ?? []) as Array<{ variant_id: string; gross_grams: number; quantity: number }>) {
-        const { data: v } = await auth.admin
-          .from('product_variants')
-          .select('available_quantity_grams')
-          .eq('id', item.variant_id)
-          .maybeSingle()
-        if (v) {
-          await auth.admin
-            .from('product_variants')
-            .update({ available_quantity_grams: (v.available_quantity_grams ?? 0) + item.gross_grams * item.quantity })
-            .eq('id', item.variant_id)
-        }
-      }
-    }
-
     const notifRes = await auth.admin.from('notifications').insert({
       customer_id: order.customer_id,
       channel: 'web',
@@ -136,9 +101,7 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
     }
   }
 
-  if (body.paymentStatus) {
-    await auth.admin.from('payments').update({ status: body.paymentStatus, updated_at: new Date().toISOString() }).eq('order_id', id)
-  }
+
 
   await writeAuditLog(auth.admin, auth.user.id, 'order.updated', 'orders', id, {
     fromStatus: order.status,

@@ -219,6 +219,7 @@ export async function POST(req: Request) {
       return fail('Forbidden', 403)
   } else if (op !== 'code' && !roles.includes('delivery_staff'))
     return fail('Forbidden', 403)
+  if(op==='code' && roles.includes('delivery_staff')) return fail('Customer access required.',403)
   if (op === 'duty') {
     const result = await db
       .from('delivery_partners')
@@ -300,16 +301,14 @@ export async function POST(req: Request) {
         .resize(1600, 1600, { fit: 'inside', withoutEnlargement: true })
         .jpeg({ quality: 87 })
         .toBuffer()
-      if (
-        (
-          await storage.upload(path, clean, {
-            contentType: 'image/jpeg',
-            upsert: false,
-          })
-        ).error
-      )
-        return fail('Upload failed. Retry.')
+      // A previous response may have been lost after upload. Never overwrite
+      // a proof. Resume only when the stored bytes match this validated JPEG.
+      const uploadResult = await storage.upload(path, clean, {
+        contentType: 'image/jpeg',
+        upsert: false,
+      })
       const stored = await storage.download(path)
+      if (uploadResult.error && !stored.data) return fail('Upload failed. Retry.')
       if (
         stored.data &&
         Buffer.from(await stored.data.arrayBuffer()).equals(clean)
@@ -373,7 +372,9 @@ export async function POST(req: Request) {
     if (remaining > 0 && stop.tries < 5 && stop.verifier === digest(current))
       return json({ code: current, remaining })
     if (stop.sends >= 6) return fail('Code limit reached. Contact support.')
-    if (stop.sends && b.retry !== true) return json({ state: 'expired' })
+    // A replacement photo invalidates the verifier while retaining the send budget.
+    if(stop.sends && !stop.verifier && Date.now()-Date.parse(stop.issued)<60000) return json({state:'waiting'})
+    if (stop.sends && stop.verifier && b.retry !== true) return json({ state: 'expired' })
     const code = codeFor(stop.sends + 1)
     const issued = await action({ digest: digest(code) })
     if (issued.error) return fail('Wait a minute before requesting another code.')

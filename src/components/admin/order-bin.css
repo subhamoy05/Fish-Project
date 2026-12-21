@@ -86,14 +86,6 @@ button.order-danger.solid {
 .order-confirm [role='alert'] {
   color: #b42328;
 }
-.order-spin {
-  animation: order-spin 1s linear infinite;
-}
-@keyframes order-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
 @keyframes order-show {
   from {
     opacity: 0;

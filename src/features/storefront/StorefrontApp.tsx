@@ -1,7 +1,13 @@
+import { StoreImage } from '@/components/shared/StoreImage'
+import { accountSection, accountTitles } from '@/components/account/routes'
+import { timedFetch } from '@/lib/timed-fetch'
+import { BusyLabel, CartLoader, CategorySkeleton, CheckoutLoader, DashboardSkeleton, PageLoader, ProductSkeleton } from '@/components/loading'
 import { TideSearch } from '@/components/storefront/SeaIcons'
-import { buyAgain } from '@/lib/portion'
+import { FishSearch, searchPlaceholder } from '@/components/storefront/FishSearch'
+import { ProductReviews, RatingBadge } from '@/components/Reviews'
 import LocationSelectionModal from '@/components/map/LocationSelectionModal'
-import { PREP_LABEL_MAP } from '@/lib/preparation-labels'
+import {AnnouncementMarquee, DeliveryNote, Counter} from './StorefrontControls'
+import {productWeights,productCuts,formatOfferBadge,portions,type Portion} from './product-options'
 import {
 
   HeaderLocationSelector,
@@ -37,7 +43,6 @@ import {
   Mail,
   MapPin,
   Menu,
-  Minus,
   PackageCheck,
   Phone,
   Plus,
@@ -51,10 +56,10 @@ import {
   UserRound,
   Waves,
 } from 'lucide-react'
-import { money, weight, lineTotal, dateLabel, useStored, defaultWindow } from '@/store'
+import { money, weight, lineTotal, dateLabel, useStored } from '@/store'
 import type { Line } from '@/store'
 import { Overlay } from '@/components/ui/Overlay'
-import { CategoryLinks, CutArt, FishImage, Journey, OrderHistory, Reviews, type CustomerOrderSummary } from '@/features/home/components/StorefrontExperience'
+import { CategoryLinks, CutArt, FishImage, Journey, OrderHistory, type CustomerOrderSummary } from '@/features/home/components/StorefrontExperience'
 import { CustomerAuthFlow } from '@/components/auth/CustomerAuthFlow'
 import { matchesFish } from '@/lib/fish-search'
 import { MobileRouteHeader, ShoppingScrollBar } from '@/components/layout/MobileHeader'
@@ -74,50 +79,6 @@ import {
 const Checkout = lazy(() => import('@/features/checkout/components/CheckoutView').then(module => ({ default: module.Checkout })))
 const Confirmation = lazy(() => import('@/features/checkout/components/CheckoutView').then(module => ({ default: module.Confirmation })))
 
-function AnnouncementMarquee({ messages }: { messages: string[] }) {
-  const [paused, setPaused] = useState(false)
-  return (
-    <div className="announcement-marquee" data-paused={paused}>
-      <div className="announcement-marquee-viewport" aria-label={messages.join('. ')}>
-        <div className="announcement-marquee-track">
-          {[0, 1].map(copy => (
-            <div className="announcement-marquee-group" aria-hidden={copy === 1} key={copy}>
-              {messages.map((message, index) => <span key={`${copy}-${index}`}>{message}<i aria-hidden="true" /></span>)}
-            </div>
-          ))}
-        </div>
-      </div>
-      <button type="button" className="announcement-pause" onClick={() => setPaused(!paused)} aria-label={paused ? 'Play announcements' : 'Pause announcements'}>{paused ? 'Play' : 'Pause'}</button>
-    </div>
-  )
-}
-
-function DeliveryNote({ date, window = defaultWindow }: { date: string; window?: string }) {
-  return (
-    <div className="delivery-note">
-      <Truck size={19} />
-      <div>
-        <strong>{dateLabel(date)}</strong>
-        <small>{window}</small>
-      </div>
-    </div>
-  )
-}
-
-function Counter({ value, set, max = 99, name = 'Quantity' }: { value: number; set: (n: number) => void; max?: number; name?: string }) {
-  return (
-    <div className="counter">
-      <button aria-label={'Decrease ' + name} disabled={value <= 1} onClick={() => set(value - 1)}>
-        <Minus size={14} />
-      </button>
-      <output>{value}</output>
-      <button aria-label={'Increase ' + name} disabled={value >= max} onClick={() => set(value + 1)}>
-        <Plus size={14} />
-      </button>
-    </div>
-  )
-}
-
 type Add = (product: StorefrontProduct, grams: number, cut: string, qty: number) => void
 type Commerce = {
   unavailableLines: Set<string>
@@ -135,28 +96,6 @@ type Commerce = {
 }
 
 const ALL_WEIGHT_OPTIONS = [250, 500, 750, 1000, 1500, 2000, 2500, 3000, 5000]
-
-function productWeights(product: StorefrontProduct) {
-  const active = product.variants.filter(v => v.active).map(v => v.grams)
-  return active
-}
-
-function productCuts(product: StorefrontProduct) {
-  const list = product.preparationCodes.map(c => PREP_LABEL_MAP[c]).filter(Boolean)
-  return list
-}
-
-function formatOfferBadge(product: StorefrontProduct) {
-  const savedPaise = Math.max(0, product.sellingPricePaise - product.effectivePricePaise)
-  if (savedPaise <= 0) return ''
-  const pct =
-    product.discountPercent > 0
-      ? product.discountPercent
-      : product.sellingPricePaise > 0
-      ? Math.round((savedPaise / product.sellingPricePaise) * 100)
-      : 0
-  return `${pct > 0 ? pct + '% OFF — ' : ''}SAVE ${money(savedPaise / 100)}`
-}
 
 function ProductCard({
   product,
@@ -218,6 +157,7 @@ function ProductCard({
           <Link to={'/product/' + product.slug}>{product.name}</Link>
           {product.bn && <span lang="bn">{product.bn}</span>}
         </div>
+        <RatingBadge rating={product.averageRating} />
         <small className="card-portion">{weight(grams)}{cut ? ' · ' + cut : ''}</small>
         <div className="card-buy-row">
           <div className="price">
@@ -393,7 +333,7 @@ function ProductDetail({
                 onClick={() => add(product, grams, cut, qty)}
               >
                 <ShoppingBag size={18} />{' '}
-                {pending ? 'Checking…' : available && commerce.open ? 'Add to Cart · ' + money(totalRupees) : 'Out of stock'}
+                <BusyLabel busy={!!pending}>{available && commerce.open ? 'Add to Cart · ' + money(totalRupees) : 'Out of stock'}</BusyLabel>
               </button>
               {available && commerce.open && (
                 <button
@@ -444,7 +384,7 @@ function ProductPage({
         <ArrowLeft size={17} /> Back to the catch
       </Link>
       {loading ? (
-        <div className="skeleton" />
+        <ProductSkeleton count={1} />
       ) : error ? (
         <div className="empty">
           <p className="notice" role="alert">
@@ -458,6 +398,7 @@ function ProductPage({
         <>
           <h1 className="sr-only">{product.name}</h1>
           <ProductDetail key={id} product={product} commerce={commerce} add={add} />
+          {product.reviewsEnabled && <ProductReviews key={product.uuid} product={product.uuid} />}
           {related.length > 0 && (
             <section className="section">
               <h2>You might also like</h2>
@@ -483,20 +424,10 @@ function ProductPage({
   )
 }
 
-type Portion = {qty?:number;product:StorefrontProduct; grams:number; cut:string; price:number; stock:number}
-function portions(product:StorefrontProduct): Portion[] {
-  if (!product.inStock || product.price<=0) return []
-  return product.variants.filter(v=>v.active && v.grams>0 && v.availableQuantityGrams>=v.grams)
-    .sort((a,b)=>Number(b.grams===500)-Number(a.grams===500))
-    .flatMap(v=>productCuts(product).map(cut=>({
-      product,grams:v.grams,cut,stock:v.availableQuantityGrams,
-      price:lineTotal({id:'',product,grams:v.grams,cut,qty:1})
-    })))
-}
-
 function usePurchase(commerce:Commerce, add:Add, refresh:ReturnType<typeof useStorefrontData>['reload'], pickerOpen:boolean) {
   const [choice, setChoice] = useState<Portion>()
-  const [pending, setPending] = useState(false)
+  const [pendingId, setPendingId] = useState<StorefrontProduct['id']>()
+  const pending = pendingId !== undefined
   const [failure, setFailure] = useState('')
   const lock = useRef(false)
   const resume = useRef<Portion | undefined>(undefined)
@@ -519,7 +450,7 @@ function usePurchase(commerce:Commerce, add:Add, refresh:ReturnType<typeof useSt
   async function submit(product:StorefrontProduct, grams:number, cut:string, qty:number) {
     if(lock.current) return
     lock.current=true
-    setPending(true)
+    setPendingId(product.id)
     setFailure('')
     try {
       const data = await refresh(true)
@@ -546,7 +477,7 @@ function usePurchase(commerce:Commerce, add:Add, refresh:ReturnType<typeof useSt
       setFailure('Could not verify the price and stock. Please try again.')
     } finally {
       lock.current=false
-      setPending(false)
+      setPendingId(undefined)
     }
   }
 
@@ -554,17 +485,17 @@ function usePurchase(commerce:Commerce, add:Add, refresh:ReturnType<typeof useSt
         <ProductDetail product={choice.product} commerce={commerce} onArea={(grams,cut,qty)=>{resume.current={...choice,grams,cut,qty};setChoice(undefined);commerce.selectLocation()}}
           add={submit} initial={choice} pending={pending} failure={failure}/>
       </Overlay>
-  return {open,submit,pending,failure,choice,sheet}
+  return {open,submit,pending,pendingId,failure,choice,sheet}
 }
 
 function Landing({
   tomorrow,
-  orders, subtotal, refresh, pickerOpen,
+  subtotal, refresh, pickerOpen,
   products,
   categories,
 
   content,
-  reviews,
+
   loading,
   error,
   reload,
@@ -573,10 +504,10 @@ function Landing({
   commerce,
 
 
-  reviewsEnabled,
+
 }: {
   products: StorefrontProduct[]
-  orders: CustomerAccountOrder[]
+
   tomorrow:boolean
   pickerOpen:boolean
   subtotal:number
@@ -584,7 +515,7 @@ function Landing({
   categories: ReturnType<typeof useStorefrontData>['data']['categories']
 
   content: WebsiteContentConfig
-  reviews: ReturnType<typeof useStorefrontData>['data']['reviews']
+
   loading: boolean
   error: string
   reload: () => void
@@ -593,14 +524,14 @@ function Landing({
   commerce: Commerce
 
 
-  reviewsEnabled: boolean
+
 }) {
   const params = useSearchParams()
   const query = params.get('q') || ''
   const category = params.get('category') || ''
   const under = params.has('under200')
   const [filters, setFilters] = useState(false)
-  const {open,submit,pending,failure,choice,sheet} = usePurchase(commerce,add,refresh,pickerOpen)
+  const {open,submit,pending,pendingId,failure,choice,sheet} = usePurchase(commerce,add,refresh,pickerOpen)
   function update(values: Record<string,string>) {
     const next = new URLSearchParams(params.toString())
     for (const [key,value] of Object.entries(values)) {
@@ -622,8 +553,8 @@ function Landing({
   const shown = params.has('all') ? matches : matches.slice(0,6)
   const premium = matches.slice(shown.length).find(o => o.product.premium)
   const active = !!(query || category || under)
-  const previous = buyAgain(orders,inventory)
-  const repeat = previous?.repeat
+
+
   const zone = commerce.zone
   const fee = zone && (subtotal ? computeLiveCharge(subtotal,zone).fee : zone.deliveryFeePaise/100)
   const gap = zone?.freeDeliveryAbovePaise == null ? 0 : zone.freeDeliveryAbovePaise/100-subtotal
@@ -631,27 +562,18 @@ function Landing({
     onClick={()=>{update({category:category===c.slug?'':c.slug});setFilters(false)}}>{c.nameEn}</button>
   return (<>
     <div className="wrap fish-counter">
-      <label className="counter-search"><Search size={19}/>
-        <input id="fish-query" type="search" aria-label="Search fish by name" placeholder="Search fish by name" value={query}
-          onChange={e=>update({q:e.target.value})}/>
-      </label>
+      <FishSearch value={query} onChange={q => update({ q })}
+        suggestions={query.trim() ? matches.map(option => option.product) : []} />
       {zone && <button className="counter-window" onClick={commerce.selectLocation}>
         <Truck size={18}/><span>{commerce.open ? <>
           {dateLabel(commerce.date)} · {commerce.window} · {fee===0 && subtotal>0 && gap<=0 && zone.freeDeliveryAbovePaise!=null ? 'Free delivery' : money(fee ?? 0)+' delivery'}
           {fee && gap>0 ? <strong>Add {money(gap)} more for free delivery</strong> : null}
         </> : commerce.reason}</span></button>}
-      {!active && (previous?.row ? <section className="again">
-        <FishImage eager id={previous.row.product.slug} src={previous.row.product.imagePath} alt=""/>
-        <div><b>Buy again · {previous.row.product.name}</b>
-          {repeat ? <p>{weight(repeat.grams)} · {repeat.cut} · {money(repeat.price)}
-            {previous.changed && ' · Price changed'}</p>
-            : <p>Previous option unavailable. Choose another.</p>}</div>
-        <button onClick={()=>open(repeat ?? previous.row.options[0])}>{repeat?'Review & add':'Choose options'}</button>
-      </section> : <HeroBanner tomorrow={tomorrow} />)}
+      {!active && <HeroBanner tomorrow={tomorrow} />}
       <div id="categories" className="counter-filters">
         <button aria-pressed={!category&&!under} onClick={()=>update({category:'',under200:''})}>All fish</button>
         {cheap && <button aria-pressed={under} onClick={()=>update({under200:under?'':'1'})}>Under ₹200</button>}
-        {shortcuts.map(categoryButton)}
+        {loading ? <CategorySkeleton /> : shortcuts.map(categoryButton)}
         <button onClick={()=>setFilters(true)}>Filters</button>
       </div>
       {active && <div className="counter-status"><span role="status">{matches.length} {matches.length===1?'result':'results'} {useful.find(c=>c.slug===category)?.nameEn}</span><button onClick={clear}>Clear</button></div>}
@@ -665,7 +587,7 @@ function Landing({
       {failure && !choice && <p role="alert">{failure}</p>}
       <section id="catch" aria-label="Fresh fish">
         <div className="product-grid">
-          {loading ? [1,2,3,4].map(i=><div key={i} className="skeleton"/>) : shown.map((o,i)=>{
+          {loading ? <ProductSkeleton /> : shown.map((o,i)=>{
             const p=o.product
             const fixed=portions(p).length===1
             const saved=commerce.saved.includes(p.id)
@@ -676,10 +598,11 @@ function Landing({
               </div>
               <div className="counter-copy">
                 <Link to={'/product/'+p.slug}>{p.name} {p.bn && <span lang="bn">· {p.bn}</span>}</Link>
+                <RatingBadge rating={p.averageRating} />
                 <div><b>{money(o.price)}</b> for {weight(o.grams)}</div>
                 <small>{money(p.price)}/kg</small>
                 <button disabled={pending} onClick={()=>fixed && commerce.open ? void submit(p,o.grams,o.cut,1) : open(o)}>
-                  {fixed ? commerce.open?'Add':'Review portion' : productCuts(p).length>1?'Choose cut':'Choose weight'}
+                  <BusyLabel busy={pendingId === p.id}>{fixed ? commerce.open?'Add':'Review portion' : productCuts(p).length>1?'Choose cut':'Choose weight'}</BusyLabel>
                 </button>
               </div>
             </article>
@@ -711,7 +634,7 @@ function Landing({
           })}
         </div>
       </section>
-      {reviewsEnabled && reviews.length > 0 && <Reviews reviews={reviews} />}
+
       <section id="faq" className="wrap section faq centered">
         <span className="eyebrow">{content.faqEyebrow}</span>
         <h2>{content.faqTitle}</h2>
@@ -744,7 +667,6 @@ const sorting = [
   ['alpha', 'Name: A to Z'],
 ]
 
-const searchHints = ['Search for Rohu','Search for রুই মাছ','Search for Hilsa','Search for ইলিশ মাছ','Search for Tiger Prawn','Search for কাতলা মাছ']
 const filterKeys = ['category','under','min','max','weight','cut','availability','offers','premium','boneless','saved']
 function Shop({
   products,
@@ -775,7 +697,6 @@ function Shop({
   const [panel, setPanel] = useState<'filter'|'sort'>()
   const [draft,setDraft] = useState(new URLSearchParams())
   const [variants,setVariants] = useState<StorefrontProduct>()
-  const [hint,setHint] = useState(0)
   const [text,setText] = useState(params.get('q') ?? '')
   const scrollKey = '/shop?'+params.toString()
   useLayoutEffect(() => {
@@ -806,14 +727,12 @@ function Shop({
     remember(query)
     try { sessionStorage.setItem('rojfresh:shop-return',JSON.stringify([scrollKey,window.scrollY])) } catch {}
   }
-  const [hintFocused,setHintFocused] = useState(false)
   const [history,setHistory] = useState<string[]>([])
-  const input = useRef<HTMLInputElement>(null)
   const rail = useRef<HTMLDivElement>(null)
   const query = params.get('q') || ''
   const category = params.get('category') || ''
   const sort = params.get('sort') || 'featured'
-  const {open,submit,pending,failure,choice,sheet} = usePurchase(commerce,add,refresh,pickerOpen)
+  const {open,submit,pending,pendingId,failure,choice,sheet} = usePurchase(commerce,add,refresh,pickerOpen)
   const inventory = products.map(p=>({p,options:portions(p)}))
   const available = inventory.filter(row=>row.options.length)
   const discounted = (p:StorefrontProduct)=>p.effectivePricePaise>0 && p.sellingPricePaise>p.effectivePricePaise
@@ -849,11 +768,7 @@ function Shop({
     })
     return ()=>cancelAnimationFrame(frame)
   },[historyKey])
-  useEffect(()=>{
-    if(searching||query||hintFocused||matchMedia('(prefers-reduced-motion: reduce)').matches) return
-    const timer=setInterval(()=>setHint(i=>(i+1)%searchHints.length),3000)
-    return ()=>clearInterval(timer)
-  },[searching,query,hintFocused])
+
   useEffect(()=>{
     const active=rail.current?.querySelector<HTMLElement>('[aria-pressed=true]')
     if(active && rail.current) rail.current.scrollLeft=active.offsetLeft-(rail.current.clientWidth-active.offsetWidth)/2
@@ -953,19 +868,20 @@ function Shop({
       </div>
       <div className="catch-info">
         <Link to={details} onClick={visitProduct}>{p.name}<span lang="bn">{p.bn}</span></Link>
+        <RatingBadge rating={p.averageRating} />
         {o?<><small>{weight(o.grams)} · {o.cut}</small>
         <div className="catch-buy">
           <div><b data-deal={discounted(p)}>{money(o.price)}</b><small>{money(p.price)}/kg</small></div>
           {count?<div className="catch-quantity" data-many={lines.length>1}>
             <button aria-label={'Decrease '+p.name} onClick={()=>lines.length>1?setVariants(p):commerce.change(lines[0].id,count-1)}>−</button>
             <button aria-label={'Manage '+p.name+' quantities'} onClick={()=>setVariants(p)}>{count}</button>
-            <button aria-label={'Increase '+p.name} disabled={pending} onClick={()=>options.length>1||!commerce.open?setVariants(p):void submit(p,o.grams,o.cut,1)}>+</button>
+            <button aria-label={'Increase '+p.name} disabled={pending} onClick={()=>options.length>1||!commerce.open?setVariants(p):void submit(p,o.grams,o.cut,1)}><BusyLabel busy={pendingId === p.id}>+</BusyLabel></button>
           </div>:
             <button disabled={pending} aria-label={'Add '+p.name} onClick={()=>{
               remember(query)
               if(options.length===1&&commerce.open)void submit(p,o.grams,o.cut,1)
               else open(o)
-            }}>ADD <Plus size={15}/></button>}
+            }}><BusyLabel busy={pendingId === p.id}>ADD</BusyLabel> <Plus size={15}/></button>}
         </div></>:<strong>Out of stock</strong>}
       </div>
     </article>
@@ -975,23 +891,19 @@ function Shop({
   return <div className="wrap fish-shop" data-search={searching}>
     {searching?<div className="find-head">
       <button aria-label="Back" onClick={()=>{remember(text);if(window.history.state?.fishSearch)router.back();else router.replace('/shop')}}><ArrowLeft/></button>
-      <label className="find-field"><TideSearch active={false}/>
-        <input autoFocus ref={input} type="search" value={text} placeholder="Search fish by name" aria-label="Search fish"
-          onChange={e=>setText(e.target.value)} onKeyDown={e=>{
-            if(e.key==='Enter'){remember(text);input.current?.blur()}
-            if(e.key==='Escape') { if(window.history.state?.fishSearch)router.back();else router.replace('/shop') }
-            if(e.key==='ArrowDown')document.querySelector<HTMLElement>('.catch-photo a')?.focus()
-          }}/>
-        {text&&<button aria-label="Clear search" onClick={()=>{setText('');input.current?.focus()}}>×</button>}
-      </label>
+      <FishSearch value={text} onChange={setText}
+        suggestions={text.trim() ? results(new URLSearchParams({ ...Object.fromEntries(params), q: text })).map(row => row.p) : []}
+        onSubmit={term => { remember(term); update('q', term) }}
+        onBack={() => { if (window.history.state?.fishSearch) router.back(); else router.replace('/shop') }} />
       {cartQuantity>0&&<button className="search-bag" aria-label={'View cart, '+cartQuantity+' items'} onClick={onCart}><ShoppingBag size={21}/><b>{cartQuantity}</b></button>}
-    </div>:<button className="find-field" aria-label="Search fish" onFocus={()=>setHintFocused(true)} onBlur={()=>setHintFocused(false)} onClick={onSearch}><TideSearch active={false}/><span key={hint}>{query||searchHints[hint]}</span></button>}
+    </div> : <FishSearch value={query} onChange={term => update('q', term)} onOpen={onSearch} />}
     {searching&&!text.trim()&&<div className="find-suggest">
       {history.length>0&&<><h2>Recent searches <button onClick={()=>saveHistory([])}>Clear history</button></h2>
         {history.map(term=><span key={term}><button onClick={()=>setText(term)}>{term}</button><button aria-label={'Remove '+term} onClick={()=>saveHistory(history.filter(t=>t!==term))}>×</button></span>)}</>}
       {suggestions.length>0&&<><h2>From our catalogue</h2>{suggestions.map(({p})=><button key={p.id} onClick={()=>setText(p.name)}>{p.name}</button>)}<h2>Recommended fish</h2></>}
     </div>}
-    {!searching&&<nav aria-label="Fish categories" className="fish-rail" ref={rail}>
+    {!searching && loading && <CategorySkeleton />}
+    {!searching&&!loading&&<nav aria-label="Fish categories" className="fish-rail" ref={rail}>
       <button aria-pressed={!category||category==='All Fish'} onClick={()=>update('category','')}><span><svg viewBox="0 0 48 48" width="42" fill="#0077cc" aria-hidden="true"><path d="M5 8l8 5Q28 0 41 16 28 30 13 19l-8 5 2-8Z"/><path fill="#00a99d" d="M42 25l-7 4Q20 19 9 33q12 12 26 4l7 4-2-8Z"/><circle fill="white" cx="32" cy="14" r="2"/><circle fill="white" cx="17" cy="32" r="2"/></svg></span>All fish</button>
       {groups.map(c=><button key={c.id} aria-pressed={selected===c} onClick={()=>update('category',c.slug)}><span><FishImage id={c.slug} src={c.imagePath||products.find(p=>belongs(p,c))?.imagePath} alt=""/></span>{c.nameEn}</button>)}
     </nav>}
@@ -1003,7 +915,7 @@ function Shop({
     {chips.length>0&&<div className="fish-chips">{chips.map(k=><button key={k} onClick={()=>update(k,'')}>{labels[k]} ×</button>)}<button onClick={()=>apply(reset())}>Clear all</button></div>}
     {!searching&&<div className="fish-chips quick-budgets">{budgets.map(n=><button key={n} aria-pressed={params.get('under')===String(n)} onClick={()=>update('under',params.get('under')===String(n)?'':String(n))}>Under ₹{n}</button>)}</div>}
     {failure&&!choice&&<p role="alert">{failure}</p>}
-    {loading?<div className="catch-grid">{[1,2,3,4].map(i=><div className="skeleton" key={i}/>)}</div>:error?<button onClick={reload}>Unable to load fish. Retry</button>:
+    {loading?<div className="catch-grid">{<ProductSkeleton />}</div>:error?<button onClick={reload}>Unable to load fish. Retry</button>:
       rows.length?<div className="catch-grid">{rows.map(card)}</div>:<div className="find-empty">
         <h2>Couldn’t find that fish</h2><p>Check your spelling or try another fish name.</p>
         <button onClick={()=>router.replace('/shop')}>Browse all fish</button>
@@ -1235,7 +1147,7 @@ export function App() {
   const [customerUser, setCustomerUser] = useState<{ id: string; email: string } | null>(null)
   const [customerProfile, setCustomerProfile] = useState({ fullName: '', mobile: '' })
   const [customerAccountData, setCustomerAccountData] = useState<CustomerAccountData | null>(null)
-  const [orderOwner,setOrderOwner] = useState('')
+
   const [customerOrders, setCustomerOrders] = useState<CustomerAccountOrder[]>([])
   const [ordersLoading, setOrdersLoading] = useState(false)
   const [ordersError, setOrdersError] = useState('')
@@ -1256,7 +1168,23 @@ export function App() {
   const pathname = usePathname()
   const [authReady, setAuthReady] = useState(false)
   const searchParams = useSearchParams()
-  const headerVisibility = getHeaderVisibility(pathname, searchParams.get('complete') === '1')
+  const isAccount = pathname === '/account' || pathname.startsWith('/account/')
+  const section = accountSection(pathname, searchParams.get('tab'))
+  const fromMenu = useRef(false)
+  const menuScroll = useRef<number | null>(null)
+  useLayoutEffect(() => {
+    if (!isAccount || !authReady) return
+    const menu = section === 'overview'
+    const y = menu ? menuScroll.current ?? 0 : 0
+    window.scrollTo({top: y, behavior: 'instant'})
+    if (!menu) return
+    fromMenu.current = true
+    const remember = () => { menuScroll.current = window.scrollY }
+    window.addEventListener('scroll', remember, { passive: true })
+    return () => window.removeEventListener('scroll', remember)
+  }, [isAccount, section, authReady])
+  const headerVisibility = { ...getHeaderVisibility(pathname, searchParams.get('complete') === '1') }
+  if (isAccount) headerVisibility.title = accountTitles[section]
   const home = pathname === '/'
   const shop = pathname === '/shop'
   const search = shop && searchParams.has('search')
@@ -1297,29 +1225,29 @@ export function App() {
   const router = useRouter()
 
   const loadCustomerSessionData = useCallback(async () => {
-    const supabase = supabaseBrowser()
-    if (!supabase) return
-    const {
-      data: { session },
-    } = await supabase.auth.getSession()
-    if (!session?.user) {
-      setOrderOwner(''); setCustomerUser(null)
-      setCustomerAccountData(null)
-      setCustomerOrders([])
-      setCustomerNotifications([])
-      mergedForUserRef.current = null
-      setAuthReady(true)
-      return
-    }
-    setCustomerUser({ id: session.user.id, email: session.user.email ?? '' })
-    setOrdersLoading(true)
     try {
+      const supabase = supabaseBrowser()
+      if (!supabase) return
+      const {
+        data: { session },
+      } = await supabase.auth.getSession()
+      if (!session?.user) {
+        setCustomerUser(null)
+        setCustomerAccountData(null)
+        setCustomerOrders([])
+        setCustomerNotifications([])
+        mergedForUserRef.current = null
+        setAuthReady(true)
+        return
+      }
+      setCustomerUser({ id: session.user.id, email: session.user.email ?? '' })
+      setOrdersLoading(true)
       const [acctRes, ordersRes] = await Promise.all([
-        fetch('/api/customer/account', {
+        timedFetch('/api/customer/account', {
           headers: { Authorization: `Bearer ${session.access_token}` },
           cache: 'no-store',
         }),
-        fetch('/api/orders', {
+        timedFetch('/api/orders', {
           headers: { Authorization: `Bearer ${session.access_token}` },
           cache: 'no-store',
         }),
@@ -1335,7 +1263,7 @@ export function App() {
       }
       if (ordersRes.ok) {
         const ord = (await ordersRes.json()) as { orders?: CustomerAccountOrder[] }
-        setOrderOwner(session.user.id)
+        
         setCustomerOrders(ord.orders ?? [])
         setOrdersError('')
       } else {
@@ -1352,7 +1280,7 @@ export function App() {
           quantity: l.qty,
         }))
         if (guestItems.length > 0) {
-          await fetch('/api/customer/cart', {
+          await timedFetch('/api/customer/cart', {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
@@ -1362,7 +1290,7 @@ export function App() {
           }).catch(() => null)
         }
         if (savedRef.current.length > 0) {
-          const wishRes = await fetch('/api/customer/wishlist', {
+          const wishRes = await timedFetch('/api/customer/wishlist', {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
@@ -1490,7 +1418,7 @@ export function App() {
     
   }, [pathname, searchParams])
 
-  const notify = (message: string) => setToast({ message, id: Date.now() })
+  const notify = (message: string) => setToast(previous => ({ message, id: (previous?.id ?? 0) + 1 }))
   const deliveryCtx: LiveDeliveryContext = live.data.delivery
   const resolved = resolveLiveDestination(deliveryCtx, selection)
   const scheduleState = time ? computeLiveSchedule(deliveryCtx, time, resolved) : null
@@ -1546,13 +1474,14 @@ export function App() {
       void (async () => {
         const supabase = supabaseBrowser()
         const token = supabase ? (await supabase.auth.getSession()).data.session?.access_token : undefined
-        if (!token) return
-        await fetch('/api/customer/wishlist', {
+        if (!token) throw new Error()
+        const response = await timedFetch('/api/customer/wishlist', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
           body: JSON.stringify({ action: 'toggle', productId: id }),
-        }).catch(() => null)
-      })()
+        })
+        if (!response.ok) throw new Error()
+      })().catch(() => notify('Wishlist saved on this device. Account sync failed.'))
     }
   }
 
@@ -1586,7 +1515,7 @@ export function App() {
 
   const handleCustomerLogout = async () => {
     await supabaseBrowser()?.auth.signOut()
-    setOrderOwner(''); setCustomerUser(null)
+    setCustomerUser(null)
     setCustomerAccountData(null)
     setAccountMenuOpen(false)
     setAccount(false)
@@ -1629,7 +1558,10 @@ export function App() {
         Skip to content
       </a>
       {headerVisibility.variant !== 'full' && (
-        <MobileRouteHeader config={headerVisibility} checkout={isCheckout} count={count} onCart={() => setDrawer(true)} />
+        <MobileRouteHeader onBack={isAccount && section !== 'overview' ? () => {
+          if (fromMenu.current) router.back()
+          else router.replace('/account', { scroll: false })
+        } : undefined} config={headerVisibility} checkout={isCheckout} count={count} onCart={() => setDrawer(true)} />
       )}
       {headerVisibility.variant === 'full' && !shop && (
         <ShoppingScrollBar key={pathname} headerRef={headerRef} count={count}
@@ -1678,7 +1610,7 @@ export function App() {
 
             <button className="header-search desktop-tool" aria-label="Search fish" onClick={openSearch}>
               <Search size={20} />
-              <span>Search fish</span>
+              <span>{searchPlaceholder}</span>
             </button>
             {customerUser ? (
               <div className="account-menu-wrap desktop-tool">
@@ -1691,7 +1623,7 @@ export function App() {
                 >
                   <span className="header-avatar">
                     {customerAccountData?.profile.avatar_url ? (
-                      <img src={customerAccountData.profile.avatar_url} alt="" />
+                      <StoreImage src={customerAccountData.profile.avatar_url} alt="" />
                     ) : (
                       (customerProfile.fullName || customerUser.email || 'T')[0]?.toUpperCase()
                     )}
@@ -1711,13 +1643,13 @@ export function App() {
                     <Link to="/orders" role="menuitem" onClick={() => setAccountMenuOpen(false)}>
                       <PackageCheck size={15} /> My Orders ({customerOrders.length})
                     </Link>
-                    <Link to="/account?tab=addresses" role="menuitem" onClick={() => setAccountMenuOpen(false)}>
+                    <Link to="/account/addresses" role="menuitem" onClick={() => setAccountMenuOpen(false)}>
                       <MapPin size={15} /> Saved Addresses
                     </Link>
-                    <Link to="/account?tab=wishlist" role="menuitem" onClick={() => setAccountMenuOpen(false)}>
+                    <Link to="/account/wishlist" role="menuitem" onClick={() => setAccountMenuOpen(false)}>
                       <Heart size={15} /> Wishlist ({saved.length})
                     </Link>
-                    <Link to="/account?tab=notifications" role="menuitem" onClick={() => setAccountMenuOpen(false)}>
+                    <Link to="/account/notifications" role="menuitem" onClick={() => setAccountMenuOpen(false)}>
                       <Bell size={15} /> Notifications {unreadNotifCount > 0 ? `(${unreadNotifCount})` : ''}
                     </Link>
                     <button type="button" role="menuitem" onClick={() => void handleCustomerLogout()}>
@@ -1749,7 +1681,7 @@ export function App() {
           </div>
           <button className="mobile-header-search" type="button" onClick={openSearch}>
             <Search size={19} aria-hidden="true" />
-            <span>Search fish</span>
+            <span>{searchPlaceholder}</span>
           </button>
         </div>
         <nav aria-label="Category navigation" className="border-t border-[#DCE7F0]/70 bg-white/95">
@@ -1811,35 +1743,35 @@ export function App() {
         
       </header>
       )}
-      {!home && !isCheckout && deliveryBanner}
+      {!home && !isCheckout && !isAccount && deliveryBanner}
       {maintenance && (
         <div className="delivery-banner" role="status">
           <strong>Store Notice:</strong> {live.data.featureFlags.maintenanceMessage}
         </div>
       )}
-      <main id="main" ref={mainRef}>
+      <main id="main" ref={mainRef} data-account={isAccount || undefined}>
         <motion.div
           key={pathname}
-          initial={home ? false : { opacity: 0 }}
+          initial={home || isAccount ? false : { opacity: 0 }}
           animate={{ opacity: 1 }}
           transition={{ duration: 0.22 }}
         >
           <Suspense
-            fallback={
-              <div className="wrap page" role="status">
-                <div className="skeleton" />
-                Loading…
-              </div>
-            }
+            fallback={<PageLoader />}
           >
-            {home ? (
+            {(pathname === '/cart' || pathname === '/checkout') && live.error ? (
+              <section className="wrap page"><p role="alert">Unable to check availability.</p><button className="btn secondary" onClick={() => void live.reload()}>Retry</button></section>
+            ) : pathname === '/cart' && live.loading ? <CartLoader />
+              : pathname === '/checkout' && (live.loading || !authReady) ? <CheckoutLoader />
+              : !authReady && (isAccount || pathname === '/orders') ? <DashboardSkeleton orders />
+              : home ? (
               <Landing tomorrow={!!resolved && !maintenance && !!scheduleState &&
-                Date.parse(nextDate) - Date.parse(scheduleState.today) === 86_400_000} pickerOpen={locationPicker} refresh={live.reload} orders={customerUser?.id===orderOwner ? customerOrders : []} subtotal={cartSubtotal}
+                Date.parse(nextDate) - Date.parse(scheduleState.today) === 86_400_000} pickerOpen={locationPicker} refresh={live.reload} subtotal={cartSubtotal}
                 products={allProducts}
                 categories={live.data.categories}
 
                 content={content}
-                reviews={live.data.reviews}
+
                 loading={live.loading}
                 error={live.error}
                 reload={() => void live.reload(false)}
@@ -1848,7 +1780,7 @@ export function App() {
                 commerce={commerce}
 
 
-                reviewsEnabled={live.data.featureFlags.reviewsEnabled}
+
               />
             ) : pathname === '/shop' ? (
               <Shop key={search ? 'search' : 'browse'} onSearch={openSearch} onCart={()=>setDrawer(true)} owner={customerUser?.id || 'guest'} refresh={live.reload} pickerOpen={locationPicker}
@@ -1914,8 +1846,8 @@ export function App() {
               <CustomerAuthFlow initialMode="signin" onAuthenticated={loadCustomerSessionData} />
             ) : pathname === '/register' ? (
               <CustomerAuthFlow initialMode="signup" onAuthenticated={loadCustomerSessionData} />
-            ) : pathname === '/account' ? (
-              <CustomerAccountDashboard
+            ) : isAccount ? (
+              <CustomerAccountDashboard key={section} tab={section} ordersError={ordersError}
                 accountData={customerAccountData}
                 orders={customerOrders}
                 products={allProducts}
@@ -1935,7 +1867,7 @@ export function App() {
                 }}
                 orders={customerOrders as unknown as CustomerOrderSummary[]}
                 signedIn={!!customerUser}
-                loading={ordersLoading}
+                loading={ordersLoading && !customerOrders.length}
                 error={ordersError}
                 onSignIn={() => router.push('/login?next=/orders')}
               />
@@ -1963,7 +1895,7 @@ export function App() {
         deliveryAreas={live.data.delivery.zones.filter(z => z.active).map(z => z.name)}
         onSelectLocation={selectLocation}
       />
-      {pathname !== '/checkout' && count > 0 && (
+      {!isAccount && pathname !== '/checkout' && count > 0 && (
         <Link className="mobile-cart-summary" to="/cart" aria-label={`View cart: ${count} items, ${money(cartSubtotal)} subtotal`}>
           <span>{count} {count === 1 ? 'item' : 'items'} · {money(cartSubtotal)}</span>
           <strong>View Cart <ArrowRight size={17} aria-hidden="true" /></strong>
@@ -2006,8 +1938,8 @@ export function App() {
                 ? [
                     ['/account', 'My Account'],
                     ['/orders', `My Orders (${customerOrders.length})`],
-                    ['/account?tab=addresses', 'Saved Addresses'],
-                    ['/account?tab=wishlist', `Wishlist (${saved.length})`],
+                    ['/account/addresses', 'Saved Addresses'],
+                    ['/account/wishlist', `Wishlist (${saved.length})`],
                   ]
                 : [
                     ['/login', 'Login'],
@@ -2070,7 +2002,7 @@ export function App() {
           )}
         </Overlay>
       )}
-      {(locationPicker || (!home && !shop && !selection && !dismissed)) && (
+      {(locationPicker || (!isAccount && !home && !shop && !selection && !dismissed)) && (
         <LocationSelectionModal
           open
           zones={deliveryCtx.zones}
@@ -2085,7 +2017,7 @@ export function App() {
         <MobileBottomNavigation
           activePath={pathname || '/'}
           searching={search || ((home || pathname === '/shop') && !!searchParams.get('q')?.trim())}
-          cartCount={home || pathname === '/cart' ? 0 : count}
+          cartCount={isAccount || home || pathname === '/cart' ? 0 : count}
           cartTotal={cartSubtotal}
           images={shop ? cartLines.slice(0,3).map(l=>(l.product as StorefrontProduct).imagePath).filter((src):src is string=>!!src) : []}
           onNavigate={path => router.push(path)}

@@ -1,4 +1,5 @@
 'use client'
+import { UploadProgress } from '@/components/loading'
 import { useEffect, useRef, useState } from 'react'
 import { openCamera, stopCamera } from './camera-stream'
 
@@ -167,7 +168,7 @@ export default function Camera({
           </button>
         </>
       )}
-      <output>{message || (proof ? 'Photo saved' : '')}</output>
+      <output>{message === 'Uploading…' ? <UploadProgress /> : message || (proof ? 'Photo saved' : '')}</output>
     </fieldset>
   )
 }

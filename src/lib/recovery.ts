@@ -10,7 +10,12 @@ export async function establishRecovery(auth: SupabaseClient['auth'], url: URL) 
   if ([hash, params].some(p => p.has('error') || p.has('error_code'))) return null
   const code = params.get('code') || hash.get('code')
   let token: string | undefined
-  if (code) {
+  const token_hash=hash.get('token_hash') || params.get('token_hash')
+  if(token_hash && (hash.get('type') || params.get('type'))==='recovery'){
+    const result=await auth.verifyOtp({type:'recovery',token_hash})
+    token=result.data.session?.access_token
+    if(result.error || !token) return null
+  } else if (code) {
     // Only a verifier created by resetPasswordForEmail emits recovery.
     let recoveryToken: string | undefined
     const { data } = auth.onAuthStateChange((event, session) => {

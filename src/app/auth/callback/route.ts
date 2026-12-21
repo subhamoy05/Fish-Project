@@ -7,7 +7,12 @@ import { resolveRoles, landing, createSupabaseAdmin, getSupabaseEnv } from '../.
 export const dynamic = 'force-dynamic'
 
 function getRequestOrigin(request: Request): string {
-  return process.env.APP_ORIGIN || new URL(request.url).origin
+  const incoming=new URL(request.url)
+  try {
+    const configured=new URL(process.env.APP_ORIGIN || incoming.origin)
+    if(configured.protocol==='https:' && !['localhost','127.0.0.1','[::1]'].includes(configured.hostname)) return configured.origin
+  } catch { /* use the same origin for a malformed site setting */ }
+  return incoming.origin
 }
 
 export async function GET(request: Request) {
@@ -22,12 +27,16 @@ export async function GET(request: Request) {
       const value=requestUrl.searchParams.get(key)
       if(value)params.set(key,value)
     }
+    if(params.has('token_hash'))params.set('type','invite')
     if(params.has('token_hash')||params.has('error_code')||params.has('error'))target.hash=params.toString()
     return NextResponse.redirect(target,{headers:{'Cache-Control':'no-store','Referrer-Policy':'no-referrer'}})
   }
-  if (next === '/auth/reset-password' || next === '/reset-password') {
+  if (requestUrl.searchParams.get('type')==='recovery' || next === '/auth/reset-password' || next === '/reset-password') {
     const target = new URL('/reset-password', origin)
-    if (code && !requestUrl.searchParams.has('error')) {
+    const tokenHash=requestUrl.searchParams.get('token_hash')
+    if(tokenHash && requestUrl.searchParams.get('type')==='recovery' && !requestUrl.searchParams.has('error') && !requestUrl.searchParams.has('error_code')){
+      target.hash=new URLSearchParams({type:'recovery',token_hash:tokenHash}).toString()
+    } else if (code && !requestUrl.searchParams.has('error') && !requestUrl.searchParams.has('error_code')) {
       const params = new URLSearchParams({ code })
       const flow = requestUrl.searchParams.get('sb_flow_id')
       if (flow) params.set('sb_flow_id', flow)
@@ -75,13 +84,14 @@ export async function GET(request: Request) {
     if (data.user) {
       const admin = createSupabaseAdmin()
       if (admin) {
-        let { data: profile } = await admin
+        let { data: profile, error: lookupError } = await admin
           .from('profiles')
           .select('id,full_name,mobile_e164,terms_accepted_at,status')
           .eq('id', data.user.id)
           .maybeSingle()
 
         // Ensure profile and default customer role exist if trigger didn't run
+        if (lookupError) return NextResponse.redirect(new URL('/login?error=Retry+account+lookup',origin))
         if (!profile) {
           const metaName =
             (data.user.user_metadata?.full_name as string | undefined) ||
@@ -98,7 +108,7 @@ export async function GET(request: Request) {
               email: data.user.email?.toLowerCase() ?? null,
               avatar_url: metaAvatar,
             },
-            { onConflict: 'id' }
+            { onConflict: 'id', ignoreDuplicates:true }
           )
           await admin.from('user_roles').upsert(
             { user_id: data.user.id, role: 'customer' },

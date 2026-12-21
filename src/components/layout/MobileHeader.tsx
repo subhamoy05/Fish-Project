@@ -60,7 +60,8 @@ export function ShoppingScrollBar({ headerRef, onMenu, onSearch, onCart, count }
   )
 }
 
-export function MobileRouteHeader({ config, checkout, onCart, count }: {
+export function MobileRouteHeader({ config, checkout, onCart, count, onBack }: {
+  onBack?: () => void
   config: HeaderVisibility
   checkout: boolean
   onCart: () => void
@@ -68,6 +69,7 @@ export function MobileRouteHeader({ config, checkout, onCart, count }: {
 }) {
   const router = useRouter()
   const back = () => {
+    if (onBack) return onBack()
     if (window.history.length > 1) router.back()
     else router.push(checkout ? '/cart' : config.variant === 'minimal' ? '/' : '/shop')
   }

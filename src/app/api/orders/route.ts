@@ -4,12 +4,7 @@ import { NextResponse } from 'next/server'
 import { normalizeIndianMobile, priceForWeight } from '../../../business'
 import { defaultOperatingSettings, defaultPaymentSettings } from '../../../lib/platform-defaults'
 import { loadCatalogDataset, loadDeliveryDataset } from '../../../lib/storefront-data'
-import {
-  isMissingTableError,
-  readBusinessSetting,
-  requireAuthUser,
-  writeAuditLog,
-} from '../../../lib/supabase-server'
+import { isMissingTableError, requireAuthUser, writeAuditLog } from '../../../lib/supabase-server'
 
 export const dynamic = 'force-dynamic'
 
@@ -31,7 +26,7 @@ export async function GET(request: Request) {
       console.error('Order history query failed', { code: error.code })
       return NextResponse.json({ error: 'Unable to load your orders.' }, { status: 500 })
     }
-    orders.push(...(data ?? []).map(row => mapOrderRow(row as Record<string, unknown>)))
+    orders.push(...(data ?? []).map((row) => mapOrderRow(row as Record<string, unknown>)))
     if (!data || data.length < pageSize) break
   }
   return NextResponse.json({ orders }, { headers: { 'Cache-Control': 'private, no-store' } })
@@ -58,7 +53,7 @@ type PlaceOrderBody = {
   localityName?: string
   deliveryDate?: string
   paymentMethod?: 'cod' | 'online'
-  paymentReference?: string
+
   couponCode?: string
   items?: Array<{
     productId: string
@@ -76,7 +71,7 @@ function getAvailableDatesForArea(
   overrides: Array<{ zoneId: string; date: string; limit: number }>,
   bookedByDateAndZone: Map<string, number>,
   bookedByDateTotal: Map<string, number>,
-  localityId?: string
+  localityId?: string,
 ) {
   if (!operating.storeOpen || operating.suspended) return []
   const now = new Date()
@@ -84,7 +79,7 @@ function getAvailableDatesForArea(
   const cutoff = area.cutoffTime ?? operating.cutoff
   const [ch, cm] = cutoff.split(':').map(Number)
   const boundary = new Date(ist)
-  boundary.setUTCHours(ch || 22, cm || 0, 0, 0)
+  boundary.setUTCHours(Number.isFinite(ch) ? ch : 22, Number.isFinite(cm) ? cm : 0, 0, 0)
   const passed = ist.getTime() >= boundary.getTime()
   const firstOffset = passed ? 2 : 1
   const dates: string[] = []
@@ -96,15 +91,16 @@ function getAvailableDatesForArea(
     if (!operating.weekdays.includes(weekday)) continue
     if (operating.holidays.includes(dateStr)) continue
     const closed = closures.some(
-      c =>
+      (c) =>
         c.active &&
         c.start <= dateStr &&
         c.end >= dateStr &&
         (!c.zoneId || c.zoneId === area.id) &&
-        (!c.localityId || !localityId || c.localityId === localityId)
+        (!c.localityId || !localityId || c.localityId === localityId),
     )
     if (closed) continue
-    const zoneLimit = overrides.find(o => o.zoneId === area.id && o.date === dateStr)?.limit ?? area.dailyCapacity
+    const zoneLimit =
+      overrides.find((o) => o.zoneId === area.id && o.date === dateStr)?.limit ?? area.dailyCapacity
     const zoneBooked = bookedByDateAndZone.get(`${dateStr}:${area.id}`) ?? 0
     if (zoneLimit > 0 && zoneBooked >= zoneLimit) continue
     if (zoneLimit === 0) continue
@@ -119,16 +115,17 @@ export async function POST(request: Request) {
   const auth = await requireAuthUser(request)
   if (!auth.ok) return auth.response
 
-  const { data: customerProfile } = await auth.admin
+  const { data: customerProfile, error: profileError } = await auth.admin
     .from('profiles')
     .select('status')
     .eq('id', auth.user.id)
     .maybeSingle()
 
+  if (profileError) return NextResponse.json({ error: 'Account lookup unavailable.' }, { status: 503 })
   if (customerProfile?.status === 'suspended') {
     return NextResponse.json(
       { error: 'Your account is currently suspended. Please contact customer support.' },
-      { status: 403 }
+      { status: 403 },
     )
   }
 
@@ -139,38 +136,60 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Invalid JSON payload.' }, { status: 400 })
   }
 
+  if (
+    !body ||
+    typeof body !== 'object' ||
+    !Array.isArray(body.items) ||
+    body.items.some((item) => !item || typeof item !== 'object')
+  ) {
+    return NextResponse.json({ error: 'Invalid order details.' }, { status: 400 })
+  }
+  if (body.paymentMethod !== undefined && body.paymentMethod !== 'cod') {
+    return NextResponse.json({ error: 'Only Cash on Delivery is supported.' }, { status: 400 })
+  }
   const idempotencyKey = String(body.idempotencyKey ?? '').trim()
-  if (!idempotencyKey) {
+  if (!idempotencyKey || idempotencyKey.length > 128) {
     return NextResponse.json({ error: 'Missing idempotency key.' }, { status: 400 })
   }
 
   // Idempotent replay protection
-  const { data: existingOrder } = await auth.admin
+  const { data: existingOrder, error: lookupError } = await auth.admin
     .from('orders')
-    .select(
-      '*, customer_addresses(*), service_areas(id,name,pin), profiles(id,full_name,mobile_e164), payments(*), order_status_history(*), order_items(*, products(id,slug,name,image_path))'
-    )
+    .select(orderDetailsSelect)
     .eq('customer_id', auth.user.id)
     .eq('idempotency_key', idempotencyKey)
     .maybeSingle()
 
+  if (lookupError) return NextResponse.json({ error: 'Could not confirm order history.' }, { status: 503 })
   if (existingOrder) {
-    return NextResponse.json({ order: mapOrderRow(existingOrder as Record<string, unknown>), idempotent: true })
+    return NextResponse.json({
+      order: mapOrderRow(existingOrder as Record<string, unknown>),
+      idempotent: true,
+    })
   }
 
   const customerName = String(body.customerName ?? '').trim()
   const mobile = normalizeIndianMobile(String(body.phone ?? ''))
   if (!customerName || !mobile) {
-    return NextResponse.json({ error: 'Enter your full name and a valid 10-digit Indian mobile number.' }, { status: 400 })
+    return NextResponse.json(
+      { error: 'Enter your full name and a valid 10-digit Indian mobile number.' },
+      { status: 400 },
+    )
   }
 
-  const paymentSettings = await readBusinessSetting(auth.admin, 'payment_settings', defaultPaymentSettings)
-  const paymentMethod = body.paymentMethod === 'online' ? 'online' : 'cod'
-  if (paymentMethod === 'cod' && !paymentSettings.codEnabled) {
+  const { data: revision, error: revisionError } = await auth.admin.rpc('checkout_revision')
+  if (revisionError || !revision)
+    return NextResponse.json({ error: 'Checkout temporarily unavailable.' }, { status: 503 })
+  const { data: settings, error: settingsError } = await auth.admin
+    .from('business_settings')
+    .select('key,value')
+    .in('key', ['payment_settings', 'operating_settings', 'delivery_extras'])
+  if (settingsError) return NextResponse.json({ error: 'Checkout settings unavailable.' }, { status: 503 })
+  const config = Object.fromEntries((settings ?? []).map((row) => [row.key, row.value]))
+  const paymentSettings = { ...defaultPaymentSettings, ...config.payment_settings }
+  const paymentMethod = 'cod'
+  if (paymentSettings.codEnabled !== true) {
     return NextResponse.json({ error: 'Cash on Delivery is currently disabled.' }, { status: 400 })
-  }
-  if (paymentMethod === 'online' && !paymentSettings.onlineEnabled) {
-    return NextResponse.json({ error: 'Online/UPI payment is currently disabled.' }, { status: 400 })
   }
 
   const requestedItems = Array.isArray(body.items) ? body.items : []
@@ -181,32 +200,42 @@ export async function POST(request: Request) {
   // Load authoritative catalog and delivery data
   const [catalogData, deliveryData] = await Promise.all([
     loadCatalogDataset(auth.admin, false),
-    loadDeliveryDataset(auth.admin, false),
+    loadDeliveryDataset(auth.admin, false, config),
   ])
 
-  const area = deliveryData.zones.find(z => z.id === body.serviceAreaId && z.active && !z.archived)
+  const area = deliveryData.zones.find((z) => z.id === body.serviceAreaId && z.active && !z.archived)
   if (!area) {
     return NextResponse.json({ error: 'Selected delivery area is unavailable.' }, { status: 400 })
   }
 
-  if (body.pin !== area.pin || typeof body.longitude !== 'number' || !isValidCoordinates(body.latitude, body.longitude) ||
-      (area.boundaryGeometry && !isPointInGeoJsonPolygon(body.latitude, body.longitude, area.boundaryGeometry))) {
-    return NextResponse.json({error: 'Confirm a doorstep within the selected delivery area.'}, {status: 400})
+  if (
+    body.pin !== area.pin ||
+    typeof body.longitude !== 'number' ||
+    !isValidCoordinates(body.latitude, body.longitude) ||
+    (area.boundaryGeometry && !isPointInGeoJsonPolygon(body.latitude, body.longitude, area.boundaryGeometry))
+  ) {
+    return NextResponse.json(
+      { error: 'Confirm a doorstep within the selected delivery area.' },
+      { status: 400 },
+    )
   }
   const locality = body.localityId
-    ? deliveryData.localities.find(l => l.id === body.localityId && l.zoneId === area.id && l.active && !l.archived)
+    ? deliveryData.localities.find(
+        (l) => l.id === body.localityId && l.zoneId === area.id && l.active && !l.archived,
+      )
     : undefined
   if ((area.coverage === 'localities' || body.localityId) && !locality) {
     return NextResponse.json({ error: 'Select an approved locality for this PIN code.' }, { status: 400 })
   }
 
   const deliveryDate = String(body.deliveryDate ?? '').trim()
-  const { data: activeOrdersForDates } = await auth.admin
+  const { data: activeOrdersForDates, error: capacityError } = await auth.admin
     .from('orders')
     .select('service_area_id, delivery_date')
     .gte('delivery_date', new Date().toISOString().slice(0, 10))
     .neq('status', 'cancelled')
 
+  if (capacityError) return NextResponse.json({ error: 'Delivery dates unavailable.' }, { status: 503 })
   const bookedByDateAndZone = new Map<string, number>()
   const bookedByDateTotal = new Map<string, number>()
   for (const row of activeOrdersForDates ?? []) {
@@ -222,7 +251,7 @@ export async function POST(request: Request) {
     deliveryData.capacityOverrides,
     bookedByDateAndZone,
     bookedByDateTotal,
-    locality?.id
+    locality?.id,
   )
   if (!availableDates.includes(deliveryDate)) {
     return NextResponse.json({ error: 'The selected delivery date is no longer available.' }, { status: 400 })
@@ -236,7 +265,6 @@ export async function POST(request: Request) {
     gross_grams: number
     unit_price_paise: number
     quantity: number
-    variantStockGrams: number
   }> = []
 
   let subtotalPaise = 0
@@ -247,33 +275,44 @@ export async function POST(request: Request) {
     if (!Number.isInteger(qty) || qty < 1 || qty > 99 || !Number.isInteger(grams) || grams <= 0) {
       return NextResponse.json({ error: 'Invalid quantity or weight selection.' }, { status: 400 })
     }
-    const product = catalogData.products.find(p => p.id === reqItem.productId || p.slug === reqItem.productId)
+    const product = catalogData.products.find(
+      (p) => p.id === reqItem.productId || p.slug === reqItem.productId,
+    )
     if (!product || !product.active || product.archived || !product.inStock) {
-      return NextResponse.json({ error: 'One or more products in your cart are unavailable.' }, { status: 400 })
+      return NextResponse.json(
+        { error: 'One or more products in your cart are unavailable.' },
+        { status: 400 },
+      )
     }
 
     const prepCode = String(reqItem.preparationCode || product.preparationCodes[0] || 'whole')
-    const prepOption = catalogData.preparationOptions.find(p => p.code === prepCode)
+    const prepOption = catalogData.preparationOptions.find((p) => p.code === prepCode)
     if (!prepOption?.active || !product.preparationCodes.includes(prepCode)) {
-      return NextResponse.json({ error: `Invalid preparation selection for ${product.nameEn}.` }, { status: 400 })
+      return NextResponse.json(
+        { error: `Invalid preparation selection for ${product.nameEn}.` },
+        { status: 400 },
+      )
     }
     const prepChargePaise =
       prepOption?.chargeType === 'fixed'
         ? prepOption.chargePaise
         : prepOption?.chargeType === 'per_kg'
-        ? Math.round((prepOption.chargePaise * grams) / 1000)
-        : 0
+          ? Math.round((prepOption.chargePaise * grams) / 1000)
+          : 0
 
-    const variant = product.variants.find(v => v.grams === grams && v.active)
+    const variant = product.variants.find((v) => v.grams === grams && v.active)
     if (!variant) {
-      return NextResponse.json({ error: `${grams}g weight is not available for ${product.nameEn}.` }, { status: 400 })
+      return NextResponse.json(
+        { error: `${grams}g weight is not available for ${product.nameEn}.` },
+        { status: 400 },
+      )
     }
 
     const requiredGrams = grams * qty
     if (variant.availableQuantityGrams < requiredGrams) {
       return NextResponse.json(
         { error: `Insufficient stock for ${product.nameEn} (${grams}g).` },
-        { status: 400 }
+        { status: 400 },
       )
     }
 
@@ -282,8 +321,8 @@ export async function POST(request: Request) {
       product.effectivePricePaise > 0
         ? product.effectivePricePaise
         : variant.sellingPricePaise > 0
-        ? variant.sellingPricePaise
-        : product.sellingPricePaise
+          ? variant.sellingPricePaise
+          : product.sellingPricePaise
 
     const baseUnitPaise = priceForWeight(perKgEffective, grams)
     if (baseUnitPaise == null || baseUnitPaise <= 0) {
@@ -308,30 +347,31 @@ export async function POST(request: Request) {
       gross_grams: grams,
       unit_price_paise: unitPricePaise,
       quantity: qty,
-      variantStockGrams: variant.availableQuantityGrams,
     })
   }
 
   if (subtotalPaise < area.minimumOrderPaise) {
     return NextResponse.json(
       { error: `Minimum order for ${area.name} is ₹${Math.round(area.minimumOrderPaise / 100)}.` },
-      { status: 400 }
+      { status: 400 },
     )
   }
 
   // Coupon discount validation
   let discountPaise = 0
   let appliedCouponId: string | null = null
-  const couponCode = String(body.couponCode ?? '').trim().toUpperCase()
+  const couponCode = String(body.couponCode ?? '')
+    .trim()
+    .toUpperCase()
   if (couponCode) {
     const { data: coupon, error: couponErr } = await auth.admin
       .from('coupons')
       .select('*')
-      .ilike('code', couponCode)
+      .eq('code', couponCode)
       .maybeSingle()
 
-    if (couponErr && !isMissingTableError(couponErr)) {
-      return NextResponse.json({ error: couponErr.message }, { status: 500 })
+    if (couponErr) {
+      return NextResponse.json({ error: 'Coupon validation unavailable.' }, { status: 500 })
     }
     if (coupon && coupon.active) {
       const now = Date.now()
@@ -342,14 +382,18 @@ export async function POST(request: Request) {
         subtotalPaise >= (coupon.minimum_order_paise ?? 0)
 
       if (!validWindow) {
-        return NextResponse.json({ error: 'Applied coupon is no longer valid for this order.' }, { status: 400 })
+        return NextResponse.json(
+          { error: 'Applied coupon is no longer valid for this order.' },
+          { status: 400 },
+        )
       }
-      const { data: redeemed } = await auth.admin
+      const { data: redeemed, error: redemptionError } = await auth.admin
         .from('coupon_redemptions')
         .select('id')
         .eq('coupon_id', coupon.id)
         .eq('customer_id', auth.user.id)
         .maybeSingle()
+      if (redemptionError) return NextResponse.json({ error: 'Coupon lookup unavailable.' }, { status: 503 })
       if (redeemed) {
         return NextResponse.json({ error: 'You have already used this coupon.' }, { status: 400 })
       }
@@ -369,19 +413,9 @@ export async function POST(request: Request) {
   const deliveryFeePaise = qualifiesFreeDelivery ? 0 : area.deliveryFeePaise
   const totalPaise = netAfterDiscount + deliveryFeePaise
 
-  // Ensure profile exists and update full_name & mobile
-  await auth.admin.from('profiles').upsert(
-    {
-      id: auth.user.id,
-      full_name: customerName,
-      mobile_e164: mobile,
-      updated_at: new Date().toISOString(),
-    },
-    { onConflict: 'id' }
-  )
-
-  // Resolve or create customer_address
-  let addressId = body.addressId?.trim()
+  let addressVersion
+  let newAddress
+  const addressId = String(body.addressId ?? '').trim()
   let addressFields = body.address
   if (addressId) {
     const { data: existingAddr } = await auth.admin
@@ -390,10 +424,26 @@ export async function POST(request: Request) {
       .eq('id', addressId)
       .eq('customer_id', auth.user.id)
       .maybeSingle()
-    if (!existingAddr || existingAddr.pin !== area.pin || existingAddr.service_area_id !== area.id || (locality && existingAddr.locality !== locality.name)) return NextResponse.json({error:'Select an address in this locality.'},{status:400})
-    if (existingAddr.latitude != null && (Number(existingAddr.latitude)!==body.latitude || Number(existingAddr.longitude)!==body.longitude)) return NextResponse.json({error:'Confirm the pin for this saved address.'},{status:400})
-    addressFields={house:existingAddr.house_no ?? existingAddr.address_line,building:existingAddr.building,street:existingAddr.street,landmark:existingAddr.landmark,instructions:existingAddr.instructions}
-
+    if (
+      !existingAddr ||
+      existingAddr.pin !== area.pin ||
+      existingAddr.service_area_id !== area.id ||
+      (locality && existingAddr.locality !== locality.name)
+    )
+      return NextResponse.json({ error: 'Select an address in this locality.' }, { status: 400 })
+    if (
+      existingAddr.latitude != null &&
+      (Number(existingAddr.latitude) !== body.latitude || Number(existingAddr.longitude) !== body.longitude)
+    )
+      return NextResponse.json({ error: 'Confirm the pin for this saved address.' }, { status: 400 })
+    addressVersion = existingAddr.updated_at
+    addressFields = {
+      house: existingAddr.house_no ?? existingAddr.address_line,
+      building: existingAddr.building,
+      street: existingAddr.street,
+      landmark: existingAddr.landmark,
+      instructions: existingAddr.instructions,
+    }
   }
 
   if (!addressId) {
@@ -409,169 +459,122 @@ export async function POST(request: Request) {
       .filter(Boolean)
       .join(', ')
 
-    const { data: createdAddr, error: addrErr } = await auth.admin
-      .from('customer_addresses')
-      .insert({
-        customer_id: auth.user.id,
-        label: 'Home', latitude: body.latitude, longitude: body.longitude,
-        gps_accuracy: Number.isFinite(body.gpsAccuracy) ? body.gpsAccuracy : null, confirmed_locality_key: locality?.id, location_confirmed_at: new Date().toISOString(),
-        address_line: addressLine,
-        locality: locality?.name ?? body.localityName ?? area.name,
-        pin: area.pin,
-        service_area_id: area.id,
-        is_default: false,
-      })
-      .select('id')
-      .single()
-
-    if (addrErr || !createdAddr) {
-      return NextResponse.json({ error: addrErr?.message ?? 'Could not save delivery address.' }, { status: 500 })
+    newAddress = {
+      customer_id: auth.user.id,
+      label: 'Home',
+      latitude: body.latitude,
+      longitude: body.longitude,
+      gps_accuracy: Number.isFinite(body.gpsAccuracy) ? body.gpsAccuracy : null,
+      confirmed_locality_key: locality?.id,
+      location_confirmed_at: new Date().toISOString(),
+      address_line: addressLine,
+      locality: locality?.name ?? body.localityName ?? area.name,
+      pin: area.pin,
+      service_area_id: area.id,
+      is_default: false,
     }
-    addressId = createdAddr.id
   }
 
-  const slotStart = area.windowStart ?? deliveryData.operating.deliveryStart ?? '07:00'
-  const slotEnd = area.windowEnd ?? deliveryData.operating.deliveryEnd ?? '11:00'
+  const slotStart = (area.windowStart ?? deliveryData.operating.deliveryStart ?? '07:00').slice(0, 5)
+  const slotEnd = (area.windowEnd ?? deliveryData.operating.deliveryEnd ?? '11:00').slice(0, 5)
   const deliveryWindow = `[${deliveryDate}T${slotStart}:00+05:30,${deliveryDate}T${slotEnd}:00+05:30]`
   const reference = `TM-${new Date().toISOString().slice(2, 10).replaceAll('-', '')}-${Math.random()
     .toString(36)
     .slice(2, 7)
     .toUpperCase()}`
 
-  const orderStatus = paymentMethod === 'online' ? 'confirmed' : 'confirmed'
-  const paymentStatus = paymentMethod === 'online' ? 'authorized' : 'pending'
-
-  const { data: orderRow, error: orderErr } = await auth.admin
-    .from('orders')
-    .insert({
-      reference,
-      customer_id: auth.user.id,
-      address_id: addressId,
-      service_area_id: area.id,
-      delivery_date: deliveryDate,
-      delivery_window: deliveryWindow,
-      delivery_latitude: body.latitude, delivery_longitude: body.longitude, delivery_pincode: area.pin,
-      delivery_address_snapshot: {...addressFields, area: locality?.name ?? area.name,
-        pin: area.pin, city: area.city, state: area.state, customerName: body.customerName, phone: body.phone, paymentMethod},
-
-      status: orderStatus,
-      payment_status: paymentStatus,
-      subtotal_paise: subtotalPaise,
-      discount_paise: discountPaise,
-      delivery_fee_paise: deliveryFeePaise,
-      total_paise: totalPaise,
-      idempotency_key: idempotencyKey,
-    })
-    .select('*')
-    .single()
-
-  if (orderErr || !orderRow) {
-    return NextResponse.json({ error: orderErr?.message ?? 'Could not create order.' }, { status: 500 })
-  }
-
-  // Insert order items, status history, capacity reservation, payment, and update variant stock
-  const { error: itemsErr } = await auth.admin.from('order_items').insert(
-    orderItemsPayload.map(item => ({
-      order_id: orderRow.id,
-      product_id: item.product_id,
-      variant_id: item.variant_id,
-      preparation: item.preparation,
-      gross_grams: item.gross_grams,
-      unit_price_paise: item.unit_price_paise,
-      quantity: item.quantity,
-    }))
-  )
-
-  if (itemsErr) {
-    return NextResponse.json({ error: itemsErr.message }, { status: 500 })
-  }
-
-  await Promise.all([
-    auth.admin.from('order_status_history').insert({
-      order_id: orderRow.id,
-      from_status: null,
-      to_status: orderStatus,
-      actor_id: auth.user.id,
-      note: couponCode ? `Order placed (coupon ${couponCode})` : 'Order placed via storefront',
-    }),
-    auth.admin.from('capacity_reservations').insert({
-      service_area_id: area.id,
-      delivery_date: deliveryDate,
-      order_id: orderRow.id,
-    }),
-    auth.admin.from('payments').insert({
-      order_id: orderRow.id,
-      provider: paymentMethod === 'online' ? 'upi_manual' : 'cod',
-      provider_payment_id: body.paymentReference?.trim() || null,
-      amount_paise: totalPaise,
-      status: paymentStatus,
-    }),
-    ...orderItemsPayload.map(item =>
-      auth.admin
-        .from('product_variants')
-        .update({
-          available_quantity_grams: Math.max(0, item.variantStockGrams - item.gross_grams * item.quantity),
-        })
-        .eq('id', item.variant_id)
-    ),
-  ])
-
-  if (appliedCouponId) {
-    await auth.admin.from('coupon_redemptions').insert({
-      coupon_id: appliedCouponId,
-      customer_id: auth.user.id,
-      order_id: orderRow.id,
-    })
-    const { data: couponRow } = await auth.admin
-      .from('coupons')
-      .select('redeemed_count')
-      .eq('id', appliedCouponId)
-      .maybeSingle()
-    await auth.admin
-      .from('coupons')
-      .update({ redeemed_count: (couponRow?.redeemed_count ?? 0) + 1 })
-      .eq('id', appliedCouponId)
-  }
-
-  // Record notification if notifications table exists
-  const notifRes = await auth.admin.from('notifications').insert({
-    customer_id: auth.user.id,
-    channel: 'web',
-    template: 'order_confirmed',
-    payload: {
-      title: `Order ${reference} confirmed`,
-      message: `Your order of ₹${Math.round(totalPaise / 100)} is scheduled for ${deliveryDate}.`,
-      order_id: orderRow.id,
-    },
-    status: 'sent',
-    sent_at: new Date().toISOString(),
-  })
-  if (notifRes.error && !isMissingTableError(notifRes.error)) {
-    // Non-fatal
-  }
-
-  // Clear persistent cart items after successful order placement
-  try {
-    await auth.admin.from('cart_items').delete().eq('customer_id', auth.user.id)
-  } catch {
-    // Non-fatal if cart_items migration is pending
-  }
-
-  await writeAuditLog(auth.admin, auth.user.id, 'order.created', 'orders', orderRow.id, {
+  const quote = {
     reference,
-    totalPaise,
-    deliveryDate,
-    serviceAreaId: area.id,
-  })
+    customer_id: auth.user.id,
+    address_id: addressId || null,
+    address_version: addressVersion,
+    service_area_id: area.id,
+    delivery_date: deliveryDate,
+    delivery_window: deliveryWindow,
+    delivery_latitude: body.latitude,
+    delivery_longitude: body.longitude,
+    delivery_pincode: area.pin,
+    delivery_address_snapshot: {
+      ...addressFields,
+      area: locality?.name ?? area.name,
+      pin: area.pin,
+      city: area.city,
+      state: area.state,
+      customerName: body.customerName,
+      phone: body.phone,
+      paymentMethod,
+    },
 
+    status: 'confirmed',
+    payment_status: 'pending',
+    subtotal_paise: subtotalPaise,
+    discount_paise: discountPaise,
+    delivery_fee_paise: deliveryFeePaise,
+    total_paise: totalPaise,
+    idempotency_key: idempotencyKey,
+  }
+  const zoneLimit =
+    deliveryData.capacityOverrides.find((o) => o.zoneId === area.id && o.date === deliveryDate)?.limit ??
+    area.dailyCapacity
+  const { data: receipt, error: checkoutError } = await auth.admin.rpc('checkout_cod', {
+    customer: auth.user.id,
+    expected_revision: revision,
+    quote,
+    lines: orderItemsPayload,
+    new_address: newAddress ?? null,
+    coupon: appliedCouponId,
+    zone_limit: zoneLimit,
+    day_limit: deliveryData.operating.dailyCapacity,
+    full_name_input: customerName,
+    mobile_input: mobile,
+    minimum_input: area.minimumOrderPaise,
+    free_input: area.freeDeliveryAbovePaise ?? null,
+  })
+  if (checkoutError || !receipt?.id) {
+    console.error('Checkout failed', checkoutError?.code)
+    return NextResponse.json(
+      { error: 'Could not confirm checkout. Check My Orders and refresh availability.' },
+      { status: 409 },
+    )
+  }
+  const orderRow = receipt
+  if (!receipt.replayed) {
+    const notifRes = await auth.admin.from('notifications').insert({
+      customer_id: auth.user.id,
+      channel: 'web',
+      template: 'order_confirmed',
+      payload: {
+        title: `Order ${reference} confirmed`,
+        message: `Your order of ₹${Math.round(totalPaise / 100)} is scheduled for ${deliveryDate}.`,
+        order_id: orderRow.id,
+      },
+      status: 'sent',
+      sent_at: new Date().toISOString(),
+    })
+    if (notifRes.error && !isMissingTableError(notifRes.error)) {
+      // Non-fatal
+    }
+
+    // Clear persistent cart items after successful order placement
+    try {
+      await auth.admin.from('cart_items').delete().eq('customer_id', auth.user.id)
+    } catch {
+      // Non-fatal if cart_items migration is pending
+    }
+
+    await writeAuditLog(auth.admin, auth.user.id, 'order.created', 'orders', orderRow.id, {
+      reference,
+      totalPaise,
+      deliveryDate,
+      serviceAreaId: area.id,
+    })
+  }
   const { data: hydrated } = await auth.admin
     .from('orders')
     .select(orderDetailsSelect)
     .eq('id', orderRow.id)
     .single()
 
-  return NextResponse.json(
-    { order: mapOrderRow((hydrated ?? orderRow) as Record<string, unknown>) },
-    { status: 201 }
-  )
+  if (!hydrated) return NextResponse.json({ error: 'Check My Orders for confirmation.' }, { status: 503 })
+  return NextResponse.json({ order: mapOrderRow(hydrated as Record<string, unknown>) }, { status: 201 })
 }

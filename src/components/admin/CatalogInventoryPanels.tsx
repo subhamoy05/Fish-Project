@@ -1,5 +1,7 @@
 'use client'
 
+import { StoreImage } from '@/components/shared/StoreImage'
+import { UploadProgress, BusyLabel } from '@/components/loading'
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
@@ -179,9 +181,9 @@ export function CategoryPanel({
                 onChange={e => setEditing({ ...editing, imagePath: e.target.value })}
               />
               <label className="btn secondary" style={{ cursor: 'pointer' }}>
-                <Upload size={16} /> {uploading ? 'Uploading…' : 'Upload'}
+                <Upload size={16} /> {uploading ? <UploadProgress /> : 'Upload'}
                 <input
-                  type="file"
+                  type="file" disabled={uploading}
                   accept="image/webp,image/png,image/jpeg,image/avif"
                   hidden
                   onChange={e => {
@@ -217,7 +219,7 @@ export function CategoryPanel({
               Cancel
             </button>
             <button type="submit" className="btn primary" disabled={saving}>
-              {saving ? 'Saving…' : 'Save Category'}
+              <BusyLabel busy={saving}>Save Category</BusyLabel>
             </button>
           </div>
         </form>
@@ -241,7 +243,7 @@ export function CategoryPanel({
                 <tr key={cat.id}>
                   <td>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <img
+                      <StoreImage
                         src={resolveProductImageSrc(cat.imagePath, cat.slug)}
                         alt=""
                         style={{ width: 38, height: 32, objectFit: 'cover', borderRadius: 6 }}
@@ -466,7 +468,7 @@ function InventoryRow({
           disabled={saving}
           onClick={() => void onSavePrice(product.id, sell, buy)}
         >
-          {saving ? '…' : 'Update Price'}
+          <BusyLabel busy={saving}>Update Price</BusyLabel>
         </button>
       </td>
     </tr>

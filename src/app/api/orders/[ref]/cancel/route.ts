@@ -35,7 +35,7 @@ export async function POST(request: Request, context: { params: Promise<{ ref: s
     .maybeSingle()
 
   if (findErr || !order) {
-    return NextResponse.json({ error: findErr?.message ?? 'Order not found.' }, { status: 404 })
+    return NextResponse.json({ error: 'Order not found.' }, { status: 404 })
   }
 
   if (!isStaff && order.customer_id !== auth.user.id) {
@@ -81,57 +81,16 @@ export async function POST(request: Request, context: { params: Promise<{ ref: s
   }
 
   const isPaidOnline = order.payment_status === 'paid'
-  let refundStatus: RefundStatus = isPaidOnline ? 'pending' : 'none'
+  const refundStatus: RefundStatus = isPaidOnline ? 'pending' : 'none'
   const refundAmountPaise = isPaidOnline ? Number(order.total_paise ?? 0) : 0
-  let providerRefundId: string | null = null
-  let refundFailureReason: string | null = null
-  const paidPayment = Array.isArray(order.payments)
-    ? order.payments.find((p: Record<string, unknown>) => p.provider === 'razorpay' && p.provider_payment_id)
-    : null
-
-  // Attempt Razorpay refund if paid online and credentials are configured
-  if (isPaidOnline && refundAmountPaise > 0) {
-    const razorpayKeyId = process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID?.trim() || process.env.RAZORPAY_KEY_ID?.trim()
-    const razorpaySecret = process.env.RAZORPAY_KEY_SECRET?.trim()
-
-    if (razorpayKeyId && razorpaySecret && paidPayment?.provider_payment_id) {
-      try {
-        const authToken = Buffer.from(`${razorpayKeyId}:${razorpaySecret}`).toString('base64')
-        const rpRes = await fetch(
-          `https://api.razorpay.com/v1/payments/${encodeURIComponent(String(paidPayment.provider_payment_id))}/refund`,
-          {
-            method: 'POST',
-            headers: {
-              Authorization: `Basic ${authToken}`,
-              'Content-Type': 'application/json',
-            },
-            body: JSON.stringify({
-              amount: refundAmountPaise,
-              notes: { order_reference: order.reference, reason: validation.reason },
-            }),
-          }
-        )
-        const rpJson = (await rpRes.json().catch(() => ({}))) as { id?: string; error?: { description?: string } }
-        if (rpRes.ok) {
-          refundStatus = 'processing'
-          providerRefundId = rpJson.id ?? null
-        } else {
-          refundStatus = 'failed'
-          refundFailureReason = rpJson.error?.description ?? 'Payment gateway refund initiation failed.'
-        }
-      } catch {
-        refundStatus = 'failed'
-        refundFailureReason = 'Network error while contacting payment gateway.'
-      }
-    }
-  }
-
+  // Queue reconciliation inside the cancellation transaction.
   const actorRole = isStaff ? (auth.roles.includes('super_admin') ? 'super_admin' : 'admin') : 'customer'
   const internalAdminNote = isStaff ? (body.internalAdminNote?.trim() || null) : null
   const idempotencyKey = body.idempotencyKey?.trim() || null
 
   // Execute atomic cancellation via RPC
-  const { data: rpcResult, error: rpcErr } = await auth.admin.rpc('cancel_order_atomic', {
+  const { data: rpcResult, error: rpcErr } = await auth.admin.rpc('cancel_checkout', {
+    expected_status:order.status, expected_payment:order.payment_status,
     p_order_id: order.id,
     p_actor_id: auth.user.id,
     p_reason: validation.reason,
@@ -144,60 +103,12 @@ export async function POST(request: Request, context: { params: Promise<{ ref: s
   })
 
   if (rpcErr) {
-    // Fallback if migration RPC is not yet applied: optimistic lock update on status
-    const nowIso = new Date().toISOString()
-    const { data: updated, error: updErr } = await auth.admin
-      .from('orders')
-      .update({ status: 'cancelled', updated_at: nowIso })
-      .eq('id', order.id)
-      .eq('status', order.status)
-      .select('id')
-      .maybeSingle()
-
-    if (updErr || !updated) {
-      return NextResponse.json(
-        { error: updErr?.message ?? 'Order status changed concurrently. Please refresh and try again.' },
-        { status: 409 }
-      )
-    }
-
-    await auth.admin.from('order_status_history').insert({
-      order_id: order.id,
-      from_status: order.status,
-      to_status: 'cancelled',
-      actor_id: auth.user.id,
-      note: validation.note ? `${validation.reason} — ${validation.note}` : validation.reason,
-    })
-
-    await auth.admin
-      .from('capacity_reservations')
-      .update({ status: 'released', updated_at: nowIso })
-      .eq('order_id', order.id)
+    return NextResponse.json({error:'Cancellation unavailable. Please retry.'},{status:503})
   } else if (rpcResult && rpcResult.ok === false) {
     return NextResponse.json(
       { error: String(rpcResult.error ?? 'Unable to cancel order.') },
       { status: Number(rpcResult.code ?? 409) }
     )
-  }
-
-  if (isPaidOnline && refundAmountPaise > 0) {
-    await auth.admin
-      .from('refund_transactions')
-      .insert({
-        order_id: order.id,
-        order_reference: order.reference,
-        payment_id: paidPayment?.id ?? null,
-        provider_payment_id: paidPayment?.provider_payment_id ?? null,
-        payment_gateway: paidPayment?.provider ?? 'razorpay',
-        refund_amount_paise: refundAmountPaise,
-        currency: 'INR',
-        refund_status: refundStatus,
-        provider_refund_id: providerRefundId,
-        idempotency_key: idempotencyKey ? `refund_${idempotencyKey}` : null,
-        failure_reason: refundFailureReason,
-        processed_by: auth.user.id,
-      })
-      .then(() => undefined, () => undefined)
   }
 
   await writeAuditLog(auth.admin, auth.user.id, isStaff ? 'admin.order.cancel' : 'customer.order.cancel', 'orders', order.id, {

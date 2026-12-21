@@ -1,6 +1,9 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { StoreImage } from '@/components/shared/StoreImage'
+import { timedFetch } from '@/lib/timed-fetch'
+import { ButtonLoader, UploadProgress, BusyLabel, AuthLoader } from '@/components/loading'
+import { useEffect, useEffectEvent, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import {
@@ -77,6 +80,7 @@ export function CustomerAuthFlow({
   const [notice, setNotice] = useState('')
 
   // Check if already logged in and whether profile is complete
+  const notifyAuthenticated = useEffectEvent(() => onAuthenticated?.())
   useEffect(() => {
     const supabase = supabaseBrowser()
     if (!supabase) return
@@ -91,7 +95,7 @@ export function CustomerAuthFlow({
         }
         return
       }
-      const res = await fetch('/api/customer/account?next='+encodeURIComponent(safeNext), {
+      const res = await timedFetch('/api/customer/account?next='+encodeURIComponent(safeNext), {
         headers: { Authorization: `Bearer ${session.access_token}` },
       })
       if (!active) return
@@ -112,21 +116,23 @@ export function CustomerAuthFlow({
         setAvatarUrl(data.profile?.avatar_url ?? null)
         setStep('complete_profile')
       } else if (forceComplete || !compact) {
-        await onAuthenticated?.()
+        await notifyAuthenticated()
         router.replace(data.destination)
       }
-    })()
+    })().catch(() => {
+      if (active) setError('Account unavailable. Reload to retry.')
+    })
     return () => {
       active = false
     }
-  }, [forceComplete, initialMode, router, safeNext])
+  }, [compact, forceComplete, initialMode, router, safeNext])
 
   async function finishLogin(accessToken?: string) {
     const supabase = supabaseBrowser()
     const token =
       accessToken ?? (supabase ? (await supabase.auth.getSession()).data.session?.access_token : undefined)
     if (token) {
-      const res = await fetch('/api/customer/account?next='+encodeURIComponent(safeNext), {
+      const res = await timedFetch('/api/customer/account?next='+encodeURIComponent(safeNext), {
         headers: { Authorization: `Bearer ${token}` },
       })
       if (!res.ok) return setError('Account unavailable. Reload to retry.')
@@ -155,6 +161,7 @@ export function CustomerAuthFlow({
     router.push(/^\/(admin|delivery|super-admin|login|register|auth|api)/.test(safeNext)?'/':safeNext)
   }
 
+  const [google,setGoogle] = useState(false)
   async function handleGoogleLogin() {
     setError('')
     const supabase = supabaseBrowser()
@@ -162,6 +169,7 @@ export function CustomerAuthFlow({
       setError('Authentication is not configured.')
       return
     }
+    setGoogle(true)
     setBusy(true)
     try {
       const redirectTo = `${window.location.origin}/auth/callback?next=${encodeURIComponent(safeNext)}`
@@ -172,6 +180,8 @@ export function CustomerAuthFlow({
       if (oauthErr) throw oauthErr
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Google sign-in failed.')
+    } finally {
+      setGoogle(false)
       setBusy(false)
     }
   }
@@ -220,7 +230,7 @@ export function CustomerAuthFlow({
         })
         if (signUpErr) throw signUpErr
         if (data.session) {
-          await fetch('/api/customer/account', {
+          await timedFetch('/api/customer/account', {
             method: 'PATCH',
             headers: {
               'Content-Type': 'application/json',
@@ -343,7 +353,7 @@ export function CustomerAuthFlow({
         throw new Error('Your session expired. Please sign in again to complete your profile.')
       }
 
-      const res = await fetch('/api/customer/account', {
+      const res = await timedFetch('/api/customer/account', {
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json',
@@ -362,7 +372,7 @@ export function CustomerAuthFlow({
 
       // Save optional initial delivery address if provided
       if (addrHouse.trim() && addrStreet.trim() && /^\d{6}$/.test(addrPin.trim())) {
-        await fetch('/api/customer/addresses', {
+        await timedFetch('/api/customer/addresses', {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -457,7 +467,7 @@ export function CustomerAuthFlow({
                   d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"
                 />
               </svg>
-              Continue with Google
+              {google ? <AuthLoader /> : 'Continue with Google'}
             </button>
 
             <div className="auth-divider">
@@ -560,7 +570,7 @@ export function CustomerAuthFlow({
                     onChange={e => setTermsAccepted(e.target.checked)}
                   />
                   <span>
-                    I agree to the RojFresh Terms of Service and Privacy Policy.
+                    I agree to the RojFresh <a className="underline" href="/policies/terms" target="_blank" rel="noopener noreferrer">Terms and Conditions</a> and <a className="underline" href="/policies/privacy" target="_blank" rel="noopener noreferrer">Privacy Policy</a>.
                   </span>
                 </label>
               )}
@@ -584,7 +594,7 @@ export function CustomerAuthFlow({
               <button className="btn secondary full auth-submit" disabled={busy}>
                 <Mail size={16} />{' '}
                 {busy
-                  ? 'Please wait…'
+                  ? <ButtonLoader />
                   : emailMode === 'signin'
                   ? 'Sign In with Email'
                   : 'Create Account'}
@@ -629,7 +639,7 @@ export function CustomerAuthFlow({
               />
             </label>
             <button className="btn primary full auth-submit" disabled={busy}>
-              {busy ? 'Sending link…' : 'Send Password Reset Link'}
+              <BusyLabel busy={busy}>Send Password Reset Link</BusyLabel>
             </button>
             <button
               type="button"
@@ -656,16 +666,16 @@ export function CustomerAuthFlow({
             <div className="avatar-upload-row">
               <div className="avatar-preview">
                 {avatarUrl ? (
-                  <img src={avatarUrl} alt="Profile preview" />
+                  <StoreImage src={avatarUrl} alt="Profile preview" />
                 ) : (
                   <UserRound size={26} />
                 )}
               </div>
               <label className="btn secondary">
                 <Camera size={15} />
-                {avatarUploading ? 'Uploading…' : 'Add Photo (Optional)'}
+                {avatarUploading ? <UploadProgress /> : 'Add Photo (Optional)'}
                 <input
-                  type="file"
+                  type="file" disabled={avatarUploading}
                   accept="image/*"
                   hidden
                   onChange={e => {
@@ -762,12 +772,12 @@ export function CustomerAuthFlow({
                 onChange={e => setTermsAccepted(e.target.checked)}
               />
               <span>
-                I accept the RojFresh Terms of Service and Privacy Policy.
+                I accept the RojFresh <a className="underline" href="/policies/terms" target="_blank" rel="noopener noreferrer">Terms and Conditions</a> and <a className="underline" href="/policies/privacy" target="_blank" rel="noopener noreferrer">Privacy Policy</a>.
               </span>
             </label>
 
             <button className="btn primary full auth-submit" disabled={busy || avatarUploading}>
-              <Sparkles size={16} /> {busy ? 'Saving profile…' : 'Save & Continue'}
+              <Sparkles size={16} /> <BusyLabel busy={busy}>Save & Continue</BusyLabel>
             </button>
           </motion.form>
         )}
@@ -783,8 +793,8 @@ export function CustomerAuthFlow({
     <section className="wrap auth-page">
       <div className="auth-split">
         <div className="auth-visual">
-          <img
-            src="/fish/market.webp"
+          <StoreImage
+            width={960} height={720} sizes="50vw" src="/fish/market.webp"
             alt="Fresh morning catch on crushed ice at the Kolkata fish market"
           />
           <div className="auth-visual-caption">

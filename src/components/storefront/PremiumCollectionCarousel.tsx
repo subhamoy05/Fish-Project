@@ -1,5 +1,6 @@
 'use client'
 
+import { StoreImage } from '@/components/shared/StoreImage'
 import { useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, Pause, Play } from 'lucide-react'
 import { useAnimationVisibility } from './useAnimationVisibility'
@@ -96,7 +97,7 @@ export function PremiumCollectionCarousel({ collections }: PremiumCollectionCaro
             className="group relative w-72 shrink-0 overflow-hidden rounded-xl border border-[#DCE7F0] bg-white text-left transition hover:border-[#0066CC]"
           >
             <div className="h-44 w-full overflow-hidden bg-[#F5F8FC]">
-              <img
+              <StoreImage
                 src={item.imageSrc}
                 alt={item.imageAlt}
                 width={320}

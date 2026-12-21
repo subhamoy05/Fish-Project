@@ -1,5 +1,6 @@
 'use client'
 
+import { BusyLabel, ButtonLoader, DashboardSkeleton } from '@/components/loading'
 import { useCallback, useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
@@ -21,8 +22,11 @@ export function ComboPacksPanel({
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
+  const [saving,setSaving] = useState(false)
+  const [removing,setRemoving] = useState('')
   const load = useCallback(async () => {
     setLoading(true)
+    setError('')
     try {
       const res = await adminFetch<{ combos: ComboPackRecord[] }>(supabase, '/api/admin/combos')
       setCombos(res.combos)
@@ -42,7 +46,8 @@ export function ComboPacksPanel({
 
   async function save(e: FormEvent) {
     e.preventDefault()
-    if (!editing) return
+    if (!editing || saving) return
+    setSaving(true)
     setError('')
     try {
       const res = await adminFetch<{ combos: ComboPackRecord[] }>(supabase, '/api/admin/combos', {
@@ -54,6 +59,8 @@ export function ComboPacksPanel({
       notify('Combo pack saved')
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not save combo pack.')
+    } finally {
+      setSaving(false)
     }
   }
 
@@ -222,14 +229,14 @@ export function ComboPacksPanel({
             <button type="button" className="btn secondary" onClick={() => setEditing(null)}>
               Cancel
             </button>
-            <button type="submit" className="btn primary">
-              Save Combo
+            <button type="submit" className="btn primary" disabled={saving}>
+              <BusyLabel busy={saving}>Save Combo</BusyLabel>
             </button>
           </div>
         </form>
       )}
-      {loading ? (
-        <p>Loading combo packs…</p>
+      {loading && !combos.length ? (
+        <DashboardSkeleton orders />
       ) : (
         <div className="table-scroller">
           <table>
@@ -260,7 +267,11 @@ export function ComboPacksPanel({
                       <button
                         type="button"
                         className="btn secondary"
+                        disabled={!!removing}
                         onClick={async () => {
+                          setRemoving(c.id)
+                          setError("")
+                          try {
                           const res = await adminFetch<{ combos: ComboPackRecord[] }>(
                             supabase,
                             `/api/admin/combos?id=${encodeURIComponent(c.id)}`,
@@ -268,9 +279,14 @@ export function ComboPacksPanel({
                           )
                           setCombos(res.combos)
                           notify('Combo removed')
+                          } catch {
+                            setError('Could not confirm removal. Refresh to check.')
+                          } finally {
+                            setRemoving('')
+                          }
                         }}
                       >
-                        <Trash2 size={14} />
+                        {removing === c.id ? <ButtonLoader /> : <Trash2 size={14} />}
                       </button>
                     </div>
                   </td>

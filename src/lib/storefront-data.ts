@@ -20,7 +20,7 @@ import type {
   LiveProduct,
   LiveVariant,
   ProductMetadataOverride,
-  ReviewRecord,
+
   ServiceAreaRecord,
 } from './platform-types'
 import { isMissingTableError, readBusinessSetting } from './supabase-server'
@@ -264,15 +264,15 @@ export async function loadCatalogDataset(admin: SupabaseClient, includeInactive 
   return { categories, products, preparationOptions: prepOptions }
 }
 
-export async function loadDeliveryDataset(admin: SupabaseClient, includeInactive = false) {
+export async function loadDeliveryDataset(admin: SupabaseClient, includeInactive = false, config?: {delivery_extras?:Partial<DeliveryExtras>;operating_settings?:Partial<typeof defaultOperatingSettings>}) {
   const [areasRes, extras, operating] = await Promise.all([
     admin.from('service_areas').select('*').order('name', { ascending: true }),
-    readBusinessSetting<DeliveryExtras>(admin, 'delivery_extras', {
+    config ? {localities:[],closures:[],capacityOverrides:[],...config.delivery_extras} : readBusinessSetting<DeliveryExtras>(admin, 'delivery_extras', {
       localities: [],
       closures: [],
       capacityOverrides: [],
     }),
-    readBusinessSetting(admin, 'operating_settings', defaultOperatingSettings),
+    config ? {...defaultOperatingSettings,...config.operating_settings} : readBusinessSetting(admin, 'operating_settings', defaultOperatingSettings),
   ])
 
   if (areasRes.error) {
@@ -348,36 +348,9 @@ export async function loadStorefrontDataset(admin: SupabaseClient) {
     .gte('delivery_date', today)
     .neq('status', 'cancelled')
 
-  // Load published reviews if migration 0003 is present
-  let reviews: ReviewRecord[] = []
-  const reviewsRes = await admin
-    .from('reviews')
-    .select('id, product_id, customer_id, rating, body, verified, published, created_at, profiles(full_name), products(name)')
-    .eq('published', true)
-    .order('created_at', { ascending: false })
-    .limit(20)
-
-  if (!reviewsRes.error && reviewsRes.data) {
-    reviews = reviewsRes.data.map(row => {
-      const profile = Array.isArray(row.profiles) ? row.profiles[0] : row.profiles
-      const prod = Array.isArray(row.products) ? row.products[0] : row.products
-      return {
-        id: row.id,
-        productId: row.product_id,
-        productName: (prod as { name?: { en?: string } } | null)?.name?.en ?? '',
-        customerId: row.customer_id,
-        customerName: (profile as { full_name?: string } | null)?.full_name ?? 'Verified Customer',
-        rating: row.rating,
-        body: row.body,
-        verified: !!row.verified,
-        published: !!row.published,
-        createdAt: row.created_at,
-      }
-    })
-  } else if (reviewsRes.error && !isMissingTableError(reviewsRes.error)) {
-    throw new Error(reviewsRes.error.message)
-  }
-
+  const ratings = featureFlags.reviewsEnabled
+    ? (await admin.from('product_ratings').select('product_id,average')).data : []
+  const averages = new Map(ratings?.map(row => [row.product_id, row.average]))
   // Load active public coupons if migration 0003 is present
   let publicCoupons: CouponRecord[] = []
   const couponsRes = await admin
@@ -433,7 +406,7 @@ export async function loadStorefrontDataset(admin: SupabaseClient) {
 
   return {
     categories: catalogData.categories,
-    products: publicProducts,
+    products: publicProducts.map(p => ({ ...p, averageRating: averages.get(p.id), reviewsEnabled: featureFlags.reviewsEnabled })),
     combos: combos.filter(c => c.active && c.items.length > 0 && c.sellingPricePaise > 0),
     preparationOptions: catalogData.preparationOptions,
     delivery: {
@@ -453,9 +426,9 @@ export async function loadStorefrontDataset(admin: SupabaseClient) {
       subtitle: currentBrandText(b.subtitle),
       ctaLabel: currentBrandText(b.ctaLabel),
     })),
-    paymentSettings,
+    paymentSettings: {...paymentSettings, onlineEnabled:false},
     featureFlags,
-    reviews,
+
     publicCoupons,
   }
 }

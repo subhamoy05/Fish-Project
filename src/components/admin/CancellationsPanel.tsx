@@ -1,5 +1,7 @@
 'use client'
 
+import { timedFetch } from '@/lib/timed-fetch'
+import { ButtonLoader, BusyLabel, DashboardSkeleton } from '@/components/loading'
 import { useCallback, useEffect, useState } from 'react'
 import { Download, RefreshCw, Search, ShieldAlert } from 'lucide-react'
 import { ADMIN_CANCELLATION_REASONS, CANCELLATION_REASONS } from '../../lib/cancellation'
@@ -81,7 +83,7 @@ export function CancellationsPanel() {
       if (dateTo) params.set('dateTo', dateTo)
       params.set('page', String(page))
 
-      const res = await fetch(`/api/admin/cancellations?${params.toString()}`, { headers })
+      const res = await timedFetch(`/api/admin/cancellations?${params.toString()}`, { headers })
       const json = await res.json().catch(() => ({}))
       if (!res.ok) throw new Error(json.error || 'Failed to load cancellations')
       setData(json)
@@ -97,30 +99,38 @@ export function CancellationsPanel() {
     return () => window.clearTimeout(request)
   }, [fetchCancellations])
 
+  const [exporting, setExporting] = useState(false)
   async function handleExportCsv() {
-    const supabase = supabaseBrowser()
-    const session = supabase ? (await supabase.auth.getSession()).data.session : null
-    const headers: Record<string, string> = {}
-    if (session?.access_token) headers.Authorization = `Bearer ${session.access_token}`
+    setExporting(true)
+    try {
+      const supabase = supabaseBrowser()
+      const session = supabase ? (await supabase.auth.getSession()).data.session : null
+      const headers: Record<string, string> = {}
+      if (session?.access_token) headers.Authorization = `Bearer ${session.access_token}`
 
-    const params = new URLSearchParams({ format: 'csv' })
-    if (search.trim()) params.set('search', search.trim())
-    if (reason) params.set('reason', reason)
-    if (paymentMethod) params.set('paymentMethod', paymentMethod)
-    if (refundStatus) params.set('refundStatus', refundStatus)
-    if (cancelledBy) params.set('cancelledBy', cancelledBy)
-    if (dateFrom) params.set('dateFrom', dateFrom)
-    if (dateTo) params.set('dateTo', dateTo)
+      const params = new URLSearchParams({ format: 'csv' })
+      if (search.trim()) params.set('search', search.trim())
+      if (reason) params.set('reason', reason)
+      if (paymentMethod) params.set('paymentMethod', paymentMethod)
+      if (refundStatus) params.set('refundStatus', refundStatus)
+      if (cancelledBy) params.set('cancelledBy', cancelledBy)
+      if (dateFrom) params.set('dateFrom', dateFrom)
+      if (dateTo) params.set('dateTo', dateTo)
 
-    const res = await fetch(`/api/admin/cancellations?${params.toString()}`, { headers })
-    if (!res.ok) return
-    const blob = await res.blob()
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = `rojfresh-cancellations.csv`
-    a.click()
-    URL.revokeObjectURL(url)
+      const res = await timedFetch(`/api/admin/cancellations?${params.toString()}`, { headers })
+      if (!res.ok) throw new Error()
+      const blob = await res.blob()
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = `rojfresh-cancellations.csv`
+      a.click()
+      URL.revokeObjectURL(url)
+    } catch {
+      setError('Unable to export cancellations. Try again.')
+    } finally {
+      setExporting(false)
+    }
   }
 
   async function handleMarkRefundCompleted(orderId: string) {
@@ -133,7 +143,7 @@ export function CancellationsPanel() {
       const headers: Record<string, string> = { 'Content-Type': 'application/json' }
       if (session?.access_token) headers.Authorization = `Bearer ${session.access_token}`
 
-      const res = await fetch('/api/admin/cancellations', {
+      const res = await timedFetch('/api/admin/cancellations', {
         method: 'PATCH',
         headers,
         body: JSON.stringify({
@@ -142,9 +152,10 @@ export function CancellationsPanel() {
           providerRefundId: refId.trim(),
         }),
       })
-      if (res.ok) {
-        await fetchCancellations()
-      }
+      if (!res.ok) throw new Error()
+      await fetchCancellations()
+    } catch {
+      setError('Unable to confirm the refund update. Refresh before trying again.')
     } finally {
       setUpdatingId(null)
     }
@@ -167,20 +178,21 @@ export function CancellationsPanel() {
             onClick={fetchCancellations}
             className="inline-flex items-center gap-1.5 rounded-xl border border-[#DCE8F2] bg-white px-3 py-2 text-xs font-semibold text-[#0B1F3A] hover:bg-[#F3F8FC]"
           >
-            <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+            {loading ? <ButtonLoader /> : <RefreshCw size={14} />}
             Refresh
           </button>
           <button
             type="button"
-            onClick={handleExportCsv}
+            disabled={exporting} onClick={handleExportCsv}
             className="inline-flex items-center gap-1.5 rounded-xl bg-[#0D6EFD] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#0B5ED7]"
           >
             <Download className="h-3.5 w-3.5" />
-            Export CSV
+            <BusyLabel busy={exporting}>Export CSV</BusyLabel>
           </button>
         </div>
       </div>
 
+      {loading && !data && <DashboardSkeleton orders />}
       {error && (
         <div className="flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-medium text-red-700">
           <ShieldAlert className="h-4 w-4 shrink-0" />
@@ -345,7 +357,7 @@ export function CancellationsPanel() {
                       onClick={() => handleMarkRefundCompleted(row.id)}
                       className="rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
                     >
-                      Mark Refunded
+                      <BusyLabel busy={updatingId === row.id}>Mark Refunded</BusyLabel>
                     </button>
                   )}
                 </td>

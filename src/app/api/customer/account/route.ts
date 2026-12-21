@@ -35,6 +35,7 @@ export async function GET(request: Request) {
     auth.admin.from('wishlist_items').select('product_id').eq('customer_id', auth.user.id),
   ])
 
+  if(profileRes.error) return NextResponse.json({error:'Account lookup unavailable. Please retry.'},{status:503})
   const notifications =
     notifRes.error && isMissingTableError(notifRes.error) ? [] : notifRes.data ?? []
   const coupons =
@@ -150,12 +151,13 @@ export async function PATCH(request: Request) {
     return NextResponse.json({ profile: data })
   }
 
-  const { data: currentProfile } = await auth.admin
+  const { data: currentProfile,error: profileError } = await auth.admin
     .from('profiles')
     .select('*')
     .eq('id', auth.user.id)
     .maybeSingle()
 
+  if(profileError) return NextResponse.json({error:'Cannot load profile. Please retry.'},{status:503})
   if (currentProfile?.status === 'suspended') {
     return NextResponse.json(
       { error: 'Your account is currently suspended. Please contact customer support.' },
@@ -201,6 +203,7 @@ export async function PATCH(request: Request) {
       )
     }
 
+    if(currentProfile?.mobile_e164 !== normalized) updates.mobile_verified_at=null
     updates.mobile_e164 = normalized
     if (auth.user.phone === normalized && auth.user.phone_confirmed_at) {
       updates.mobile_verified_at = auth.user.phone_confirmed_at
@@ -239,24 +242,9 @@ export async function PATCH(request: Request) {
     updates.profile_completed_at = nowIso
   }
 
-  let res = await auth.admin.from('profiles').upsert(updates, { onConflict: 'id' }).select('*').single()
-
-  if (res.error && isMissingColumnError(res.error)) {
-    // Graceful fallback if migration 0007 is not yet applied
-    const minimalUpdates: Record<string, unknown> = {
-      id: auth.user.id,
-      updated_at: nowIso,
-    }
-    if (updates.full_name) minimalUpdates.full_name = updates.full_name
-    if (updates.mobile_e164) minimalUpdates.mobile_e164 = updates.mobile_e164
-    if (updates.preferred_language) minimalUpdates.preferred_language = updates.preferred_language
-    res = await auth.admin.from('profiles').upsert(minimalUpdates, { onConflict: 'id' }).select('*').single()
-  }
-
-  if (res.error) {
-    return NextResponse.json({ error: res.error.message }, { status: 500 })
-  }
-
+  const res = await auth.admin.from('profiles').upsert(updates, { onConflict: 'id' }).select('*').single()
+  if(res.error?.code==='23505') return NextResponse.json({error:'Account details already in use. Check your phone or email.'},{status:409})
+  if(res.error) return NextResponse.json({error:'Unable to save profile. Please retry.'},{status:503})
   return NextResponse.json({ profile: res.data })
 }
 
@@ -265,7 +253,7 @@ export async function POST(request: Request) {
   if (!auth.ok) return auth.response
 
   const body = (await request.json().catch(() => ({}))) as {
-    type: 'review' | 'ticket'
+    type: 'ticket'
     productId?: string
     orderId?: string
     rating?: number
@@ -275,46 +263,6 @@ export async function POST(request: Request) {
     category?: string
   }
 
-  if (body.type === 'review') {
-    const rating = Number(body.rating)
-    const text = String(body.body ?? '').trim()
-    if (!body.productId || !body.orderId || !Number.isInteger(rating) || rating < 1 || rating > 5 || !text) {
-      return NextResponse.json({ error: 'Select a delivered order, rating (1-5), and review text.' }, { status: 400 })
-    }
-    const { data: order } = await auth.admin
-      .from('orders')
-      .select('id,status')
-      .eq('id', body.orderId)
-      .eq('customer_id', auth.user.id)
-      .maybeSingle()
-    if (!order) {
-      return NextResponse.json({ error: 'Matching order not found.' }, { status: 404 })
-    }
-    const { data, error } = await auth.admin
-      .from('reviews')
-      .insert({
-        customer_id: auth.user.id,
-        product_id: body.productId,
-        order_id: body.orderId,
-        rating,
-        body: text,
-        verified: order.status === 'delivered',
-        published: false,
-      })
-      .select('*')
-      .single()
-
-    if (error) {
-      if (isMissingTableError(error)) {
-        return NextResponse.json(
-          { error: 'Reviews require applying migration 202612140003_production_hardening.sql.' },
-          { status: 503 }
-        )
-      }
-      return NextResponse.json({ error: error.message }, { status: 400 })
-    }
-    return NextResponse.json({ review: data }, { status: 201 })
-  }
 
   if (body.type === 'ticket') {
     const subject = String(body.subject ?? '').trim()

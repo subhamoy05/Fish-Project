@@ -1,8 +1,10 @@
 'use client'
 
+import { timedFetch } from '@/lib/timed-fetch'
+import { BusyLabel } from '@/components/loading'
 import { useEffect, useState } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
-import { AlertTriangle, CheckCircle2, Clock, Loader2, ShoppingBag, X } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Clock, ShoppingBag, X } from 'lucide-react'
 import Link from 'next/link'
 import {
   ADMIN_CANCELLATION_REASONS,
@@ -111,7 +113,7 @@ export function CancelOrderModal({
       }
 
       const idempotencyKey = `cancel_${order.reference}_${Date.now()}`
-      const res = await fetch(`/api/orders/${encodeURIComponent(order.reference)}/cancel`, {
+      const res = await timedFetch(`/api/orders/${encodeURIComponent(order.reference)}/cancel`, {
         method: 'POST',
         headers,
         body: JSON.stringify({
@@ -382,14 +384,7 @@ export function CancelOrderModal({
                       disabled={!isValid || busy}
                       className="inline-flex items-center justify-center gap-2 rounded-xl bg-red-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
                     >
-                      {busy ? (
-                        <>
-                          <Loader2 className="h-4 w-4 animate-spin" />
-                          Cancelling your order...
-                        </>
-                      ) : (
-                        'Confirm Cancellation'
-                      )}
+                      <BusyLabel busy={busy}>Confirm Cancellation</BusyLabel>
                     </button>
                   </div>
                 </form>

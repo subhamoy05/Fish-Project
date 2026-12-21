@@ -1,0 +1,30 @@
+import { defineConfig } from '@playwright/test'
+import { existsSync } from 'node:fs'
+
+const edge = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'
+const baseURL = 'http://127.0.0.1:3139'
+const isolated = process.env.ROJFRESH_LOCAL_E2E === '1'
+if (isolated && !/^http:\/\/127\.0\.0\.1:\d+\/?$/.test(process.env.NEXT_PUBLIC_SUPABASE_URL || '')) {
+  throw Error('Write tests require a disposable loopback Supabase project.')
+}
+export default defineConfig({
+  testDir: './e2e',
+  expect: { timeout: 15000 },
+  workers: 1,
+  retries: 0,
+  timeout: 60000,
+  outputDir: '.next/e2e-results',
+  use: {
+    baseURL,
+    trace: 'off',
+    screenshot: 'off',
+    video: 'off',
+    launchOptions: existsSync(edge) ? { executablePath: edge } : {},
+  },
+  webServer: {
+    command: 'npm run start -- -H 127.0.0.1 -p 3139',
+    url: baseURL,
+    reuseExistingServer: false,
+    timeout: 60000,
+  },
+})

@@ -1,3 +1,7 @@
+import { StoreImage } from '@/components/shared/StoreImage'
+import { timedFetch } from '@/lib/timed-fetch'
+import { BusyLabel, DeliveryLoader } from '@/components/loading'
+import { OrderReviews } from '@/components/Reviews'
 import {DeliveryCode} from '@/components/delivery/Operations'
 import dynamic from 'next/dynamic'
 import { isValidCoordinates } from '@/lib/map-config'
@@ -6,7 +10,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from '@/components/shared/Link'
 import { useParams, useRouter } from 'next/navigation'
 import { AnimatePresence, motion } from 'framer-motion'
-import { ArrowLeft, ArrowRight, Check, ChevronDown, CreditCard, Loader2, MapPin, Plus, ShoppingBag, Tag, Truck } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Check, ChevronDown, CreditCard, MapPin, Plus, ShoppingBag, Tag, Truck } from 'lucide-react'
 import { supabaseBrowser } from '@/lib/supabase-browser'
 import { resolveProductImageSrc } from '@/lib/platform-defaults'
 import type { PaymentSettingsConfig } from '@/lib/platform-types'
@@ -39,7 +43,7 @@ function Items({ lines }: { lines: Line[] }) {
     <div className="order-items">
       {lines.map(line => (
         <div key={line.id}>
-          <img
+          <StoreImage
             src={resolveProductImageSrc((line.product as StorefrontProduct).imagePath, line.product.id)}
             alt=""
           />
@@ -120,9 +124,7 @@ export function Checkout({
     instructions: '',
   })
   const [selectedAddressId, setSelectedAddressId] = useState<string>('')
-  const defaultMethod = paymentSettings.codEnabled ? 'cod' : 'online'
-  const [paymentMethod, setPaymentMethod] = useState<'cod' | 'online'>(defaultMethod)
-  const [paymentReference, setPaymentReference] = useState('')
+  const paymentMethod = 'cod'
   const [couponInput, setCouponInput] = useState('')
   const [appliedCoupon, setAppliedCoupon] = useState<{ code: string; discountPaise: number } | null>(null)
   const [couponMessage, setCouponMessage] = useState('')
@@ -135,7 +137,7 @@ export function Checkout({
   const busy = useRef(false)
   const checkoutTopRef = useRef<HTMLElement>(null)
   const formRef = useRef<HTMLFormElement>(null)
-  const [idempotencyKey] = useState(() => crypto.randomUUID())
+  const [openedAt] = useState(() => Date.now())
 
   const totalItems = lines.reduce((sum, l) => sum + l.qty, 0)
 
@@ -188,17 +190,20 @@ export function Checkout({
     .filter(Boolean)
     .join(', ')
 
+  const [applying, setApplying] = useState(false)
   async function applyCoupon() {
+    if (applying) return
     setCouponMessage('')
     const code = couponInput.trim().toUpperCase()
     if (!code) {
       setAppliedCoupon(null)
       return
     }
+    setApplying(true)
     try {
       const supabase = supabaseBrowser()
       const session = supabase ? (await supabase.auth.getSession()).data.session : null
-      const res = await fetch('/api/coupons/validate', {
+      const res = await timedFetch('/api/coupons/validate', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -223,6 +228,8 @@ export function Checkout({
       setCouponMessage(`Coupon ${code} applied!`)
     } catch {
       setCouponMessage('Unable to validate coupon right now.')
+    } finally {
+      setApplying(false)
     }
   }
 
@@ -367,7 +374,17 @@ export function Checkout({
                     setError('Please sign in to place your order.')
                     return
                   }
-                  const res = await fetch('/api/orders', {
+                  const fingerprint=JSON.stringify([session.user.id,day,lines.map(l=>[l.product.id,l.grams,l.cut,l.qty]).sort()])
+                  const storageKey='rojfresh:checkout:'+Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(fingerprint)))).join('-')
+                  const reserve=()=>{
+                    const previous=JSON.parse(localStorage.getItem(storageKey) || 'null')
+                    if(previous && (!previous.completed || previous.completed>=openedAt)) return previous.key
+                    const key=crypto.randomUUID()
+                    localStorage.setItem(storageKey,JSON.stringify({key}))
+                    return key
+                  }
+                  const idempotencyKey=navigator.locks ? await navigator.locks.request(storageKey,reserve) : reserve()
+                  const res = await timedFetch('/api/orders', {
                     method: 'POST',
                     headers: {
                       'Content-Type': 'application/json',
@@ -385,7 +402,6 @@ export function Checkout({
                       localityName: resolved?.area,
                       deliveryDate: day,
                       paymentMethod,
-                      paymentReference: paymentReference.trim() || undefined,
                       couponCode: appliedCoupon?.code,
                       items: lines.map(l => ({
                         productId: (l.product as StorefrontProduct).uuid || l.product.id,
@@ -401,10 +417,11 @@ export function Checkout({
                     setError(json.error ?? 'Could not place your order.')
                     return
                   }
+                  localStorage.setItem(storageKey,JSON.stringify({key:idempotencyKey,completed:new Date().getTime()}))
                   onOrderPlaced(json.order.reference)
                   router.push('/order/' + json.order.reference)
                 } catch {
-                  setError('The order could not be saved. Please try again.')
+                  setError('We couldn’t confirm your order. Check My Orders before trying again.')
                 } finally {
                   busy.current = false
                   setPending(false)
@@ -625,11 +642,11 @@ export function Checkout({
                       <div style={{ display: 'flex', gap: 8 }}>
                         <input
                           placeholder="Enter coupon code"
-                          value={couponInput}
+                          disabled={applying} value={couponInput}
                           onChange={e => setCouponInput(e.target.value)}
                         />
-                        <button type="button" className="btn secondary" onClick={() => void applyCoupon()}>
-                          <Tag size={16} /> Apply
+                        <button type="button" className="btn secondary" disabled={applying} onClick={() => void applyCoupon()}>
+                          <Tag size={16} /> <BusyLabel busy={applying}>Apply</BusyLabel>
                         </button>
                       </div>
                       {couponMessage && <small>{couponMessage}</small>}
@@ -644,7 +661,7 @@ export function Checkout({
                           name="payment"
                           value="cod"
                           checked={paymentMethod === 'cod'}
-                          onChange={() => setPaymentMethod('cod')}
+                          readOnly
                         />
                         <CreditCard size={19} />
                         <span>
@@ -653,35 +670,7 @@ export function Checkout({
                         </span>
                       </label>
                     )}
-                    {paymentSettings.onlineEnabled && (
-                      <label className="payment-option">
-                        <input
-                          type="radio"
-                          name="payment"
-                          value="online"
-                          checked={paymentMethod === 'online'}
-                          onChange={() => setPaymentMethod('online')}
-                        />
-                        <CreditCard size={19} />
-                        <span>
-                          <strong>{paymentSettings.onlineLabel}</strong>
-                          <small>
-                            {paymentSettings.onlineDescription}
-                            {paymentSettings.upiId ? ` · UPI: ${paymentSettings.upiId}` : ''}
-                          </small>
-                        </span>
-                      </label>
-                    )}
-                    {paymentMethod === 'online' && (
-                      <label className="field">
-                        UPI / Payment Transaction Reference (optional)
-                        <input
-                          placeholder="Enter UTR or reference number"
-                          value={paymentReference}
-                          onChange={e => setPaymentReference(e.target.value)}
-                        />
-                      </label>
-                    )}
+                    {!paymentSettings.codEnabled && <p role="alert">Payments are currently unavailable.</p>}
                   </fieldset>
                 </>
               )}
@@ -710,11 +699,10 @@ export function Checkout({
                   className="btn primary"
                   type={customerUser ? 'submit' : 'button'}
                   onClick={!customerUser ? openAuth : undefined}
-                  disabled={pending || (step > 0 && (!available || !!minimumRemaining))}
+                  disabled={pending || (step===2 && !paymentSettings.codEnabled) || (step > 0 && (!available || !!minimumRemaining))}
                 >
-                  {pending && <Loader2 size={17} className="spin" aria-hidden="true" />}
                   {pending
-                    ? 'Placing order…'
+                    ? <DeliveryLoader placing />
                     : !customerUser
                       ? 'Log in to continue'
                       : step === 2
@@ -792,7 +780,7 @@ export function Checkout({
           <button
             type="button"
             className="btn primary checkout-sticky-btn"
-            disabled={pending || (step > 0 && (!available || !!minimumRemaining))}
+            disabled={pending || (step===2 && !paymentSettings.codEnabled) || (step > 0 && (!available || !!minimumRemaining))}
             onClick={() => {
               if (!customerUser) {
                 openAuth()
@@ -801,10 +789,9 @@ export function Checkout({
               formRef.current?.requestSubmit()
             }}
           >
-            {pending && <Loader2 size={17} className="spin" aria-hidden="true" />}
             <span>
               {pending
-                ? 'Placing order…'
+                ? <DeliveryLoader placing />
                 : !customerUser
                   ? 'Log in to continue'
                   : step === 2
@@ -855,7 +842,7 @@ type HydratedOrder = {
 function OrderItemImage({ product }: { product?: NonNullable<HydratedOrder['items']>[number]['product'] }) {
   const [failed, setFailed] = useState(false)
   if (failed || !product?.image_path && !product?.slug) return <ShoppingBag aria-hidden="true" size={32} />
-  return <img src={resolveProductImageSrc(product.image_path, product.slug)} alt="" onError={() => setFailed(true)} />
+  return <StoreImage src={resolveProductImageSrc(product.image_path, product.slug)} alt="" onError={() => setFailed(true)} />
 }
 
 export function Confirmation({
@@ -887,7 +874,7 @@ export function Confirmation({
         setError('Please sign in again to view this order.')
         return
       }
-      const res = await fetch(`/api/orders/${encodeURIComponent(ref)}`, {
+      const res = await timedFetch(`/api/orders/${encodeURIComponent(ref)}`, {
         headers: { Authorization: `Bearer ${session.access_token}` },
         cache: 'no-store',
       })
@@ -925,7 +912,7 @@ export function Confirmation({
   }, [loadOrder, ref])
 
   if (customerUser === null && !authReady) {
-    return <section className="wrap page" role="status"><div className="skeleton" />Loading order…</section>
+    return <section className="wrap page" role="status"><DeliveryLoader /></section>
   }
 
   if (!customerUser) {
@@ -943,7 +930,7 @@ export function Confirmation({
   if (loading) {
     return (
       <section className="wrap page">
-        <div className="skeleton" />
+        <DeliveryLoader />
       </section>
     )
   }
@@ -951,7 +938,8 @@ export function Confirmation({
   if (error || !order) {
     return (
       <section className="wrap page">
-        <h1>Order not found</h1>
+        <h1>Unable to load order</h1>
+        <button className="btn secondary" onClick={() => void loadOrder()}>Retry</button>
         {error && (
           <p className="notice" role="alert">
             {error}
@@ -1050,6 +1038,7 @@ export function Confirmation({
             {order.refundStatus && order.refundStatus !== 'none' ? ` · Refund: ${order.refundStatus}` : ''}
           </p>
         )}
+        {effectiveStatus === 'delivered' && <OrderReviews order={order.id} />}
         {tracking && (
           <section className="tracking" aria-label="Order tracking">
             <h3>Live Order Tracking</h3>{effectiveStatus==='out_for_delivery'&&<DeliveryCode reference={order.reference}/>}

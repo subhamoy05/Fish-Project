@@ -50,7 +50,7 @@ try {
   const base = process.env.BASE_URL || 'http://127.0.0.1:3128'
   await send('Page.navigate',{url:base})
   await delay(3000)
-  for(const width of [320,360,370,390,430,768,1024,1440]){
+  for(const width of [320,360,370,375,390,414,430,768,1024,1280,1440,1920]){
     await send('Emulation.setDeviceMetricsOverride',{width,height:800,deviceScaleFactor:1,mobile:false})
     await delay(350)
     const result = await evaluate("({header:!!document.querySelector('.site-head'),width:document.documentElement.scrollWidth,items:document.querySelectorAll('.product-card').length})")
@@ -62,15 +62,15 @@ try {
   await send('Page.navigate',{url:base+'/shop?q='+encodeURIComponent('কাতলা')})
   await delay(600)
   for(let i=0;i<60;i++){
-    if(await evaluate("location.pathname==='/shop' && !!document.querySelector('.product-name a')")) break
+    if(await evaluate("location.pathname==='/shop' && !!document.querySelector('.catch-info > a')")) break
     await delay(250)
   }
-  const titles = () => evaluate("Array.from(document.querySelectorAll('.product-name a'),a=>a.textContent)")
+  const titles = () => evaluate("Array.from(document.querySelectorAll('.catch-info > a'),a=>a.textContent)")
   const bn = await titles()
   await send('Page.navigate',{url:base+'/shop?q=Catla'})
   await delay(600)
   for(let i=0;i<60;i++){
-    if(await evaluate("location.pathname==='/shop' && !!document.querySelector('.product-name a')")) break
+    if(await evaluate("location.pathname==='/shop' && !!document.querySelector('.catch-info > a')")) break
     await delay(250)
   }
   console.log('Bengali results',bn,'English',await titles())

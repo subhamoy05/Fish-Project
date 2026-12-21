@@ -258,18 +258,7 @@ export type CouponRecord = {
   showOnStorefront?: boolean
 }
 
-export type ReviewRecord = {
-  id: string
-  productId: string | null
-  productName?: string
-  customerId: string | null
-  customerName: string
-  rating: number
-  body: string
-  verified: boolean
-  published: boolean
-  createdAt: string
-}
+
 
 export type NotificationRecord = {
   id: string
@@ -335,6 +324,8 @@ export type LivePreparationOption = {
 }
 
 export type LiveProduct = {
+  averageRating?: number
+  reviewsEnabled?: boolean
   id: string
   sku: string
   slug: string

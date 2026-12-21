@@ -1,7 +1,7 @@
 'use client'
 import { PREP_LABEL_MAP } from '@/lib/preparation-labels'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { supabaseBrowser } from '@/lib/supabase-browser'
 import {
   defaultFeatureFlags,
@@ -22,13 +22,15 @@ import type {
   LiveProduct,
   OperatingSettingsConfig,
   PaymentSettingsConfig,
-  ReviewRecord,
+
   ServiceAreaRecord,
   WebsiteContentConfig,
 } from '@/lib/platform-types'
 import type { Product } from '@/store'
 
 export type StorefrontProduct = Product & {
+  averageRating?: number
+  reviewsEnabled?: boolean
   uuid: string
   slug: string
   sku: string
@@ -75,7 +77,7 @@ export type StorefrontDataset = {
   banners: HomepageBanner[]
   paymentSettings: PaymentSettingsConfig
   featureFlags: FeatureFlagsConfig
-  reviews: ReviewRecord[]
+
   publicCoupons: CouponRecord[]
 }
 
@@ -83,6 +85,8 @@ function toStorefrontProduct(p: LiveProduct, options: LivePreparationOption[]): 
   const available = options.filter(o => o.active && p.preparationCodes.includes(o.code))
   return {
     id: p.slug,
+    averageRating: p.averageRating,
+    reviewsEnabled: p.reviewsEnabled,
     uuid: p.id,
     slug: p.slug,
     sku: p.sku,
@@ -137,7 +141,7 @@ const emptyDataset: StorefrontDataset = {
   banners: defaultHomepageBanners,
   paymentSettings: defaultPaymentSettings,
   featureFlags: defaultFeatureFlags,
-  reviews: [],
+
   publicCoupons: [],
 }
 
@@ -146,8 +150,9 @@ export function useStorefrontData() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
+  const loaded = useRef(false)
   const reload = useCallback(async (silent = false) => {
-    if (!silent) setLoading(true)
+    if (!silent && !loaded.current) setLoading(true)
     try {
       const res = await fetch('/api/storefront/bootstrap', { cache: 'no-store', signal: AbortSignal.timeout(12000) })
       const json = (await res.json()) as {
@@ -160,7 +165,7 @@ export function useStorefrontData() {
         banners?: HomepageBanner[]
         paymentSettings?: PaymentSettingsConfig
         featureFlags?: FeatureFlagsConfig
-        reviews?: ReviewRecord[]
+
         publicCoupons?: CouponRecord[]
       }
       if (!res.ok) {
@@ -175,17 +180,18 @@ export function useStorefrontData() {
         banners: json.banners ?? defaultHomepageBanners,
         paymentSettings: json.paymentSettings ?? defaultPaymentSettings,
         featureFlags: json.featureFlags ?? defaultFeatureFlags,
-        reviews: json.reviews ?? [],
+
         publicCoupons: json.publicCoupons ?? [],
       }
+      loaded.current = true
       setData(snapshot)
       setError('')
       return snapshot
     } catch (err) {
-      if (silent) return undefined
+      if (silent || loaded.current) return undefined
       setError(err instanceof Error ? err.message : 'Unable to load live storefront data.')
     } finally {
-      setLoading(false)
+      if (!silent || loaded.current) setLoading(false)
     }
   }, [])
 
@@ -207,7 +213,10 @@ export function useStorefrontData() {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'business_settings' }, () => void reload(true))
       .subscribe()
 
+    const refreshRatings = () => void reload(true)
+    window.addEventListener('reviews-changed', refreshRatings)
     return () => {
+      window.removeEventListener('reviews-changed', refreshRatings)
       clearTimeout(initTimer)
       void client.removeChannel(channel)
     }

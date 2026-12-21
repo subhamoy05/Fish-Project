@@ -1,6 +1,8 @@
 import type { Metadata } from 'next'
 import { BRAND } from '@/lib/brand'
 import '@/styles/globals.css'
+import '@/styles/loading.css'
+import { GlobalLoader } from '@/components/loading/GlobalLoader'
 
 export const metadata: Metadata = {
   title: {
@@ -26,6 +28,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
   return (
     <html lang="en">
       <body className="bg-white text-[#102A43] antialiased selection:bg-[#EAF6FF] selection:text-[#003B73]">
+        <GlobalLoader />
         {children}
       </body>
     </html>

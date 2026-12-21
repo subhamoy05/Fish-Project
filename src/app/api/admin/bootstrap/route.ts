@@ -72,9 +72,9 @@ export async function GET(request: Request) {
     if (profilesRes.error) throw new Error(profilesRes.error.message)
 
     // Optional tables from migration 0003 (check gracefully without crashing dashboard)
-    const [couponsRes, reviewsRes, refundsRes, notificationsRes] = await Promise.all([
+    const [couponsRes, refundsRes, notificationsRes] = await Promise.all([
       auth.admin.from('coupons').select('*').order('created_at', { ascending: false }),
-      auth.admin.from('reviews').select('*, profiles(full_name), products(name)').order('created_at', { ascending: false }).limit(100),
+
       auth.admin.from('refunds').select('*, orders(reference)').order('created_at', { ascending: false }).limit(100),
       auth.admin.from('notifications').select('*, profiles(full_name,mobile_e164)').order('created_at', { ascending: false }).limit(100),
     ])
@@ -82,7 +82,7 @@ export async function GET(request: Request) {
     const pendingMigrations: string[] = []
     if (
       isMissingTableError(couponsRes.error) ||
-      isMissingTableError(reviewsRes.error) ||
+
       isMissingTableError(refundsRes.error) ||
       isMissingTableError(notificationsRes.error)
     ) {
@@ -172,7 +172,7 @@ export async function GET(request: Request) {
         customers,
         banners,
         coupons: couponsRes.error ? [] : couponsRes.data ?? [],
-        reviews: reviewsRes.error ? [] : reviewsRes.data ?? [],
+
         refunds: refundsRes.error ? [] : refundsRes.data ?? [],
         notifications: notificationsRes.error ? [] : notificationsRes.data ?? [],
         tickets: ticketsRes.error ? [] : ticketsRes.data ?? [],

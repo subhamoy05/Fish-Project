@@ -1,5 +1,9 @@
 'use client'
 
+import { StoreImage } from '@/components/shared/StoreImage'
+import { OrderReviews } from '@/components/Reviews'
+import { timedFetch } from '@/lib/timed-fetch'
+import { ButtonLoader, DashboardSkeleton } from '@/components/loading'
 import { DeliveryCode } from '@/components/delivery/Operations'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
@@ -94,50 +98,58 @@ export function MyOrdersView() {
     supportMessage: DEFAULT_CANCELLATION_SUPPORT_MESSAGE,
   })
 
+  const [loadError,setLoadError] = useState(false)
   const fetchOrders = useCallback(async () => {
-    const supabase = supabaseBrowser()
-    if (!supabase) {
+    try {
+      const supabase = supabaseBrowser()
+      if (!supabase) {
+        setLoading(false)
+        return
+      }
+
+      const {
+        data: { session },
+      } = await supabase.auth.getSession()
+
+      if (!session?.user) {
+        setOrders([])
+        setLoading(false)
+        return
+      }
+
+      const [{ data: orderRows, error: queryError }, { data: delSettings }] = await Promise.all([
+        supabase
+          .from('orders')
+          .select('*, order_items(*)')
+          .eq('customer_id', session.user.id)
+          .order('created_at', { ascending: false }),
+        supabase
+          .from('delivery_settings')
+          .select(
+            'customer_cancellation_enabled, cancellation_cutoff_enabled, cancellation_cutoff_time, allowed_cancellation_statuses, cancellation_support_message'
+          )
+          .limit(1)
+          .maybeSingle(),
+      ])
+
+      if (queryError) throw queryError
+      if (delSettings) {
+        setSettings({
+          customerCancellationEnabled: delSettings.customer_cancellation_enabled ?? true,
+          cutoffEnabled: delSettings.cancellation_cutoff_enabled ?? true,
+          cutoffTime: delSettings.cancellation_cutoff_time ?? '23:00',
+          allowedStatuses: delSettings.allowed_cancellation_statuses ?? ['pending_payment', 'confirmed'],
+          supportMessage: delSettings.cancellation_support_message ?? DEFAULT_CANCELLATION_SUPPORT_MESSAGE,
+        })
+      }
+
+      setOrders((orderRows as OrderRecord[]) ?? [])
+      setLoadError(false)
+    } catch {
+      setLoadError(true)
+    } finally {
       setLoading(false)
-      return
     }
-
-    const {
-      data: { session },
-    } = await supabase.auth.getSession()
-
-    if (!session?.user) {
-      setOrders([])
-      setLoading(false)
-      return
-    }
-
-    const [{ data: orderRows }, { data: delSettings }] = await Promise.all([
-      supabase
-        .from('orders')
-        .select('*, order_items(*)')
-        .eq('customer_id', session.user.id)
-        .order('created_at', { ascending: false }),
-      supabase
-        .from('delivery_settings')
-        .select(
-          'customer_cancellation_enabled, cancellation_cutoff_enabled, cancellation_cutoff_time, allowed_cancellation_statuses, cancellation_support_message'
-        )
-        .limit(1)
-        .maybeSingle(),
-    ])
-
-    if (delSettings) {
-      setSettings({
-        customerCancellationEnabled: delSettings.customer_cancellation_enabled ?? true,
-        cutoffEnabled: delSettings.cancellation_cutoff_enabled ?? true,
-        cutoffTime: delSettings.cancellation_cutoff_time ?? '23:00',
-        allowedStatuses: delSettings.allowed_cancellation_statuses ?? ['pending_payment', 'confirmed'],
-        supportMessage: delSettings.cancellation_support_message ?? DEFAULT_CANCELLATION_SUPPORT_MESSAGE,
-      })
-    }
-
-    setOrders((orderRows as OrderRecord[]) ?? [])
-    setLoading(false)
   }, [])
 
   useEffect(() => {
@@ -207,7 +219,7 @@ export function MyOrdersView() {
       const headers: Record<string, string> = { 'Content-Type': 'application/json' }
       if (session?.access_token) headers.Authorization = `Bearer ${session.access_token}`
 
-      const res = await fetch(`/api/orders/${encodeURIComponent(reference)}/reorder`, {
+      const res = await timedFetch(`/api/orders/${encodeURIComponent(reference)}/reorder`, {
         method: 'POST',
         headers,
       })
@@ -335,20 +347,8 @@ export function MyOrdersView() {
           </div>
         </div>
 
-        {/* Loading Skeletons */}
-        {loading ? (
-          <div className="space-y-4">
-            {[1, 2, 3].map((i) => (
-              <div key={i} className="animate-pulse rounded-2xl border border-[#DCE8F2] bg-white p-5">
-                <div className="mb-4 flex justify-between">
-                  <div className="h-5 w-36 rounded bg-[#E5EEF6]" />
-                  <div className="h-5 w-24 rounded bg-[#E5EEF6]" />
-                </div>
-                <div className="h-16 w-full rounded-xl bg-[#F1F6FB]" />
-              </div>
-            ))}
-          </div>
-        ) : filteredOrders.length === 0 ? (
+        {loadError && <button onClick={() => void fetchOrders()}>Could not load orders. Retry</button>}
+        {loading ? <DashboardSkeleton orders /> : loadError && !orders.length ? null : filteredOrders.length === 0 ? (
           <div className="rounded-2xl border border-[#DCE8F2] bg-white p-10 text-center">
             <Package className="mx-auto mb-3 h-10 w-10 text-[#8AA4BD]" />
             <h2 className="text-lg font-semibold text-[#0B1F3A]">No orders found</h2>
@@ -417,8 +417,7 @@ export function MyOrdersView() {
                     <div className="flex gap-3.5">
                       <div className="h-16 w-16 shrink-0 overflow-hidden rounded-xl border border-[#DCE8F2] bg-[#F3F8FC]">
                         {firstItem?.image_url ? (
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img
+                          <StoreImage
                             src={firstItem.image_url}
                             alt={firstItem.product_name ?? 'Fish'}
                             className="h-full w-full object-cover"
@@ -531,6 +530,7 @@ export function MyOrdersView() {
                       </button>
                     )}
 
+                    {order.status === 'delivered' && <OrderReviews order={order.id} />}
                     {(order.status === 'delivered' || order.status === 'cancelled') && (
                       <button
                         type="button"
@@ -538,7 +538,7 @@ export function MyOrdersView() {
                         onClick={() => handleReorder(order.reference)}
                         className="inline-flex items-center gap-1.5 rounded-xl bg-[#0D6EFD] px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-[#0B5ED7] disabled:opacity-50"
                       >
-                        <RefreshCw className={`h-3.5 w-3.5 ${reorderingRef === order.reference ? 'animate-spin' : ''}`} />
+                        {reorderingRef === order.reference ? <ButtonLoader /> : <RefreshCw size={14} />}
                         {reorderingRef === order.reference ? 'Checking stock...' : 'Reorder'}
                       </button>
                     )}

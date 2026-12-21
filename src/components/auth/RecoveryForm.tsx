@@ -1,5 +1,6 @@
 'use client'
 
+import { BusyLabel } from '@/components/loading'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { establishRecovery, recoveryUrl } from '@/lib/recovery'
 import { supabaseBrowser } from '@/lib/supabase-browser'
@@ -127,7 +128,7 @@ export default function RecoveryForm() {
         </>}
         <button className="btn primary" disabled={busy}>{busy ? 'Please wait…' : stage === 'request' ? 'Send reset link' : 'Update Password'}</button>
       </form>}
-      {stage === 'logout' && <button className="btn primary" disabled={busy} onClick={finish}>{busy ? 'Signing out…' : 'Retry sign out'}</button>}
+      {stage === 'logout' && <button className="btn primary" disabled={busy} onClick={finish}><BusyLabel busy={busy}>Retry sign out</BusyLabel></button>}
       {stage === 'done' && <p role="status">Password updated. Returning to sign in…</p>}
       {error && <p role="alert" className="text-red-700">{error}</p>}
       {['invalid', 'request', 'sent'].includes(stage) && <a className="text-primary underline" href={login}>Back to sign in</a>}

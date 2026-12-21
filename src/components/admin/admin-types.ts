@@ -1,3 +1,4 @@
+import { timedFetch } from '@/lib/timed-fetch'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type {
   CouponRecord,
@@ -98,18 +99,7 @@ export type AdminDataset = {
     starts_at: string | null
     ends_at: string | null
   }>
-  reviews: Array<{
-    id: string
-    product_id: string
-    customer_id: string
-    rating: number
-    body: string
-    verified: boolean
-    published: boolean
-    created_at: string
-    profiles?: { full_name?: string } | null
-    products?: { name?: { en?: string } } | null
-  }>
+
   refunds: Array<{
     id: string
     order_id: string
@@ -194,7 +184,7 @@ export async function adminFetch<T>(
   if (!(init.body instanceof FormData) && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json')
   }
-  const res = await fetch(url, { ...init, headers, cache: 'no-store' })
+  const res = await timedFetch(url, { ...init, headers, cache: 'no-store' })
   const json = (await res.json().catch(() => ({}))) as T & { error?: string }
   if (!res.ok) {
     throw new Error(json.error ?? `Request failed (${res.status})`)

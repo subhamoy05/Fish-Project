@@ -70,3 +70,18 @@ test('dashboard recovery requires a verified token and rejects a changed login',
   session = { access_token: 'other' }
   assert.equal(await check(), false)
 })
+
+test('recovery hash must verify and remain bound to the same session',async()=>{
+ const session={access_token:'fixture'}
+ const auth={verifyOtp:async input=>{assert.equal(input.type,'recovery');return {data:{session}}},getSession:async()=>({data:{session}}),getUser:async()=>({data:{user:{}}})}
+ const check=await establishRecovery(auth,url('#type=recovery&token_hash=fixture'))
+ assert.equal(await check(),true)
+ session.access_token='different'
+ assert.equal(await check(),false)
+})
+
+test('homepage recovery query moves to a fragment before rendering',()=>{
+ const actions=[]
+ runInNewContext(readFileSync('src/instrumentation-client.ts','utf8'),{URLSearchParams,location:{pathname:'/',search:'?type=recovery&token_hash=fixture',hash:'',replace:x=>actions.push(x)},history:{replaceState(){}}})
+ assert.deepEqual(actions,['/reset-password#type=recovery&token_hash=fixture'])
+})

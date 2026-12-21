@@ -1,5 +1,7 @@
 'use client'
 
+import { timedFetch } from '@/lib/timed-fetch'
+import { BusyLabel } from '@/components/loading'
 import { type FormEvent, useState } from 'react'
 import { supabaseBrowser } from '@/lib/supabase/client'
 
@@ -18,7 +20,7 @@ export function AdminAccess() {
     try {
       const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password })
       if (error) return setMessage('Sign-in failed. Check your credentials.')
-      const response = await fetch('/api/admin/session', { method: 'POST' })
+      const response = await timedFetch('/api/admin/session', { method: 'POST' })
       if (!response.ok) {
         await supabase.auth.signOut({ scope: 'local' })
         return setMessage('This account could not be authorized for administration.')
@@ -31,5 +33,5 @@ export function AdminAccess() {
     }
   }
 
-  return <section className="wrap page"><div className="form-card" style={{ maxWidth:520, marginInline:'auto' }}><span className="eyebrow">Authorized staff only</span><h1>Admin sign in</h1><p>Use credentials provisioned by a Super Admin. Public admin registration is disabled.</p><form className="checkout-form" onSubmit={submit}><label className="field">Admin email<input required type="email" autoComplete="username" suppressHydrationWarning value={email} onChange={event=>setEmail(event.target.value)}/></label><label className="field">Password<input required type="password" autoComplete="current-password" suppressHydrationWarning value={password} onChange={event=>setPassword(event.target.value)}/></label>{message && <p className="notice" role="alert">{message}</p>}<button className="btn primary" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button></form><a className="block mt-4 text-primary font-semibold" href="/reset-password?admin=1&request=1">Forgot password?</a></div></section>
+  return <section className="wrap page"><div className="form-card" style={{ maxWidth:520, marginInline:'auto' }}><span className="eyebrow">Authorized staff only</span><h1>Admin sign in</h1><p>Use credentials provisioned by a Super Admin. Public admin registration is disabled.</p><form className="checkout-form" onSubmit={submit}><label className="field">Admin email<input required type="email" autoComplete="username" suppressHydrationWarning value={email} onChange={event=>setEmail(event.target.value)}/></label><label className="field">Password<input required type="password" autoComplete="current-password" suppressHydrationWarning value={password} onChange={event=>setPassword(event.target.value)}/></label>{message && <p className="notice" role="alert">{message}</p>}<button className="btn primary" disabled={busy}><BusyLabel busy={busy}>Sign in</BusyLabel></button></form><a className="block mt-4 text-primary font-semibold" href="/reset-password?admin=1&request=1">Forgot password?</a></div></section>
 }

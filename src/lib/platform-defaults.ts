@@ -130,7 +130,7 @@ export const defaultPaymentSettings: PaymentSettingsConfig = {
   codEnabled: true,
   codLabel: 'Cash on Delivery',
   codDescription: 'Pay in cash or UPI upon morning doorstep delivery.',
-  onlineEnabled: true,
+  onlineEnabled: false,
   onlineLabel: 'UPI / Online Payment',
   onlineDescription: 'Pay via UPI reference at checkout (verified upon order confirmation).',
   upiId: '',

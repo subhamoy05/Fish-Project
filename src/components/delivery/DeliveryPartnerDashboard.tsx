@@ -1,5 +1,7 @@
 'use client'
 
+import { timedFetch } from '@/lib/timed-fetch'
+import { DashboardSkeleton, DeliveryLoader } from '@/components/loading'
 import { supabaseBrowser } from '../../lib/supabase-browser'
 import { useEffect, useMemo, useState } from 'react'
 import dynamic from 'next/dynamic'
@@ -17,8 +19,8 @@ import { haversineDistanceKm, isValidCoordinates, startNavigation } from '../../
 const MapPreview = dynamic(() => import('../map/MapPreview'), {
   ssr: false,
   loading: () => (
-    <div className="flex h-56 w-full items-center justify-center rounded-xl bg-slate-100 animate-pulse">
-      <span className="text-xs text-slate-500">Loading order map...</span>
+    <div className="flex h-56 w-full items-center justify-center rounded-xl bg-slate-100">
+      <DeliveryLoader />
     </div>
   ),
 })
@@ -66,7 +68,7 @@ export default function DeliveryPartnerDashboard() {
     setLoading(true)
     setError(null)
     try {
-      const res = await fetch('/api/delivery/partner/orders', {headers:await partnerHeaders()})
+      const res = await timedFetch('/api/delivery/partner/orders', {headers:await partnerHeaders()})
       const data = await res.json()
       if (!res.ok) {
         setError(data.error || 'Unable to load assigned deliveries.')
@@ -99,15 +101,28 @@ export default function DeliveryPartnerDashboard() {
     }
   }
 
+  const [updating,setUpdating] = useState(false)
   const updateStatus = async (orderId: string, nextStatus: string, failureReason?: string) => {
-    const res = await fetch('/api/delivery/partner/orders', {
-      method: 'PATCH',
-      headers: await partnerHeaders(),
-      body: JSON.stringify({ orderId, nextStatus, failureReason }),
-    })
-    if (res.ok) {
-      await loadOrders()
-    } else setError('Delivery status could not be updated. Refresh your assignments.')
+    if (updating) return false
+    setUpdating(true)
+    try {
+      const res = await timedFetch('/api/delivery/partner/orders', {
+        method: 'PATCH',
+        headers: await partnerHeaders(),
+        body: JSON.stringify({ orderId, nextStatus, failureReason }),
+      })
+      if (res.ok) {
+        await loadOrders()
+        return true
+      }
+    } catch {
+      setError('Unable to confirm delivery status. Refresh your assignments.')
+      return false
+    } finally {
+      setUpdating(false)
+    }
+    setError('Delivery status could not be updated. Refresh your assignments.')
+    return false
   }
 
   const [todayOnly,setTodayOnly]=useState(true)
@@ -180,15 +195,12 @@ export default function DeliveryPartnerDashboard() {
         ))}
       </div>
 
-      {loading && (
-        <div className="rounded-xl border border-slate-200 bg-white p-6 text-center text-sm text-slate-500">
-          Loading assigned orders...
-        </div>
-      )}
+      {updating && <DeliveryLoader />}
+      {loading && !orders.length && <DashboardSkeleton orders />}
 
       {error && (
         <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
-          {error}
+          {error} <button onClick={loadOrders}>Retry</button>
         </div>
       )}
 
@@ -302,7 +314,7 @@ export default function DeliveryPartnerDashboard() {
                 {(order.delivery_status === 'Assigned' || order.delivery_status === 'Rescheduled') && (
                   <button
                     type="button"
-                    onClick={() => updateStatus(order.id, 'Out for Delivery')}
+                    disabled={updating} onClick={() => updateStatus(order.id, 'Out for Delivery')}
                     className="col-span-2 flex items-center justify-center gap-2 rounded-xl bg-blue-600 py-3 text-xs font-bold text-white hover:bg-blue-700"
                   >
                     <Truck className="h-4 w-4" />
@@ -314,7 +326,7 @@ export default function DeliveryPartnerDashboard() {
                   <>
                     <button
                       type="button"
-                      onClick={() => updateStatus(order.id, 'Delivered')}
+                      disabled={updating} onClick={() => updateStatus(order.id, 'Delivered')}
                       className="flex items-center justify-center gap-2 rounded-xl bg-emerald-600 py-3 text-xs font-bold text-white hover:bg-emerald-700"
                     >
                       <CheckCircle2 className="h-4 w-4" />
@@ -429,8 +441,9 @@ export default function DeliveryPartnerDashboard() {
               </button>
               <button
                 type="button"
+                disabled={updating}
                 onClick={async () => {
-                  await updateStatus(issueOrder.id, 'Delivery Failed', issueReason || 'Delivery failed')
+                  if (!await updateStatus(issueOrder.id, 'Delivery Failed', issueReason || 'Delivery failed')) return
                   setIssueOrder(null)
                   setIssueReason('')
                 }}

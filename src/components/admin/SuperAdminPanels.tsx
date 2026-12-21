@@ -1,5 +1,6 @@
 'use client'
 
+import { BusyLabel, DashboardSkeleton } from '@/components/loading'
 import { useCallback, useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
@@ -51,8 +52,10 @@ export function StaffPanel({
     return () => clearTimeout(t)
   }, [load])
 
+  const [changing,setChanging] = useState("")
   async function createAccount(e: FormEvent) {
     e.preventDefault()
+    setChanging("create")
     setError('')
     try {
       await adminFetch(supabase, '/api/super-admin/staff', {
@@ -67,10 +70,13 @@ export function StaffPanel({
       await load()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to create staff account.')
+    } finally {
+      setChanging('')
     }
   }
 
   async function updateMember(userId: string, body: { roles?: string[]; suspended?: boolean }) {
+    setChanging(userId)
     setError('')
     try {
       await adminFetch(supabase, '/api/super-admin/staff', {
@@ -81,6 +87,8 @@ export function StaffPanel({
       await load()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Permission update blocked.')
+    } finally {
+      setChanging('')
     }
   }
 
@@ -134,14 +142,14 @@ export function StaffPanel({
               <button type="button" className="btn secondary" onClick={() => setCreating(false)}>
                 Cancel
               </button>
-              <button type="submit" className="btn primary">
-                <Plus size={15} /> Create Account
+              <button type="submit" disabled={!!changing} className="btn primary">
+                <Plus size={15} /> <BusyLabel busy={changing === "create"}>Create Account</BusyLabel>
               </button>
             </div>
           </form>
         )}
-        {loading ? (
-          <p>Loading accounts…</p>
+        {loading && !staff.length ? (
+          <DashboardSkeleton orders />
         ) : (
           <div className="table-scroller">
             <table>
@@ -169,7 +177,7 @@ export function StaffPanel({
                             <label key={r} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: '0.75rem' }}>
                               <input
                                 type="checkbox"
-                                checked={has}
+                                disabled={!!changing} checked={has}
                                 onChange={e => {
                                   const next = e.target.checked
                                     ? [...new Set([...member.roles, r])]
@@ -189,9 +197,9 @@ export function StaffPanel({
                       <button
                         type="button"
                         className="btn secondary"
-                        onClick={() => void updateMember(member.id, { suspended: !member.suspended })}
+                        disabled={!!changing} onClick={() => void updateMember(member.id, { suspended: !member.suspended })}
                       >
-                        {member.suspended ? 'Reactivate' : 'Suspend'}
+                        <BusyLabel busy={changing === member.id}>{member.suspended ? 'Reactivate' : 'Suspend'}</BusyLabel>
                       </button>
                     </td>
                   </tr>
@@ -298,7 +306,7 @@ export function FeatureControlsPanel({
       </label>
       <div className="form-actions">
         <button type="submit" className="btn primary" disabled={saving}>
-          {saving ? 'Saving…' : 'Save Feature Controls'}
+          <BusyLabel busy={saving}>Save Feature Controls</BusyLabel>
         </button>
       </div>
     </form>
@@ -364,8 +372,8 @@ export function AuditLogsPanel({ supabase }: { supabase: SupabaseClient }) {
           {error}
         </p>
       )}
-      {loading ? (
-        <p>Loading audit trail…</p>
+      {loading && !logs.length ? (
+        <DashboardSkeleton orders />
       ) : (
         <div className="table-scroller">
           <table>
@@ -441,8 +449,8 @@ export function SystemHealthPanel({ supabase }: { supabase: SupabaseClient }) {
           {error}
         </p>
       )}
-      {loading || !report ? (
-        <p>Checking Supabase database and storage…</p>
+      {!report ? (
+        loading ? <DashboardSkeleton /> : null
       ) : (
         <>
           <div className="admin-metrics">
@@ -526,12 +534,14 @@ export function AnalyticsSuppliersPanel({
       avgOrderValuePaise: number
     }
   } | null>(null)
+  const [adding,setAdding] = useState(false)
   const [supName, setSupName] = useState('')
   const [supPhone, setSupPhone] = useState('')
   const [supLoc, setSupLoc] = useState('')
   const [error, setError] = useState('')
 
   const load = useCallback(async () => {
+    setError('')
     try {
       const res = await adminFetch<NonNullable<typeof data>>(supabase, '/api/super-admin/analytics')
       setData(res)
@@ -554,6 +564,7 @@ export function AnalyticsSuppliersPanel({
           {error}
         </p>
       )}
+      {!data && (!error ? <DashboardSkeleton /> : <button onClick={() => void load()}>Retry</button>)}
       {data?.customerAnalytics && (
         <section className="form-card">
           <h2>Customer Retention &amp; Growth Analytics</h2>
@@ -593,15 +604,22 @@ export function AnalyticsSuppliersPanel({
           className="admin-filters"
           onSubmit={async e => {
             e.preventDefault()
-            await adminFetch(supabase, '/api/super-admin/analytics', {
-              method: 'POST',
-              body: JSON.stringify({ name: supName, phone: supPhone, location: supLoc }),
-            })
-            setSupName('')
-            setSupPhone('')
-            setSupLoc('')
-            notify('Supplier saved')
-            await load()
+            setAdding(true)
+            try {
+              await adminFetch(supabase, '/api/super-admin/analytics', {
+                method: 'POST',
+                body: JSON.stringify({ name: supName, phone: supPhone, location: supLoc }),
+              })
+              setSupName('')
+              setSupPhone('')
+              setSupLoc('')
+              notify('Supplier saved')
+              await load()
+            } catch {
+              setError('Unable to confirm supplier creation. Refresh before retrying.')
+            } finally {
+              setAdding(false)
+            }
           }}
         >
           <label className="field">
@@ -616,8 +634,8 @@ export function AnalyticsSuppliersPanel({
             Market / Location
             <input value={supLoc} onChange={e => setSupLoc(e.target.value)} />
           </label>
-          <button type="submit" className="btn primary">
-            Add Supplier
+          <button disabled={adding} type="submit" className="btn primary">
+            <BusyLabel busy={adding}>Add Supplier</BusyLabel>
           </button>
         </form>
         <div className="table-scroller" style={{ marginTop: 12 }}>

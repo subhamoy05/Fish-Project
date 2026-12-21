@@ -1,5 +1,7 @@
 'use client'
 
+import { ReviewAdmin } from '@/components/Reviews'
+import { UploadProgress, BusyLabel } from '@/components/loading'
 import { Fragment, useState } from 'react'
 import type { FormEvent } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
@@ -163,9 +165,9 @@ export function OffersBannersPanel({
                     onChange={e => setBannerDraft({ ...bannerDraft, imagePath: e.target.value })}
                   />
                   <label className="btn secondary" style={{ cursor: 'pointer' }}>
-                    <Upload size={14} /> {uploading ? '…' : 'Upload'}
+                    <Upload size={14} /> {uploading ? <UploadProgress /> : 'Upload'}
                     <input
-                      type="file"
+                      type="file" disabled={uploading}
                       hidden
                       accept="image/webp,image/png,image/jpeg,image/avif"
                       onChange={async e => {
@@ -181,7 +183,10 @@ export function OffersBannersPanel({
                             body: fd,
                           })
                           setBannerDraft({ ...bannerDraft, imagePath: res.url })
+                        } catch {
+                          notify('Banner upload failed. Select the image to retry.')
                         } finally {
+                          e.target.value = ''
                           setUploading(false)
                         }
                       }}
@@ -447,7 +452,7 @@ export function CustomersOperationsPanel({
       <nav className="pills">
         {[
           ['customers', `Customers (${data.customers.length})`],
-          ['reviews', `Reviews (${data.reviews.length})`],
+          ['reviews', 'Reviews & Ratings'],
           ['tickets', `Support Tickets (${data.tickets.length})`],
           ['payments', 'Payments & Refunds'],
           ['notifications', 'Notifications'],
@@ -577,60 +582,7 @@ export function CustomersOperationsPanel({
         </section>
       )}
 
-      {tab === 'reviews' && (
-        <section className="form-card">
-          <h2>Review Moderation</h2>
-          <div className="table-scroller">
-            <table>
-              <thead>
-                <tr>
-                  <th>Customer</th>
-                  <th>Product</th>
-                  <th>Rating</th>
-                  <th>Review</th>
-                  <th>Status</th>
-                  <th>Action</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.reviews.map(r => (
-                  <tr key={r.id}>
-                    <td>{r.profiles?.full_name ?? 'Customer'}</td>
-                    <td>{r.products?.name?.en ?? 'Product'}</td>
-                    <td>{r.rating} / 5</td>
-                    <td>{r.body}</td>
-                    <td>{r.published ? 'Published' : 'Pending'}</td>
-                    <td>
-                      <button
-                        type="button"
-                        className="btn secondary"
-                        onClick={async () => {
-                          try {
-                            await adminFetch(supabase, '/api/admin/operations', {
-                              method: 'PATCH',
-                              body: JSON.stringify({
-                                kind: 'review',
-                                payload: { id: r.id, published: !r.published, verified: r.verified },
-                              }),
-                            })
-                            notify(r.published ? 'Review unpublished' : 'Review published')
-                            await onSaved()
-                          } catch (err) {
-                            setError(err instanceof Error ? err.message : 'Failed')
-                          }
-                        }}
-                      >
-                        {r.published ? 'Unpublish' : 'Publish'}
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            {!data.reviews.length && <p className="table-empty">No reviews submitted yet.</p>}
-          </div>
-        </section>
-      )}
+      {tab === 'reviews' && <ReviewAdmin />}
 
       {tab === 'tickets' && (
         <section className="form-card">
@@ -815,7 +767,7 @@ export function WebsiteContentSettingsPanel({
         }),
         adminFetch(supabase, '/api/admin/operations', {
           method: 'PATCH',
-          body: JSON.stringify({ kind: 'payment_settings', payload: payment }),
+          body: JSON.stringify({ kind: 'payment_settings', payload: {...payment, onlineEnabled:false} }),
         }),
       ])
       notify('Website content, business settings, and payment options synced')
@@ -999,10 +951,10 @@ export function WebsiteContentSettingsPanel({
           <label className="toggle">
             <input
               type="checkbox"
-              checked={payment.onlineEnabled}
+              checked={false} disabled
               onChange={e => setPayment({ ...payment, onlineEnabled: e.target.checked })}
             />
-            Enable UPI / Online Payment
+            Online payment unavailable until a verified gateway is connected
           </label>
           <label className="field">
             COD Label
@@ -1020,7 +972,7 @@ export function WebsiteContentSettingsPanel({
 
       <div>
         <button type="submit" className="btn primary" disabled={saving}>
-          {saving ? 'Saving…' : 'Save & Publish All Website Settings'}
+          <BusyLabel busy={saving}>Save & Publish All Website Settings</BusyLabel>
         </button>
       </div>
     </form>

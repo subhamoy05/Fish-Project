@@ -120,4 +120,9 @@ test('automatic delivery code requires ownership and a valid photo, survives ref
   assert.equal(stop.sends, 1)
   actor = 'rider'
   assert.equal((await call({ op:'verify', code:fallback.code })).ok, true)
+  actor='owner'
+  Object.assign(stop,{verified:null,verifier:null,revision:'new-photo'})
+  assert.equal((await call()).state,'waiting')
+  stop.issued=new Date(Date.now()-61000).toISOString()
+  assert.match((await call()).code,/^\d{6}$/)
 })

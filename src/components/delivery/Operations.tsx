@@ -1,5 +1,8 @@
 'use client'
 
+import { StoreImage } from '@/components/shared/StoreImage'
+import { timedFetch } from '@/lib/timed-fetch'
+import { ButtonLoader, DashboardSkeleton } from '@/components/loading'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { supabaseBrowser } from '@/lib/supabase-browser'
 import Camera from './Camera'
@@ -68,7 +71,7 @@ const day = (offset = 0) =>
     timeZone: 'Asia/Kolkata',
   })
 async function send(body: object, file?: Blob) {
-  const res = await fetch(api, {
+  const res = await timedFetch(api, {
     method: 'POST',
     headers: file
       ? {
@@ -97,6 +100,7 @@ function CustomerCode({ reference }: { reference: string }) {
   useEffect(() => {
     let stopped = false,
       busy = false,
+      failures = 0,
       manual = retry > 0
     let timer: ReturnType<typeof setTimeout>, expiry: ReturnType<typeof setTimeout>
     let account: string | undefined
@@ -109,6 +113,7 @@ function CustomerCode({ reference }: { reference: string }) {
         const response = await send({ op: 'code', reference, retry: manual })
         if (stopped) return
         clearTimeout(expiry)
+        failures=0
         const expires = started + response.remaining
         if (response.code)
           expiry = setTimeout(
@@ -120,7 +125,11 @@ function CustomerCode({ reference }: { reference: string }) {
           timer = setTimeout(refresh, Math.min(15000, response.remaining || 15000))
         }
       } catch (error) {
-        if (!stopped) setResult({ error: error instanceof Error ? error.message : 'Please retry.' })
+        if (!stopped) {
+          clearTimeout(expiry)
+          setResult({error:error instanceof Error ? error.message : 'Please retry.'})
+          if(failures<3) timer=setTimeout(refresh, 5000 * 2 ** failures++)
+        }
       } finally {
         busy = false
         manual = false
@@ -213,7 +222,7 @@ export default function Operations({
   const load = useCallback(async () => {
     const id = ++epoch.current
     try {
-      const res = await fetch(url, { cache: 'no-store' })
+      const res = await timedFetch(url, { cache: 'no-store' })
       if (!res.ok) {
         set(undefined)
         throw Error('Access unavailable')
@@ -280,9 +289,7 @@ export default function Operations({
   }
   if (!data)
     return (
-      <button onClick={load}>
-        {offline ? 'Unavailable · Retry' : 'Loading…'}
-      </button>
+      offline ? <button onClick={load}>Unavailable · Retry</button> : <DashboardSkeleton orders />
     )
   if (review)
     return (
@@ -308,10 +315,10 @@ export default function Operations({
                   target="_blank"
                   rel="noreferrer"
                 >
-                  <img
+                  <StoreImage
                     loading="lazy"
                     alt="Before handover · open to zoom"
-                    width="180"
+                    width={180} height={135}
                     src={url + '&photo=' + p.id}
                   />
                 </a>
@@ -409,7 +416,7 @@ export default function Operations({
         ))}
       </nav>
       {offline && <button onClick={load}>Offline or stale · Retry</button>}
-      <output role="status">{message}</output>
+      <output role="status">{busy && <ButtonLoader />}{message}</output>
       <fieldset disabled={busy || offline}>
         {tab === 'Home' && (
           <>
@@ -464,7 +471,7 @@ export default function Operations({
                       lock(true)
                       msg('Resending invitation…')
                       try {
-                        const res = await fetch(
+                        const res = await timedFetch(
                           '/api/admin/delivery-partners',
                           {
                             method: 'POST',

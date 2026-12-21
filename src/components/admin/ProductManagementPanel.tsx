@@ -1,5 +1,7 @@
 'use client'
 
+import { StoreImage } from '@/components/shared/StoreImage'
+import { UploadProgress, BusyLabel } from '@/components/loading'
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
@@ -653,7 +655,7 @@ export function ProductManagementPanel({
           <div className="field">
             <span>Product Image (Upload to Storage or select accurate studio species photo)</span>
             <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
-              <img
+              <StoreImage
                 src={resolveProductImageSrc(draft.imagePath, draft.slug)}
                 alt="Preview"
                 style={{ width: 84, height: 64, objectFit: 'cover', borderRadius: 8, border: '1px solid var(--color-border)' }}
@@ -665,7 +667,7 @@ export function ProductManagementPanel({
                 onChange={e => setDraft({ ...draft, imagePath: e.target.value })}
               />
               <label className="btn secondary" style={{ cursor: 'pointer' }}>
-                <Upload size={16} /> {uploading ? 'Uploading…' : 'Upload Image'}
+                <Upload size={16} /> {uploading ? <UploadProgress /> : 'Upload Image'}
                 <input
                   type="file"
                   accept="image/webp,image/png,image/jpeg,image/avif"
@@ -835,7 +837,7 @@ export function ProductManagementPanel({
               Cancel
             </button>
             <button type="submit" className="btn primary" disabled={saving}>
-              {saving ? 'Saving…' : draft.id ? 'Save Product Changes' : 'Create & Publish Product'}
+              <BusyLabel busy={saving}>{draft.id ? 'Save Product Changes' : 'Create & Publish Product'}</BusyLabel>
             </button>
           </div>
         </form>
@@ -912,7 +914,7 @@ export function ProductManagementPanel({
                     <td>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                         {product.imagePath ? (
-                          <img
+                          <StoreImage
                             src={resolveProductImageSrc(product.imagePath, product.slug)}
                             alt=""
                             style={{ width: 44, height: 36, objectFit: 'cover', borderRadius: 6 }}

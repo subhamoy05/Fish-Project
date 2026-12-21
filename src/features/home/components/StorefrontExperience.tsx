@@ -1,21 +1,24 @@
+import { StoreImage } from '@/components/shared/StoreImage'
+import { DashboardSkeleton } from '@/components/loading'
 import { useState, useSyncExternalStore } from 'react'
+import { OrderReviews } from '@/components/Reviews'
 import { matchingFishImage } from '@/lib/fish-images'
 import { Link } from '@/components/shared/Link'
-import { AnimatePresence, motion } from 'framer-motion'
+import { motion } from 'framer-motion'
 import {
-  ArrowLeft,
+
   ArrowRight,
   Fish,
   Leaf,
   PackageCheck,
   Scissors,
   ShoppingBag,
-  Star,
+
   Truck,
   Waves,
 } from 'lucide-react'
 import { defaultWebsiteContent, resolveProductImageSrc } from '@/lib/platform-defaults'
-import type { LiveCategory, ReviewRecord, WebsiteContentConfig } from '@/lib/platform-types'
+import type { LiveCategory, WebsiteContentConfig } from '@/lib/platform-types'
 import { dateLabel, money } from '@/store'
 import { getCustomerCancellationEligibility } from '@/lib/cancellation'
 import { CancelOrderModal, type CancelOrderModalOrder } from '@/components/orders/CancelOrderModal'
@@ -49,8 +52,8 @@ export function FishImage({
     )
   }
   return (
-    <img
-      className="fish-image"
+    <StoreImage
+      className="fish-image" width={800} height={600} sizes="(max-width: 640px) 50vw, 360px"
       src={resolved}
       alt={alt}
       loading={eager ? 'eager' : 'lazy'}
@@ -156,80 +159,7 @@ export function Journey({ content }: { content: WebsiteContentConfig }) {
   )
 }
 
-export function Reviews({ reviews }: { reviews: ReviewRecord[] }) {
-  const [index, setIndex] = useState(0)
-  const [start, setStart] = useState(0)
 
-  if (!reviews.length) {
-    return (
-      <section className="reviews">
-        <div className="wrap review-inner">
-          <span className="eyebrow">Verified Customer Reviews</span>
-          <div className="stars" aria-label="Customer ratings">
-            {[1, 2, 3, 4, 5].map(star => (
-              <Star key={star} size={16} fill="currentColor" />
-            ))}
-          </div>
-          <p style={{ maxWidth: 520, marginInline: 'auto' }}>
-            No published customer reviews yet. Customers can submit verified reviews from their delivered orders.
-          </p>
-        </div>
-      </section>
-    )
-  }
-
-  const safeIndex = index % reviews.length
-  const active = reviews[safeIndex]
-  const change = (step: number) => setIndex(previous => (previous + step + reviews.length) % reviews.length)
-
-  return (
-    <section className="reviews">
-      <div
-        className="wrap review-inner"
-        onTouchStart={e => setStart(e.touches[0].clientX)}
-        onTouchEnd={e => {
-          const distance = e.changedTouches[0].clientX - start
-          if (Math.abs(distance) > 55) change(distance < 0 ? 1 : -1)
-        }}
-      >
-        <span className="eyebrow">Verified Customer Reviews</span>
-        <div className="stars" aria-label={`${active.rating} out of 5 stars`}>
-          {Array.from({ length: active.rating }).map((_, idx) => (
-            <Star key={idx} size={16} fill="currentColor" />
-          ))}
-        </div>
-        <div className="review-quote" aria-live="polite">
-          <AnimatePresence mode="wait" initial={false}>
-            <motion.blockquote
-              key={active.id}
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.18 }}
-            >
-              “{active.body}”
-              <cite>
-                {active.customerName}
-                {active.productName ? ` · ${active.productName}` : ''}
-              </cite>
-            </motion.blockquote>
-          </AnimatePresence>
-        </div>
-        <div className="review-controls">
-          <button className="icon" aria-label="Previous review" onClick={() => change(-1)}>
-            <ArrowLeft size={18} />
-          </button>
-          <small>
-            {safeIndex + 1} of {reviews.length}
-          </small>
-          <button className="icon" aria-label="Next review" onClick={() => change(1)}>
-            <ArrowRight size={18} />
-          </button>
-        </div>
-      </div>
-    </section>
-  )
-}
 
 export type CustomerOrderSummary = {
   id: string
@@ -322,7 +252,7 @@ export function OrderHistory({
           </button>
         </div>
       ) : loading ? (
-        <div className="skeleton" aria-label="Loading orders" />
+        <DashboardSkeleton orders />
       ) : error ? (
         <p className="notice" role="alert">
           {error}
@@ -363,6 +293,7 @@ export function OrderHistory({
                 </p>
                 <small>{itemsSummary}</small>
               </div>
+              {normalizedStatus === 'delivered' && <OrderReviews order={order.id} />}
               <div className="flex flex-wrap items-center gap-2">
                 {order.status.toLowerCase() === 'delivered' && (
                   <button className="btn secondary" onClick={() => onReorder(order.reference)}>Buy again</button>

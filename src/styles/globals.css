@@ -266,7 +266,7 @@ footer .brand,.immersive-head .brand { background: var(--color-card); }
 .card-action .btn { font-size: .75rem; padding-inline: 5px; gap: 4px; }
 .card-action .primary,.purchase-action .primary { background: var(--color-dark); }
 .card-action .primary:hover:not(:disabled),.purchase-action .primary:hover:not(:disabled) { background: var(--color-primary); }
-input:not([type=checkbox],[type=radio]),select,textarea { min-height: 44px; padding: 8px 11px; border: 1px solid var(--control-border); border-radius: 9px; background: var(--color-card); color: var(--color-ink); max-width: 100%; }
+input:not([type=checkbox],[type=radio],.fish-search-input),select,textarea { min-height: 44px; padding: 8px 11px; border: 1px solid var(--control-border); border-radius: 9px; background: var(--color-card); color: var(--color-ink); max-width: 100%; }
 input[type=checkbox],input[type=radio] { accent-color: var(--color-selected); width: 18px; height: 18px; }
 input::placeholder,textarea::placeholder { color: var(--color-muted-ink); opacity: 1; }
 .card-action select { font-size: .82rem; padding-inline: 5px; }
@@ -304,8 +304,6 @@ footer :focus-visible { outline-color: var(--color-aqua-soft); }
 .shop-search label { display: flex; align-items: center; position: relative; }
 .shop-search label svg { position: absolute; left: 10px; }
 .shop-search label input { padding-left: 33px; width: 175px; }
-.skeleton { min-height: 250px; background: var(--color-border); border-radius: 15px; animation: pulse 1.1s ease-in-out infinite alternate; }
-@keyframes pulse { to { opacity: .45; } }
 .product-detail { display: grid; grid-template-columns: 1fr 1fr; align-items: start; gap: clamp(18px, 4vw, 55px); }
 .product-detail > img { width: 100%; aspect-ratio: 1.12; object-fit: cover; border-radius: 15px; }
 .detail-copy h2 small { letter-spacing: 0; font-size: .5em; }
@@ -1701,15 +1699,7 @@ footer .brand { background: #fff; padding: 5px 8px; border-radius: 8px; }
   transform: scale(0.98);
 }
 
-.spin {
-  animation: checkout-spin 0.8s linear infinite;
-}
 
-@keyframes checkout-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
 
 @media (max-width: 900px) {
   .checkout-grid {
@@ -2064,13 +2054,10 @@ footer .animate-footer-gradient { display:none }
 
 /* Home */
 .site-head[data-counter=true] :is(.mobile-header-search,.header-search,nav[aria-label="Category navigation"]) { display:none!important }
-.counter-area,.counter-search,.counter-window,.again,.counter-status,.counter-filters {display:flex;align-items:center;gap:8px}
+.counter-area,.counter-window,.again,.counter-status,.counter-filters {display:flex;align-items:center;gap:8px}
 .counter-area {min-height:44px;color:var(--market-navy);font-weight:700;font-size:14px}
 .counter-area svg,.counter-window svg {flex:none}
 .fish-counter {padding-block:12px 24px;color:var(--market-navy)}
-.counter-search {min-height:46px;border:1px solid #c6d5e2;background:#f8fafc;padding:0 12px;border-radius:10px}
-.counter-search input {font-size:16px;width:100%;min-width:0;background:none;border:0;height:44px;padding:0}
-.counter-search:focus-within {outline:2px solid var(--market-blue)}
 .counter-window {min-height:44px;font-size:14px;text-align:left;padding:6px 0}
 .counter-window strong {display:block;color:#15803d}
 .counter-filters {flex-wrap:wrap;padding-block:12px;gap:6px}
@@ -2149,20 +2136,14 @@ body:has(.fish-counter) .sheet .counter {width:auto;display:inline-flex}
 body:has(.fish-shop) {background:#f8fafc}
 .site-head[data-shop=true] :is(.header-search,.mobile-header-search,nav[aria-label="Category navigation"]),
 body:has(.fish-shop[data-search=true]) :is(.site-head,.delivery-banner,.shopping-scroll-bar,footer.relative) {display:none!important}
-.shop-area,.find-field,.fish-tools,.fish-tools button,.fish-chips,.catch-buy,.catch-buy button,.find-head,.variant-row,.shop-mini {display:flex;align-items:center;gap:7px}
+.shop-area,.fish-tools,.fish-tools button,.fish-chips,.catch-buy,.catch-buy button,.find-head,.variant-row,.shop-mini {display:flex;align-items:center;gap:7px}
 .shop-area {min-height:44px;text-align:left;color:#073b5c;font-weight:700;font-size:14px}
 .shop-area small {display:block;font-weight:500;color:#15803d;font-size:12px}
 .wrap.fish-shop {padding-block:14px 36px;color:#073b5c;--offset:76px}
-.find-field {width:100%;height:48px;background:#f4f7fa;border:1px solid #d6e2ed;border-radius:12px;padding:0 12px;font-size:16px;text-align:left;color:#526579}
-.find-field span,.catch-card,.find-suggest,.fish-shop[data-search=true] {animation:fish-in .22s ease-out}
-.find-field svg {width:22px;flex:none;color:#073b5c}
-.find-field input {flex:1;min-width:0;outline:0;border:none;background:none;font-size:16px;padding:0;height:44px}
-.find-field input::-webkit-search-cancel-button {display:none}
-.find-field:focus-within {border-color:#0066cc}
+.catch-card,.find-suggest,.fish-shop[data-search=true] {animation:fish-in .22s ease-out}
 .find-head {position:sticky;top:0;z-index:8;background:#f8fafc;padding-block:8px}
 .find-head button,.fish-shop button,.variant-row button,.fish-sort button,.fish-filters button {min-height:44px;min-width:44px}
-.find-head button {display:grid;place-items:center;font-size:24px}
-.find-head .find-field {padding-right:0;background:white}
+.find-head > button {display:grid;place-items:center;font-size:24px}
 .fish-shop[data-search=true] {min-height:100dvh;--offset:64px;padding-top:0}
 .find-suggest h2,.find-empty h2 {font-size:19px;font-weight:750;margin:16px 0 10px}
 .find-suggest h2 button {float:right;color:#0066cc;font-size:14px}
@@ -2242,7 +2223,6 @@ body:has(.fish-shop) .sheet [data-counter=true] .product-gallery,body:has(.fish-
 @media(max-width:639px){.catch-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:359px){.catch-info{padding:7px}.catch-buy b{font-size:17px}.catch-buy button{padding-inline:5px}.catch-info small{font-size:11.5px}.shop-mini i:not(:first-child){display:none}}
 
-.find-head .find-field {min-width:0;flex:1}
 .catch-buy .catch-quantity {display:flex;align-items:center;background:#0066cc;border-radius:10px;padding:0}
 .catch-buy .catch-quantity button {min-width:34px;padding:0;font-size:16px}
 .catch-buy .catch-quantity button:nth-child(2) {background:#0054ab;border-radius:0;font-size:14px}
@@ -2280,7 +2260,6 @@ body:has(.fish-shop) .sheet .purchase-action {padding-block:10px calc(12px + env
 body:has(.fish-shop) .toast {pointer-events:none}
 .fish-shop .catch-card :focus-visible,.fish-rail button:focus-visible {outline-offset:-3px}
 @media(min-width:1024px){
-  .fish-shop .find-field {max-width:840px}
   .fish-shop .fish-rail {gap:14px}
   .fish-shop .fish-rail button {flex-basis:84px}
   .sheet:has(.fish-sort,.fish-filters) {inset:102px 32px auto auto;max-height:calc(100dvh - 134px);border-radius:16px}
@@ -2294,3 +2273,116 @@ body:has(.fish-shop) .toast {pointer-events:none}
 }
 
 html:has(.fish-shop) {overflow-anchor:none}
+
+/* One border and focus indicator for the entire product search control. */
+.fish-search {
+  position: relative;
+  width: min(100%, 720px);
+  min-width: 0;
+  margin-inline: auto;
+}
+.fish-search-box, .site-head :is(.header-search,.mobile-header-search) {
+  height: 52px;
+  border: 1px solid #d7dee5;
+  border-radius: 12px;
+  background: #f6f8fa;
+  color: #526579;
+  transition: border-color 200ms ease, background-color 200ms ease;
+}
+.fish-search-box {
+  display: flex;
+  align-items: center;
+  padding: 0 6px 0 16px;
+}
+.fish-search-box:focus-within, .site-head :is(.header-search,.mobile-header-search):focus-visible {
+  border-color: #1475ce;
+  background: white;
+  outline: none;
+}
+.fish-search .find-field {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  text-align: left;
+  font-size: 16px;
+  line-height: 1.4;
+}
+.fish-search svg, .site-head :is(.header-search,.mobile-header-search) svg { flex: none; }
+.fish-search .find-field span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fish-search .fish-search-input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  appearance: none;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  font: inherit;
+  color: #073b5c;
+}
+.fish-search-input::placeholder { color: #607183; }
+.fish-search-input::-webkit-search-cancel-button { display: none; }
+.fish-search :is(input,button) { outline: 0; box-shadow: none; }
+.fish-search .fish-clear {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+}
+.fish-search .fish-clear:is(:hover,:focus-visible) { background: #e3eef9; color: #064f98; }
+.fish-search .fish-submit {
+  min-height: 38px;
+  padding: 0 21px;
+  margin-left: 6px;
+  background: #0666c4;
+  color: white;
+  font-size: 15px;
+  font-weight: 600;
+  border-radius: 8px;
+}
+.fish-search .fish-submit:is(:hover,:focus-visible) { background: #00478f; }
+.fish-search button:focus-visible { text-decoration: underline; }
+.fish-options {
+  position: absolute;
+  inset: calc(100% + 6px) 0 auto;
+  z-index: 10;
+  margin: 0;
+  padding: 5px;
+  background: white;
+  border: 1px solid #e0e7ee;
+  border-radius: 12px;
+  box-shadow: 0 10px 28px #0a395319;
+  list-style: none;
+  overflow-y: auto;
+  max-height: min(300px, 46dvh);
+}
+.fish-options li { padding: 11px; min-height: 44px; border-radius: 8px; cursor: pointer; overflow-wrap: anywhere; }
+.fish-options li:hover, .fish-options [aria-selected=true] { background: #edf6ff; color: #05539f; }
+.fish-options span { color: #526579; margin-left: 6px; }
+.find-head {
+  display: grid;
+  grid-template-columns: minmax(44px,1fr) minmax(0,720px) minmax(44px,1fr);
+}
+.find-head > button:first-child { justify-self: start; }
+.find-head .search-bag { justify-self: end; }
+.wrap.fish-shop[data-search=true] { --offset: 68px; }
+@media(max-width:767px) {
+  /* The home and shop wrappers already provide 14px and 12px gutters. */
+  .fish-counter .fish-search { width: min(720px, 100% - 4px); }
+  .fish-shop .fish-search { width: min(720px, 100% - 8px); }
+  .fish-search-box, .site-head :is(.header-search,.mobile-header-search) { height: 46px; }
+  .fish-search-box { padding-left: 13px; }
+  .fish-search .fish-submit { display: none; }
+  .find-head { grid-template-columns: 1fr 1fr; gap: 2px; padding-top: 0; }
+  .find-head .fish-search { grid-area: 2 / 1 / 3 / -1; }
+  .find-head .search-bag { grid-area: 1 / 2; }
+  .wrap.fish-shop[data-search=true] { --offset: 100px; }
+}
+@media(forced-colors:active) {
+  .fish-search-box:focus-within { outline: 2px solid Highlight; }
+}
