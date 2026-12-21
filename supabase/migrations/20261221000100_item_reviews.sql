@@ -1,19 +1,20 @@
 begin;
 alter table public.reviews
- drop constraint reviews_customer_id_product_id_order_id_key,
- drop constraint reviews_body_check,
- add check(length(body)<=2000),
- add column order_item_id uuid unique references public.order_items(id),
- add column freshness integer check(freshness between 1 and 5),
- add column cutting integer check(cutting between 1 and 5),
- add column packaging integer check(packaging between 1 and 5),
- add column tags text[] not null default '{}',
- add column photos text[] not null default '{}' check(cardinality(photos)<=3),
- add column approved text[] not null default '{}' check(approved <@ photos),
- add column reason text,
- add column reply text,
- add column revision integer not null default 1,
- add column status text not null default 'pending' check(status in ('pending','published','rejected'));
+ drop constraint if exists reviews_customer_id_product_id_order_id_key,
+ drop constraint if exists reviews_body_check,
+ drop constraint if exists reviews_body_length_check,
+ add constraint reviews_body_length_check check(length(body)<=2000),
+ add column if not exists order_item_id uuid unique references public.order_items(id),
+ add column if not exists freshness integer check(freshness between 1 and 5),
+ add column if not exists cutting integer check(cutting between 1 and 5),
+ add column if not exists packaging integer check(packaging between 1 and 5),
+ add column if not exists tags text[] not null default '{}',
+ add column if not exists photos text[] not null default '{}' check(cardinality(photos)<=3),
+ add column if not exists approved text[] not null default '{}' check(approved <@ photos),
+ add column if not exists reason text,
+ add column if not exists reply text,
+ add column if not exists revision integer not null default 1,
+ add column if not exists status text not null default 'pending' check(status in ('pending','published','rejected'));
 
 -- Preserve unmatched legacy records privately for reconciliation.
 update public.reviews r set order_item_id=(
@@ -23,36 +24,40 @@ update public.reviews r set order_item_id=(
 update public.reviews set verified=order_item_id is not null,
  status=case when published and verified and order_item_id is not null then 'published' else 'pending' end,
  published=published and verified and order_item_id is not null;
-alter table public.reviews add check(published=(status='published') and (not published or (verified and order_item_id is not null)));
-create index review_owner on public.reviews(customer_id,created_at desc);
-create index review_order on public.reviews(order_id);
-create index review_queue on public.reviews(status,created_at desc);
-create table public.review_reports(
+alter table public.reviews
+ drop constraint if exists reviews_published_consistency_check,
+ add constraint reviews_published_consistency_check check(published=(status='published') and (not published or (verified and order_item_id is not null)));
+create index if not exists review_owner on public.reviews(customer_id,created_at desc);
+create index if not exists review_order on public.reviews(order_id);
+create index if not exists review_queue on public.reviews(status,created_at desc);
+create table if not exists public.review_reports(
  review_id uuid references public.reviews on delete cascade,
  reporter uuid references public.profiles, reason text not null check(length(reason) between 1 and 500),
  created_at timestamptz default now(), primary key(review_id,reporter));
-create table public.review_audit(
+create table if not exists public.review_audit(
  id bigint generated always as identity primary key, review_id uuid not null,
  actor uuid not null, action text not null, reason text not null, details jsonb,
  created_at timestamptz default now());
-create index review_history on public.review_audit(review_id,created_at desc);
-create table public.review_cleanup(path text primary key, due timestamptz default now());
+create index if not exists review_history on public.review_audit(review_id,created_at desc);
+create table if not exists public.review_cleanup(path text primary key, due timestamptz default now());
 alter table public.review_reports enable row level security;
 alter table public.review_audit enable row level security;
 alter table public.review_cleanup enable row level security;
-drop policy "published reviews are public" on public.reviews;
-drop policy "customers manage own reviews" on public.reviews;
-drop policy "admins moderate reviews" on public.reviews;
+drop policy if exists "published reviews are public" on public.reviews;
+drop policy if exists "customers manage own reviews" on public.reviews;
+drop policy if exists "admins moderate reviews" on public.reviews;
 -- All reads go through server projections. Deny direct Data API and realtime access.
 revoke all on public.reviews,public.review_reports,public.review_audit,public.review_cleanup from public,anon,authenticated;
 grant all on public.reviews,public.review_reports,public.review_cleanup to service_role;
 grant select,insert on public.review_audit to service_role;
 insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types)
- values('review-images','review-images',false,5242880,array['image/webp']);
+ values('review-images','review-images',false,5242880,array['image/webp'])
+ on conflict do nothing;
+drop policy if exists review_images_private on storage.objects;
 create policy review_images_private on storage.objects as restrictive for all to anon,authenticated
  using(bucket_id <> 'review-images') with check(bucket_id <> 'review-images');
 
-create view public.product_ratings with(security_invoker=true) as
+create or replace view public.product_ratings with(security_invoker=true) as
  select product_id,count(*) as total,round(avg(rating),1) as average,
  count(*) filter(where trim(body)<>'') as written,
  array[count(*) filter(where rating=1),count(*) filter(where rating=2),
@@ -60,7 +65,7 @@ create view public.product_ratings with(security_invoker=true) as
  from public.reviews where published group by product_id;
 revoke all on public.product_ratings from public,anon,authenticated;
 grant select on public.product_ratings to service_role;
-create view public.review_analytics with(security_invoker=true) as
+create or replace view public.review_analytics with(security_invoker=true) as
  select product_id,p.name->>'en' product,count(*) total,sum(rating) points,
  count(*) filter(where status='pending') pending,count(*) filter(where published) published,
  count(*) filter(where status='rejected') rejected
@@ -68,7 +73,7 @@ create view public.review_analytics with(security_invoker=true) as
 revoke all on public.review_analytics from public,anon,authenticated;
 grant select on public.review_analytics to service_role;
 
-create function public.change_review(actor_id uuid, op text, payload jsonb)
+create or replace function public.change_review(actor_id uuid, op text, payload jsonb)
 returns void language plpgsql security invoker set search_path='' as $$
 declare
  r public.reviews;
