@@ -1,6 +1,17 @@
 import { requireAuthUser, writeAuditLog } from '@/lib/supabase-server'
-import { createHmac } from 'node:crypto'
+import { createHmac, hkdfSync } from 'node:crypto'
 import sharp from 'sharp'
+
+// Keep the explicit key stable for existing codes. Never use a client key.
+function deliveryCodeKey() {
+  const configured = process.env.DELIVERY_CODE_SECRET
+  if (configured?.trim()) return configured
+  const serverKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()
+  if (!serverKey || serverKey.length < 32 || serverKey.startsWith('sb_publishable_') ||
+      serverKey === process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY?.trim() ||
+      serverKey === process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim()) return null
+  return hkdfSync('sha256', serverKey, 'RojFresh', 'delivery-handover-v1', 32)
+}
 
 const headers = { 'Cache-Control': 'private, no-store' }
 const json = (data: unknown, status = 200) =>
@@ -314,7 +325,7 @@ export async function POST(req: Request) {
   }
   if (op === 'save') return fail()
   if (op === 'verify' || op === 'code') {
-    const secret = process.env.DELIVERY_CODE_SECRET
+    const secret = deliveryCodeKey()
     if (!secret) return fail('Delivery codes are unavailable. Contact support.')
     const digest = (value: string) => createHmac('sha256', secret).update(value).digest('hex')
     if (op === 'verify') {

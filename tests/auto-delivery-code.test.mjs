@@ -68,10 +68,11 @@ test('automatic delivery code requires ownership and a valid photo, survives ref
     roles: [actor === 'rider' ? 'delivery_staff' : 'customer'],
     admin: db,
   })
+  const env = { DELIVERY_CODE_SECRET: 'test-only' }
   runInNewContext(outputText, {
     exports,
     Response,
-    process: { env: { DELIVERY_CODE_SECRET: 'test-only' } },
+    process: { env },
     require: (name) =>
       name === 'node:crypto' ? crypto : { requireAuthUser: auth },
   })
@@ -105,4 +106,18 @@ test('automatic delivery code requires ownership and a valid photo, survives ref
   assert.equal(stop.sends, 1)
   assert.ok((await call({ retry: true })).code)
   assert.equal(stop.sends, 2)
+
+  // Reproduce a deployment without the optional delivery key.
+  delete env.DELIVERY_CODE_SECRET
+  assert.match((await call()).error, /unavailable/)
+  env.SUPABASE_SERVICE_ROLE_KEY = 'sb_publishable_' + 'a'.repeat(40)
+  assert.match((await call()).error, /unavailable/)
+  env.SUPABASE_SERVICE_ROLE_KEY = crypto.randomBytes(32).toString('hex')
+  Object.assign(stop, {issued:null, verified:null, verifier:null, sends:0})
+  const fallback = await call()
+  assert.match(fallback.code, /^\d{6}$/)
+  assert.equal((await call()).code, fallback.code)
+  assert.equal(stop.sends, 1)
+  actor = 'rider'
+  assert.equal((await call({ op:'verify', code:fallback.code })).ok, true)
 })
