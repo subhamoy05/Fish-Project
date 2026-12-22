@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import {
   AlertCircle,
@@ -90,7 +91,8 @@ export default function CartCheckoutDrawer({
 }: CartCheckoutDrawerProps) {
   const router = useRouter()
   const [step, setStep] = useState<DrawerStep>('cart')
-  const [addresses, setAddresses] = useState<CustomerAddressRow[]>(savedAddresses)
+  const [fetchedAddresses, setFetchedAddresses] = useState<CustomerAddressRow[] | null>(null)
+  const addresses = fetchedAddresses ?? savedAddresses
   const [loadingAddresses, setLoadingAddresses] = useState(false)
   const [selectedAddressId, setSelectedAddressId] = useState<string>('')
   const [addressModalOpen, setAddressModalOpen] = useState(false)
@@ -106,9 +108,7 @@ export default function CartCheckoutDrawer({
   const busyRef = useRef(false)
   const idempotencyKeyRef = useRef<string>('')
 
-  useEffect(() => {
-    setAddresses(savedAddresses)
-  }, [savedAddresses])
+  const activeStep: DrawerStep = lines.length === 0 ? 'cart' : step
 
   // Prevent background scrolling while drawer is open
   useEffect(() => {
@@ -129,13 +129,6 @@ export default function CartCheckoutDrawer({
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [open, addressModalOpen, onClose])
-
-  // Reset to cart step if cart becomes empty
-  useEffect(() => {
-    if (lines.length === 0 && step !== 'cart') {
-      setStep('cart')
-    }
-  }, [lines.length, step])
 
   const activeZones = useMemo(
     () => deliveryCtx.zones.filter(z => z.active && !z.archived),
@@ -168,16 +161,12 @@ export default function CartCheckoutDrawer({
     [activeZones]
   )
 
-  // Auto-select default serviceable address
-  useEffect(() => {
-    if (!addresses.length) {
-      setSelectedAddressId('')
-      return
-    }
-    if (selectedAddressId && addresses.some(a => a.id === selectedAddressId)) return
+  const effectiveSelectedAddressId = useMemo(() => {
+    if (!addresses.length) return ''
+    if (selectedAddressId && addresses.some(a => a.id === selectedAddressId)) return selectedAddressId
     const def = addresses.find(a => a.is_default && isAddressServiceable(a))
     const firstServiceable = addresses.find(isAddressServiceable)
-    setSelectedAddressId((def || firstServiceable || addresses[0])?.id ?? '')
+    return (def || firstServiceable || addresses[0])?.id ?? ''
   }, [addresses, selectedAddressId, isAddressServiceable])
 
   const fetchAddresses = useCallback(async () => {
@@ -188,7 +177,7 @@ export default function CartCheckoutDrawer({
       if (res.ok) {
         const data = (await res.json()) as { addresses?: CustomerAddressRow[] }
         const list = data.addresses ?? []
-        setAddresses(list)
+        setFetchedAddresses(list)
         onAddressesUpdated(list)
       }
     } finally {
@@ -202,8 +191,8 @@ export default function CartCheckoutDrawer({
   )
 
   const selectedAddress = useMemo(
-    () => addresses.find(a => a.id === selectedAddressId) ?? null,
-    [addresses, selectedAddressId]
+    () => addresses.find(a => a.id === effectiveSelectedAddressId) ?? null,
+    [addresses, effectiveSelectedAddressId]
   )
 
   const effectiveZone = useMemo(() => {
@@ -274,9 +263,9 @@ export default function CartCheckoutDrawer({
     })
     if (res.ok) {
       const next = addresses.filter(a => a.id !== id)
-      setAddresses(next)
+      setFetchedAddresses(next)
       onAddressesUpdated(next)
-      if (selectedAddressId === id) setSelectedAddressId('')
+      if (effectiveSelectedAddressId === id) setSelectedAddressId('')
     }
   }
 
@@ -395,10 +384,10 @@ export default function CartCheckoutDrawer({
           {/* Drawer Header */}
           <header className="flex items-center justify-between border-b border-slate-200 px-4 py-3.5">
             <div className="flex items-center gap-2.5">
-              {step !== 'cart' && (
+              {activeStep !== 'cart' && (
                 <button
                   type="button"
-                  onClick={() => setStep(step === 'payment' ? 'address' : 'cart')}
+                  onClick={() => setStep(activeStep === 'payment' ? 'address' : 'cart')}
                   aria-label="Go back"
                   className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100"
                 >
@@ -407,13 +396,13 @@ export default function CartCheckoutDrawer({
               )}
               <div>
                 <h2 className="text-base font-semibold text-slate-900">
-                  {step === 'cart'
+                  {activeStep === 'cart'
                     ? 'Your Cart'
-                    : step === 'address'
+                    : activeStep === 'address'
                     ? 'Select Delivery Address'
                     : 'Delivery & Payment'}
                 </h2>
-                {step === 'cart' && lines.length > 0 && (
+                {activeStep === 'cart' && lines.length > 0 && (
                   <p className="text-xs text-slate-500">
                     {lines.reduce((s, l) => s + l.qty, 0)} items · {money(payableTotal)}
                   </p>
@@ -432,7 +421,7 @@ export default function CartCheckoutDrawer({
 
           {/* Drawer Body */}
           <div className="flex-1 overflow-y-auto bg-slate-50/70">
-            {step === 'cart' && (
+            {activeStep === 'cart' && (
               <>
                 {lines.length === 0 ? (
                   <div className="flex h-full flex-col items-center justify-center px-6 py-16 text-center">
@@ -641,12 +630,27 @@ export default function CartCheckoutDrawer({
                         </div>
                       </dl>
                     </div>
+
+                    {/* Cancellation Policy */}
+                    <div className="rounded-xl border border-slate-200 bg-white p-3.5 text-xs text-slate-600">
+                      <p className="font-semibold text-slate-900">Cancellation Policy</p>
+                      <p className="mt-1 leading-relaxed">
+                        Orders can be cancelled before 9:00 PM IST the evening prior to your scheduled morning delivery.{' '}
+                        <Link
+                          href="/policies"
+                          onClick={onClose}
+                          className="font-medium text-blue-600 hover:underline"
+                        >
+                          Read full policy
+                        </Link>
+                      </p>
+                    </div>
                   </div>
                 )}
               </>
             )}
 
-            {step === 'address' && (
+            {activeStep === 'address' && (
               <div className="space-y-3 p-4">
                 <button
                   type="button"
@@ -770,7 +774,7 @@ export default function CartCheckoutDrawer({
               </div>
             )}
 
-            {step === 'payment' && selectedAddress && (
+            {activeStep === 'payment' && selectedAddress && (
               <div className="space-y-3 p-4">
                 {orderError && (
                   <div role="alert" className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">
@@ -839,7 +843,7 @@ export default function CartCheckoutDrawer({
           {/* Sticky Bottom Bar */}
           {lines.length > 0 && (
             <footer className="sticky bottom-0 border-t border-slate-200 bg-white p-4">
-              {step === 'cart' && (
+              {activeStep === 'cart' && (
                 <>
                   {minimumRemaining > 0 && (
                     <p className="mb-2 text-center text-xs font-medium text-amber-700">
@@ -873,7 +877,7 @@ export default function CartCheckoutDrawer({
                 </>
               )}
 
-              {step === 'address' && (
+              {activeStep === 'address' && (
                 <button
                   type="button"
                   disabled={!selectedAddress || !isAddressServiceable(selectedAddress)}
@@ -885,7 +889,7 @@ export default function CartCheckoutDrawer({
                 </button>
               )}
 
-              {step === 'payment' && (
+              {activeStep === 'payment' && (
                 <button
                   type="button"
                   disabled={placingOrder}
@@ -902,23 +906,26 @@ export default function CartCheckoutDrawer({
       </div>
 
       {/* Add / Edit Address Modal */}
-      <AddressFormModal
-        open={addressModalOpen}
-        onClose={() => {
-          setAddressModalOpen(false)
-          setEditingAddress(null)
-        }}
-        zones={deliveryCtx.zones}
-        localities={deliveryCtx.localities}
-        editingAddress={editingAddress}
-        customerProfile={customerProfile}
-        onSaved={(saved, serviceable) => {
-          void fetchAddresses()
-          if (serviceable) {
-            setSelectedAddressId(saved.id)
-          }
-        }}
-      />
+      {addressModalOpen && (
+        <AddressFormModal
+          key={editingAddress?.id ?? 'new'}
+          open={addressModalOpen}
+          onClose={() => {
+            setAddressModalOpen(false)
+            setEditingAddress(null)
+          }}
+          zones={deliveryCtx.zones}
+          localities={deliveryCtx.localities}
+          editingAddress={editingAddress}
+          customerProfile={customerProfile}
+          onSaved={(saved, serviceable) => {
+            void fetchAddresses()
+            if (serviceable) {
+              setSelectedAddressId(saved.id)
+            }
+          }}
+        />
+      )}
     </>
   )
 }

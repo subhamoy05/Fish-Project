@@ -69,27 +69,27 @@ export default function AddressFormModal({
   const activeZones = useMemo(() => zones.filter(z => z.active && !z.archived), [zones])
   const defaultZone = activeZones[0]
 
-  const [label, setLabel] = useState<string>('Home')
-  const [houseNo, setHouseNo] = useState('')
-  const [floor, setFloor] = useState('')
-  const [building, setBuilding] = useState('')
-  const [street, setStreet] = useState('')
-  const [landmark, setLandmark] = useState('')
-  const [locality, setLocality] = useState('')
-  const [city, setCity] = useState('Kolkata')
-  const [stateName, setStateName] = useState('West Bengal')
-  const [pin, setPin] = useState('')
-  const [receiverName, setReceiverName] = useState('')
-  const [receiverPhone, setReceiverPhone] = useState('')
-  const [instructions, setInstructions] = useState('')
-  const [latitude, setLatitude] = useState<number | null>(null)
-  const [longitude, setLongitude] = useState<number | null>(null)
+  const [label, setLabel] = useState<string>(() => editingAddress?.label || 'Home')
+  const [houseNo, setHouseNo] = useState(() => editingAddress?.house_no || '')
+  const [floor, setFloor] = useState(() => ((editingAddress as Record<string, unknown> | null)?.floor as string) || '')
+  const [building, setBuilding] = useState(() => editingAddress?.building || '')
+  const [street, setStreet] = useState(() => editingAddress?.street || '')
+  const [landmark, setLandmark] = useState(() => editingAddress?.landmark || '')
+  const [locality, setLocality] = useState(() => editingAddress?.locality || defaultZone?.name || '')
+  const [city, setCity] = useState(() => ((editingAddress as Record<string, unknown> | null)?.city as string) || defaultZone?.city || 'Kolkata')
+  const [stateName, setStateName] = useState(() => ((editingAddress as Record<string, unknown> | null)?.state as string) || defaultZone?.state || 'West Bengal')
+  const [pin, setPin] = useState(() => editingAddress?.pin || defaultZone?.pin || '')
+  const [receiverName, setReceiverName] = useState(() => ((editingAddress as Record<string, unknown> | null)?.receiver_name as string) || customerProfile.fullName || '')
+  const [receiverPhone, setReceiverPhone] = useState(() => ((editingAddress as Record<string, unknown> | null)?.receiver_phone as string) || customerProfile.mobile.replace(/^\+91/, '') || '')
+  const [instructions, setInstructions] = useState(() => editingAddress?.instructions || '')
+  const [latitude, setLatitude] = useState<number | null>(() => editingAddress?.latitude ?? 22.695)
+  const [longitude, setLongitude] = useState<number | null>(() => editingAddress?.longitude ?? 88.39)
 
   const [searchQuery, setSearchQuery] = useState('')
   const [searchResults, setSearchResults] = useState<GeocodeResult[]>([])
   const [searching, setSearching] = useState(false)
   const [reversing, setReversing] = useState(false)
-  const [reverseLabel, setReverseLabel] = useState('')
+  const [reverseLabel, setReverseLabel] = useState(() => editingAddress?.address_line || '')
   const [gpsStatus, setGpsStatus] = useState<'idle' | 'loading' | 'error'>('idle')
   const [gpsError, setGpsError] = useState('')
   const [saving, setSaving] = useState(false)
@@ -97,58 +97,6 @@ export default function AddressFormModal({
 
   const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const modalRef = useRef<HTMLDivElement>(null)
-
-  // Initialize form when opened or editingAddress changes
-  useEffect(() => {
-    if (!open) return
-    setFormError('')
-    setGpsError('')
-    setGpsStatus('idle')
-    setSearchResults([])
-    setSearchQuery('')
-
-    if (editingAddress) {
-      setLabel(editingAddress.label || 'Home')
-      setHouseNo(editingAddress.house_no || '')
-      setFloor((editingAddress as Record<string, unknown>).floor as string || '')
-      setBuilding(editingAddress.building || '')
-      setStreet(editingAddress.street || '')
-      setLandmark(editingAddress.landmark || '')
-      setLocality(editingAddress.locality || '')
-      setCity((editingAddress as Record<string, unknown>).city as string || 'Kolkata')
-      setStateName((editingAddress as Record<string, unknown>).state as string || 'West Bengal')
-      setPin(editingAddress.pin || '')
-      setReceiverName(
-        ((editingAddress as Record<string, unknown>).receiver_name as string) || customerProfile.fullName || ''
-      )
-      setReceiverPhone(
-        ((editingAddress as Record<string, unknown>).receiver_phone as string) ||
-          customerProfile.mobile.replace(/^\+91/, '') ||
-          ''
-      )
-      setInstructions(editingAddress.instructions || '')
-      setLatitude(editingAddress.latitude ?? 22.695)
-      setLongitude(editingAddress.longitude ?? 88.39)
-      setReverseLabel(editingAddress.address_line || '')
-    } else {
-      setLabel('Home')
-      setHouseNo('')
-      setFloor('')
-      setBuilding('')
-      setStreet('')
-      setLandmark('')
-      setLocality(defaultZone?.name || '')
-      setCity(defaultZone?.city || 'Kolkata')
-      setStateName(defaultZone?.state || 'West Bengal')
-      setPin(defaultZone?.pin || '')
-      setReceiverName(customerProfile.fullName || '')
-      setReceiverPhone(customerProfile.mobile.replace(/^\+91/, '') || '')
-      setInstructions('')
-      setLatitude(22.695)
-      setLongitude(88.39)
-      setReverseLabel('')
-    }
-  }, [open, editingAddress, customerProfile, defaultZone])
 
   // Escape key handler
   useEffect(() => {
@@ -362,53 +310,35 @@ export default function AddressFormModal({
     >
       <div
         ref={modalRef}
-        className="flex h-[94dvh] w-full flex-col overflow-hidden rounded-t-2xl bg-white shadow-2xl sm:h-auto sm:max-h-[90vh] sm:max-w-4xl sm:rounded-2xl"
+        className="flex h-[94dvh] w-full flex-col overflow-hidden rounded-t-2xl bg-white shadow-2xl sm:h-[580px] sm:max-h-[90vh] sm:max-w-[820px] sm:rounded-xl"
       >
-        {/* Header */}
-        <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3 sm:px-6">
-          <div>
-            <h2 id="address-modal-title" className="text-base font-semibold text-slate-900 sm:text-lg">
-              {editingAddress ? 'Edit Delivery Address' : 'Add New Address'}
-            </h2>
-            <p className="text-xs text-slate-500">Pin your doorstep on the map for accurate morning delivery</p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close address modal"
-            className="flex h-9 w-9 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-900"
-          >
-            <X className="h-5 w-5" />
-          </button>
-        </div>
-
         {/* Body: Desktop split, Mobile stacked */}
-        <div className="grid flex-1 overflow-y-auto sm:grid-cols-2 sm:overflow-hidden">
+        <div className="flex flex-1 flex-col overflow-hidden sm:grid sm:grid-cols-[1.05fr_1fr]">
           {/* Left: Interactive Map */}
-          <div className="relative flex flex-col border-b border-slate-200 bg-slate-50 sm:border-b-0 sm:border-r">
-            {/* Search Bar */}
-            <div className="relative z-10 border-b border-slate-200 bg-white p-3">
-              <div className="relative">
+          <div className="relative flex h-[36dvh] shrink-0 flex-col border-b border-slate-200 bg-slate-100 sm:h-full sm:border-b-0 sm:border-r">
+            {/* Floating Search Bar */}
+            <div className="absolute left-3 right-3 top-3 z-[450]">
+              <div className="relative shadow-md">
                 <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
                 <input
                   type="text"
                   value={searchQuery}
                   onChange={e => handleSearchChange(e.target.value)}
-                  placeholder="Search area, street, or landmark..."
+                  placeholder="Search for area, street name..."
                   aria-label="Search delivery location"
-                  className="w-full rounded-lg border border-slate-200 bg-slate-50 py-2 pl-9 pr-8 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+                  className="h-10 w-full rounded-lg border border-slate-200 bg-white pl-9 pr-8 text-[13px] text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
                 />
                 {searching && <Loader2 className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-blue-600" />}
               </div>
 
               {searchResults.length > 0 && (
-                <ul className="absolute left-3 right-3 top-full z-20 mt-1 max-h-48 overflow-y-auto rounded-lg border border-slate-200 bg-white py-1 shadow-lg">
+                <ul className="mt-1 max-h-44 overflow-y-auto rounded-lg border border-slate-200 bg-white py-1 shadow-lg">
                   {searchResults.map((item, idx) => (
                     <li key={idx}>
                       <button
                         type="button"
                         onClick={() => handlePickSearchResult(item)}
-                        className="flex w-full items-start gap-2 px-3 py-2 text-left text-xs text-slate-700 hover:bg-blue-50"
+                        className="flex w-full items-start gap-2 px-3 py-2 text-left text-[12px] text-slate-700 hover:bg-blue-50"
                       >
                         <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-blue-600" />
                         <span className="line-clamp-2">{item.label}</span>
@@ -420,7 +350,7 @@ export default function AddressFormModal({
             </div>
 
             {/* Map Container */}
-            <div className="relative h-56 w-full sm:h-auto sm:flex-1">
+            <div className="relative h-full w-full flex-1">
               <CustomerLocationMap
                 selectedLat={latitude}
                 selectedLng={longitude}
@@ -430,46 +360,44 @@ export default function AddressFormModal({
                     ? [{ id: matchedZone.id, name: matchedZone.name, polygon: matchedZone.boundaryGeometry, active: matchedZone.active }]
                     : []
                 }
-                heightClassName="h-full min-h-[220px]"
+                heightClassName="h-full w-full"
               />
               <button
                 type="button"
                 onClick={handleUseGps}
                 disabled={gpsStatus === 'loading'}
-                className="absolute bottom-3 right-3 z-[400] flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-blue-700 shadow-md transition hover:bg-blue-50 disabled:opacity-60"
+                className="absolute bottom-3 left-3 z-[400] flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-blue-700 shadow-md transition hover:bg-blue-50 disabled:opacity-60"
               >
                 {gpsStatus === 'loading' ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
                 ) : (
                   <LocateFixed className="h-3.5 w-3.5" />
                 )}
-                Use Current Location
+                Go to current location
               </button>
             </div>
 
             {/* Selected Address & Serviceability Preview */}
-            <div className="border-t border-slate-200 bg-white p-3 text-xs">
+            <div className="hidden border-t border-slate-200 bg-white px-3.5 py-2.5 sm:block">
               {gpsError && (
-                <div className="mb-2 flex items-start gap-1.5 rounded-md bg-amber-50 p-2 text-amber-800">
+                <div className="mb-1.5 flex items-start gap-1.5 rounded-md bg-amber-50 p-1.5 text-[11px] text-amber-800">
                   <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                   <span>{gpsError}</span>
                 </div>
               )}
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <p className="font-medium text-slate-900">
+                  <p className="text-[11px] font-medium text-slate-500">Delivering your order to</p>
+                  <p className="mt-0.5 truncate text-[12px] font-semibold text-slate-900">
                     {reversing ? 'Detecting address...' : reverseLabel || 'Tap or drag pin on map'}
-                  </p>
-                  <p className="mt-0.5 text-[11px] text-slate-500">
-                    You can manually edit any field on the right if geocoding is inaccurate.
                   </p>
                 </div>
                 {isServiceable ? (
-                  <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700">
+                  <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
                     <CheckCircle2 className="h-3 w-3" /> Serviceable
                   </span>
                 ) : (
-                  <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-rose-50 px-2 py-0.5 text-[11px] font-medium text-rose-700">
+                  <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-rose-50 px-2 py-0.5 text-[11px] font-semibold text-rose-700">
                     <AlertCircle className="h-3 w-3" /> Outside Zone
                   </span>
                 )}
@@ -478,19 +406,34 @@ export default function AddressFormModal({
           </div>
 
           {/* Right: Address Form */}
-          <form onSubmit={handleSubmit} className="flex flex-col sm:overflow-y-auto">
-            <div className="flex-1 space-y-3.5 p-4 sm:p-5">
+          <form onSubmit={handleSubmit} className="flex flex-1 flex-col overflow-hidden">
+            {/* Compact Header */}
+            <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
+              <h2 id="address-modal-title" className="text-[15px] font-bold text-slate-900">
+                {editingAddress ? 'Edit delivery address' : 'Enter complete address'}
+              </h2>
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="Close address modal"
+                className="flex h-7 w-7 items-center justify-center rounded-md text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="flex-1 space-y-2.5 overflow-y-auto px-4 py-3">
               {formError && (
-                <div role="alert" className="flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 p-2.5 text-xs text-rose-700">
-                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                <div role="alert" className="flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 p-2 text-[12px] text-rose-700">
+                  <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                   <span>{formError}</span>
                 </div>
               )}
 
               {/* Address Type */}
               <div>
-                <span className="mb-1.5 block text-xs font-medium text-slate-700">Save address as</span>
-                <div className="grid grid-cols-4 gap-2">
+                <span className="mb-1 block text-[11px] font-medium text-slate-500">Save address as *</span>
+                <div className="grid grid-cols-4 gap-1.5">
                   {ADDRESS_TYPES.map(t => {
                     const Icon = t.icon
                     const active = label === t.value
@@ -499,7 +442,7 @@ export default function AddressFormModal({
                         key={t.value}
                         type="button"
                         onClick={() => setLabel(t.value)}
-                        className={`flex items-center justify-center gap-1.5 rounded-lg border px-2 py-2 text-xs font-medium transition ${
+                        className={`flex items-center justify-center gap-1 rounded-lg border px-2 py-1.5 text-[12px] font-medium transition ${
                           active
                             ? 'border-blue-600 bg-blue-50 text-blue-700'
                             : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
@@ -514,9 +457,9 @@ export default function AddressFormModal({
               </div>
 
               {/* House & Floor */}
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label htmlFor="addr-house" className="mb-1 block text-xs font-medium text-slate-700">
+                  <label htmlFor="addr-house" className="mb-0.5 block text-[11px] font-medium text-slate-600">
                     House / Flat No. *
                   </label>
                   <input
@@ -525,11 +468,11 @@ export default function AddressFormModal({
                     value={houseNo}
                     onChange={e => setHouseNo(e.target.value)}
                     placeholder="e.g. 14B, Flat 3A"
-                    className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+                    className="h-9 w-full rounded-lg border border-slate-200 px-2.5 text-[13px] text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600/20"
                   />
                 </div>
                 <div>
-                  <label htmlFor="addr-floor" className="mb-1 block text-xs font-medium text-slate-700">
+                  <label htmlFor="addr-floor" className="mb-0.5 block text-[11px] font-medium text-slate-600">
                     Floor (Optional)
                   </label>
                   <input
@@ -537,29 +480,29 @@ export default function AddressFormModal({
                     value={floor}
                     onChange={e => setFloor(e.target.value)}
                     placeholder="e.g. 2nd Floor"
-                    className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+                    className="h-9 w-full rounded-lg border border-slate-200 px-2.5 text-[13px] text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600/20"
                   />
                 </div>
               </div>
 
               {/* Building */}
               <div>
-                <label htmlFor="addr-building" className="mb-1 block text-xs font-medium text-slate-700">
-                  Building / Tower / Block (Optional)
+                <label htmlFor="addr-building" className="mb-0.5 block text-[11px] font-medium text-slate-600">
+                  Tower / Block / Building (Optional)
                 </label>
                 <input
                   id="addr-building"
                   value={building}
                   onChange={e => setBuilding(e.target.value)}
                   placeholder="e.g. Ganga Residency, Block C"
-                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+                  className="h-9 w-full rounded-lg border border-slate-200 px-2.5 text-[13px] text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600/20"
                 />
               </div>
 
               {/* Street & Landmark */}
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label htmlFor="addr-street" className="mb-1 block text-xs font-medium text-slate-700">
+                  <label htmlFor="addr-street" className="mb-0.5 block text-[11px] font-medium text-slate-600">
                     Street / Area *
                   </label>
                   <input
@@ -567,50 +510,50 @@ export default function AddressFormModal({
                     required
                     value={street}
                     onChange={e => setStreet(e.target.value)}
-                    placeholder="e.g. B.T. Road, Sodepur"
-                    className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+                    placeholder="B.T. Road, Sodepur"
+                    className="h-9 w-full rounded-lg border border-slate-200 px-2.5 text-[13px] text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600/20"
                   />
                 </div>
                 <div>
-                  <label htmlFor="addr-landmark" className="mb-1 block text-xs font-medium text-slate-700">
+                  <label htmlFor="addr-landmark" className="mb-0.5 block text-[11px] font-medium text-slate-600">
                     Nearby Landmark
                   </label>
                   <input
                     id="addr-landmark"
                     value={landmark}
                     onChange={e => setLandmark(e.target.value)}
-                    placeholder="e.g. Near Sodepur Station"
-                    className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+                    placeholder="Near Sodepur Station"
+                    className="h-9 w-full rounded-lg border border-slate-200 px-2.5 text-[13px] text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600/20"
                   />
                 </div>
               </div>
 
               {/* City, State, PIN */}
-              <div className="grid grid-cols-3 gap-2.5">
+              <div className="grid grid-cols-3 gap-2">
                 <div>
-                  <label htmlFor="addr-city" className="mb-1 block text-xs font-medium text-slate-700">
+                  <label htmlFor="addr-city" className="mb-0.5 block text-[11px] font-medium text-slate-600">
                     City
                   </label>
                   <input
                     id="addr-city"
                     value={city}
                     onChange={e => setCity(e.target.value)}
-                    className="w-full rounded-lg border border-slate-200 px-2.5 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+                    className="h-9 w-full rounded-lg border border-slate-200 px-2.5 text-[13px] text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600/20"
                   />
                 </div>
                 <div>
-                  <label htmlFor="addr-state" className="mb-1 block text-xs font-medium text-slate-700">
+                  <label htmlFor="addr-state" className="mb-0.5 block text-[11px] font-medium text-slate-600">
                     State
                   </label>
                   <input
                     id="addr-state"
                     value={stateName}
                     onChange={e => setStateName(e.target.value)}
-                    className="w-full rounded-lg border border-slate-200 px-2.5 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+                    className="h-9 w-full rounded-lg border border-slate-200 px-2.5 text-[13px] text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600/20"
                   />
                 </div>
                 <div>
-                  <label htmlFor="addr-pin" className="mb-1 block text-xs font-medium text-slate-700">
+                  <label htmlFor="addr-pin" className="mb-0.5 block text-[11px] font-medium text-slate-600">
                     PIN Code *
                   </label>
                   <input
@@ -620,28 +563,28 @@ export default function AddressFormModal({
                     value={pin}
                     onChange={e => setPin(e.target.value.replace(/\D/g, '').slice(0, 6))}
                     placeholder="700110"
-                    className="w-full rounded-lg border border-slate-200 px-2.5 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+                    className="h-9 w-full rounded-lg border border-slate-200 px-2.5 text-[13px] text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600/20"
                   />
                 </div>
               </div>
 
               {/* Receiver Name & Phone */}
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-2 gap-2">
                 <div>
-                  <label htmlFor="addr-receiver-name" className="mb-1 block text-xs font-medium text-slate-700">
-                    Receiver Name
+                  <label htmlFor="addr-receiver-name" className="mb-0.5 block text-[11px] font-medium text-slate-600">
+                    Your name *
                   </label>
                   <input
                     id="addr-receiver-name"
                     value={receiverName}
                     onChange={e => setReceiverName(e.target.value)}
                     placeholder="Full name"
-                    className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+                    className="h-9 w-full rounded-lg border border-slate-200 px-2.5 text-[13px] text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600/20"
                   />
                 </div>
                 <div>
-                  <label htmlFor="addr-receiver-phone" className="mb-1 block text-xs font-medium text-slate-700">
-                    Receiver Phone
+                  <label htmlFor="addr-receiver-phone" className="mb-0.5 block text-[11px] font-medium text-slate-600">
+                    Phone number
                   </label>
                   <input
                     id="addr-receiver-phone"
@@ -649,14 +592,14 @@ export default function AddressFormModal({
                     value={receiverPhone}
                     onChange={e => setReceiverPhone(e.target.value)}
                     placeholder="10-digit mobile"
-                    className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+                    className="h-9 w-full rounded-lg border border-slate-200 px-2.5 text-[13px] text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600/20"
                   />
                 </div>
               </div>
 
               {/* Delivery Instructions */}
               <div>
-                <label htmlFor="addr-instructions" className="mb-1 block text-xs font-medium text-slate-700">
+                <label htmlFor="addr-instructions" className="mb-0.5 block text-[11px] font-medium text-slate-600">
                   Delivery Instructions (Optional)
                 </label>
                 <input
@@ -664,17 +607,17 @@ export default function AddressFormModal({
                   value={instructions}
                   onChange={e => setInstructions(e.target.value)}
                   placeholder="e.g. Ring bell twice, leave at gate"
-                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+                  className="h-9 w-full rounded-lg border border-slate-200 px-2.5 text-[13px] text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-1 focus:ring-blue-600/20"
                 />
               </div>
             </div>
 
             {/* Sticky Save Footer */}
-            <div className="sticky bottom-0 border-t border-slate-200 bg-white p-4">
+            <div className="sticky bottom-0 border-t border-slate-200 bg-white px-4 py-3">
               <button
                 type="submit"
                 disabled={saving}
-                className="flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700 disabled:opacity-60"
+                className="flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 text-[13px] font-semibold text-white shadow-sm transition hover:bg-blue-700 disabled:opacity-60"
               >
                 {saving && <Loader2 className="h-4 w-4 animate-spin" />}
                 {saving ? 'Saving Address...' : 'Save Address'}
