@@ -51,7 +51,7 @@ try {
     ['/product/rohu', 'compact'], ['/cart', 'compact'], ['/checkout', 'compact'],
     ['/orders', 'compact'], ['/order/test', 'compact'], ['/account', 'compact'],
     ['/account?tab=settings', 'compact'], ['/login', 'minimal'], ['/register', 'minimal'],
-    ['/login?complete=1', 'minimal'], ['/auth/reset-password', 'minimal'],
+    ['/login?complete=1', 'minimal'],
   ]
   for (const width of process.argv.includes('--quick') ? [390] : [320, 360, 375, 390, 430, 767]) {
     await send('Emulation.setDeviceMetricsOverride', { width, height: 800, deviceScaleFactor: 1, mobile: false })
@@ -89,6 +89,11 @@ try {
     }
     throw new Error(`Timed out: ${expression}`)
   }
+  // RecoveryForm canonicalizes the old address to the standalone reset page.
+  await send('Page.navigate', { url: base + '/auth/reset-password' })
+  await waitFor("location.pathname === '/reset-password' && !!document.querySelector('h1')")
+  assert.equal(await evaluate("document.querySelectorAll('.site-head,.mobile-route-header').length"), 0)
+  assert.ok(await evaluate("document.documentElement.scrollWidth <= innerWidth"))
   await send('Page.navigate', { url: base + '/' })
   await waitFor("location.pathname === '/' && !!document.querySelector('.shopping-scroll-bar')")
   await delay(1500)

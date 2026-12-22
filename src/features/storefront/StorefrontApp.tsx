@@ -2,15 +2,15 @@ import { StoreImage } from '@/components/shared/StoreImage'
 import { accountSection, accountTitles } from '@/components/account/routes'
 import { timedFetch } from '@/lib/timed-fetch'
 import { BusyLabel, CartLoader, CategorySkeleton, CheckoutLoader, DashboardSkeleton, PageLoader, ProductSkeleton } from '@/components/loading'
-import { TideSearch } from '@/components/storefront/SeaIcons'
-import { FishSearch, searchPlaceholder } from '@/components/storefront/FishSearch'
+import { HeaderSearch, belongsTo } from '@/components/storefront/HeaderSearch'
+import { FishSearch } from '@/components/storefront/FishSearch'
 import { ProductReviews, RatingBadge } from '@/components/Reviews'
 import LocationSelectionModal from '@/components/map/LocationSelectionModal'
 import {AnnouncementMarquee, DeliveryNote, Counter} from './StorefrontControls'
 import {productWeights,productCuts,formatOfferBadge,portions,type Portion} from './product-options'
 import {
 
-  HeaderLocationSelector,
+
   computeLiveCharge,
   computeLiveSchedule,
   resolveLiveDestination,
@@ -26,6 +26,7 @@ import { Link, NavLink } from '@/components/shared/Link'
 import { useParams, usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { motion } from 'framer-motion'
 import {
+  House, LayoutGrid, CircleHelp, Info, LogIn, UserPlus,
   ArrowDown,
   ArrowLeft,
   ArrowRight,
@@ -42,7 +43,7 @@ import {
   LogOut,
   Mail,
   MapPin,
-  Menu,
+  Menu, ShoppingCart, Tags, LifeBuoy,
   PackageCheck,
   Phone,
   Plus,
@@ -59,7 +60,7 @@ import {
 import { money, weight, lineTotal, dateLabel, useStored } from '@/store'
 import type { Line } from '@/store'
 import { Overlay } from '@/components/ui/Overlay'
-import { CategoryLinks, CutArt, FishImage, Journey, OrderHistory, type CustomerOrderSummary } from '@/features/home/components/StorefrontExperience'
+import { CutArt, FishImage, Journey, OrderHistory, type CustomerOrderSummary } from '@/features/home/components/StorefrontExperience'
 import { CustomerAuthFlow } from '@/components/auth/CustomerAuthFlow'
 import { matchesFish } from '@/lib/fish-search'
 import { MobileRouteHeader, ShoppingScrollBar } from '@/components/layout/MobileHeader'
@@ -488,9 +489,16 @@ function usePurchase(commerce:Commerce, add:Add, refresh:ReturnType<typeof useSt
   return {open,submit,pending,pendingId,failure,choice,sheet}
 }
 
+const navigationIcons: Record<string, typeof Fish> = {
+  '/shop?offers=1': Tags, '/account/support': LifeBuoy, '/#faq': LifeBuoy,
+  '/': House, '/shop': Fish, '/#categories': LayoutGrid, '/#how': CircleHelp,
+  '/#about': Info, '/account': UserRound, '/orders': PackageCheck,
+  '/account/addresses': MapPin, '/account/wishlist': Heart, '/login': LogIn, '/register': UserPlus,
+}
+
 function Landing({
   tomorrow,
-  subtotal, refresh, pickerOpen,
+  refresh, pickerOpen,
   products,
   categories,
 
@@ -510,7 +518,6 @@ function Landing({
 
   tomorrow:boolean
   pickerOpen:boolean
-  subtotal:number
   refresh: ReturnType<typeof useStorefrontData>['reload']
   categories: ReturnType<typeof useStorefrontData>['data']['categories']
 
@@ -556,19 +563,10 @@ function Landing({
 
 
   const zone = commerce.zone
-  const fee = zone && (subtotal ? computeLiveCharge(subtotal,zone).fee : zone.deliveryFeePaise/100)
-  const gap = zone?.freeDeliveryAbovePaise == null ? 0 : zone.freeDeliveryAbovePaise/100-subtotal
   const categoryButton = (c:typeof categories[number]) => <button key={c.id} aria-pressed={category===c.slug}
     onClick={()=>{update({category:category===c.slug?'':c.slug});setFilters(false)}}>{c.nameEn}</button>
   return (<>
     <div className="wrap fish-counter">
-      <FishSearch value={query} onChange={q => update({ q })}
-        suggestions={query.trim() ? matches.map(option => option.product) : []} />
-      {zone && <button className="counter-window" onClick={commerce.selectLocation}>
-        <Truck size={18}/><span>{commerce.open ? <>
-          {dateLabel(commerce.date)} · {commerce.window} · {fee===0 && subtotal>0 && gap<=0 && zone.freeDeliveryAbovePaise!=null ? 'Free delivery' : money(fee ?? 0)+' delivery'}
-          {fee && gap>0 ? <strong>Add {money(gap)} more for free delivery</strong> : null}
-        </> : commerce.reason}</span></button>}
       {!active && <HeroBanner tomorrow={tomorrow} />}
       <div id="categories" className="counter-filters">
         <button aria-pressed={!category&&!under} onClick={()=>update({category:'',under200:''})}>All fish</button>
@@ -674,7 +672,7 @@ function Shop({
   loading,
   error,
   reload,
-  onSearch, owner, refresh, pickerOpen, onCart,
+  owner, refresh, pickerOpen, onCart,
   add,
   commerce,
 }: {
@@ -684,7 +682,6 @@ function Shop({
   error: string
   reload: () => void
   onCart: () => void
-  onSearch: () => void
   owner: string
   refresh: ReturnType<typeof useStorefrontData>['reload']
   pickerOpen: boolean
@@ -891,12 +888,12 @@ function Shop({
   return <div className="wrap fish-shop" data-search={searching}>
     {searching?<div className="find-head">
       <button aria-label="Back" onClick={()=>{remember(text);if(window.history.state?.fishSearch)router.back();else router.replace('/shop')}}><ArrowLeft/></button>
-      <FishSearch value={text} onChange={setText}
+      <FishSearch loading={loading} value={text} onChange={setText}
         suggestions={text.trim() ? results(new URLSearchParams({ ...Object.fromEntries(params), q: text })).map(row => row.p) : []}
         onSubmit={term => { remember(term); update('q', term) }}
         onBack={() => { if (window.history.state?.fishSearch) router.back(); else router.replace('/shop') }} />
       {cartQuantity>0&&<button className="search-bag" aria-label={'View cart, '+cartQuantity+' items'} onClick={onCart}><ShoppingBag size={21}/><b>{cartQuantity}</b></button>}
-    </div> : <FishSearch value={query} onChange={term => update('q', term)} onOpen={onSearch} />}
+    </div> : null}
     {searching&&!text.trim()&&<div className="find-suggest">
       {history.length>0&&<><h2>Recent searches <button onClick={()=>saveHistory([])}>Clear history</button></h2>
         {history.map(term=><span key={term}><button onClick={()=>setText(term)}>{term}</button><button aria-label={'Remove '+term} onClick={()=>saveHistory(history.filter(t=>t!==term))}>×</button></span>)}</>}
@@ -1136,7 +1133,7 @@ export function App() {
   const [time, setTime] = useState<Date | null>(null)
   const [drawer, setDrawer] = useState(false)
   const [quick, setQuick] = useState<StorefrontProduct>()
-  const [menu, setMenu] = useState(false)
+  const [menuPath, setMenuPath] = useState<string | null>(null)
   const [account, setAccount] = useState(false)
   const [locationPicker, setLocationPicker] = useState(false)
   const [dismissed, setDismissed] = useState(false)
@@ -1185,6 +1182,8 @@ export function App() {
   }, [isAccount, section, authReady])
   const headerVisibility = { ...getHeaderVisibility(pathname, searchParams.get('complete') === '1') }
   if (isAccount) headerVisibility.title = accountTitles[section]
+  const menu = menuPath === pathname
+  if (menuPath && !menu) setMenuPath(null)
   const home = pathname === '/'
   const shop = pathname === '/shop'
   const search = shop && searchParams.has('search')
@@ -1202,25 +1201,47 @@ export function App() {
     document.getElementById('fish-query')?.focus({preventScroll:true})
   }
   const headerRef = useRef<HTMLElement>(null)
-  useEffect(()=>{
-    if(!shop || search) return
-    const header = headerRef.current
-    if(!header)return
-    let last=window.scrollY
-    const scroll=()=>{
-      const y=window.scrollY
-      if(y>110 && Math.abs(y-last)<10)return
-      header.toggleAttribute('data-small',y>110 && y>last)
-      header.toggleAttribute('data-away',y>110)
-      last=y
+  const menuTrigger = useRef<HTMLElement | null>(null)
+  function openMenu(event: React.MouseEvent<HTMLButtonElement>) {
+    menuTrigger.current = event.currentTarget
+    setMenuPath(pathname)
+  }
+  useEffect(() => {
+    const desktop = window.matchMedia('(min-width: 768px)')
+    function closeNavigation() {
+      setMenuPath(null)
+      setMega(false)
+      setAccountMenuOpen(false)
     }
-    window.addEventListener('scroll',scroll,{passive:true})
-    return ()=>{
-      window.removeEventListener('scroll',scroll)
-      header.removeAttribute('data-small')
-      header.removeAttribute('data-away')
+    desktop.addEventListener('change', closeNavigation)
+    window.addEventListener('popstate', closeNavigation)
+    return () => {
+      desktop.removeEventListener('change', closeNavigation)
+      window.removeEventListener('popstate', closeNavigation)
     }
-  },[shop,search])
+  }, [])
+  useEffect(() => {
+    if (!mega && !accountMenuOpen) return
+    function dismiss(event: Event) {
+      const target = event.target as Element
+      if (!target.closest('.market-account')) setAccountMenuOpen(false)
+      if (!target.closest('.market-categories')) setMega(false)
+    }
+    function escape(event: KeyboardEvent) {
+      if (event.key !== 'Escape') return
+      headerRef.current?.querySelector<HTMLButtonElement>(mega ? '.market-categories > button' : '.market-account > button')?.focus()
+      setMega(false)
+      setAccountMenuOpen(false)
+    }
+    document.addEventListener('pointerdown', dismiss)
+    document.addEventListener('focusin', dismiss)
+    document.addEventListener('keydown', escape)
+    return () => {
+      document.removeEventListener('pointerdown', dismiss)
+      document.removeEventListener('focusin', dismiss)
+      document.removeEventListener('keydown', escape)
+    }
+  }, [mega, accountMenuOpen])
   const mainRef = useRef<HTMLElement>(null)
   const router = useRouter()
 
@@ -1537,6 +1558,15 @@ export function App() {
     wishlistEnabled: live.data.featureFlags.wishlistEnabled,
   }
 
+  const firstName = customerProfile.fullName?.trim().split(/\s+/)[0] || customerUser?.email?.split('@')[0] || 'Customer'
+  const categories = live.data.categories.filter(c => allProducts.some(p => belongsTo(p, c)))
+  const offers = allProducts.some(p => p.effectivePricePaise > 0 && p.effectivePricePaise < p.sellingPricePaise && portions(p).length)
+  const categoryLinks = categories.map(c => <Link key={c.id} to={'/shop?category=' + encodeURIComponent(c.slug)}>
+    <Fish size={17}/>{c.nameEn}
+  </Link>)
+  const zone = commerce.zone
+  const deliveryFee = zone && (cartSubtotal ? computeLiveCharge(cartSubtotal, zone).fee : zone.deliveryFeePaise / 100)
+  const deliveryGap = zone?.freeDeliveryAbovePaise == null ? 0 : zone.freeDeliveryAbovePaise / 100 - cartSubtotal
   const unreadNotifCount = customerNotifications.filter(n => !n.read_at).length
 
   const deliveryBanner = time && selection && (!resolved || !nextDate) && (
@@ -1563,9 +1593,9 @@ export function App() {
           else router.replace('/account', { scroll: false })
         } : undefined} config={headerVisibility} checkout={isCheckout} count={count} onCart={() => setDrawer(true)} />
       )}
-      {headerVisibility.variant === 'full' && !shop && (
+      {headerVisibility.variant === 'full' && !search && (
         <ShoppingScrollBar key={pathname} headerRef={headerRef} count={count}
-          onMenu={() => setMenu(true)} onSearch={openSearch} onCart={() => setDrawer(true)} />
+          onMenu={openMenu} onSearch={openSearch} onCart={() => setDrawer(true)} />
       )}
       {isCheckout ? (
         <header ref={headerRef} className="site-head checkout-head" data-mobile-variant={headerVisibility.variant}>
@@ -1582,168 +1612,62 @@ export function App() {
           </div>
         </header>
       ) : (
-      <header ref={headerRef} className="site-head" data-shop={shop} data-counter={home} data-mobile-variant={headerVisibility.variant}>
-
-        <div className="wrap navigation">
-          <button className="icon menu-toggle shrink-0" aria-label="Open navigation" aria-expanded={menu} aria-controls="mobile-site-menu" onClick={() => setMenu(true)}>
-            <span className="hamburger-lines" aria-hidden="true"><span /><span /><span /></span>
-          </button>
+      <header ref={headerRef} className="site-head store-header" data-mobile-variant={headerVisibility.variant}>
+        <div className="market-row">
+          <button className="menu-toggle" aria-label="Open navigation" aria-expanded={menu} onClick={openMenu}><Menu/></button>
           <Brand />
-          {shop && <button className="shop-lens" aria-label="Open fish search" onClick={openSearch}><TideSearch active={false}/></button>}
-          <nav aria-label="Main navigation">
-            <NavLink end to="/">
-              Home
-            </NavLink>
-            <NavLink to="/shop">Shop Fish</NavLink>
-            <button
-              onClick={() => setMega(!mega)}
-              aria-expanded={mega}
-              aria-controls={mega ? 'category-menu' : undefined}
-            >
-              Categories <ChevronDown size={14} />
+          <button className="market-location" onClick={selectLocation}>
+            <MapPin size={19}/><span>{resolved && <small>Delivering to </small>}
+              <strong>{resolved?.area || (selection ? 'Outside coverage · Change area' : 'Check delivery area')}</strong></span>
+            <ChevronDown size={15}/>
+          </button>
+          {!search && <HeaderSearch key={pathname} products={allProducts} categories={categories}
+            loading={live.loading} owner={customerUser?.id || 'guest'} />}
+          <div className="market-account">
+            <button aria-expanded={accountMenuOpen} aria-label="Customer account menu"
+              onClick={() => setAccountMenuOpen(!accountMenuOpen)}>
+              {customerAccountData?.profile.avatar_url && customerUser ?
+                <StoreImage src={customerAccountData.profile.avatar_url} alt="" width={26} height={26}/> : <UserRound size={21}/>}
+              <span><small>Hello, {customerUser ? firstName : 'sign in'}</small>
+                <strong>{customerUser ? 'My Account' : 'Account'}</strong></span>
+              {unreadNotifCount > 0 && customerUser && <b>{unreadNotifCount}</b>}
             </button>
-            <Link to="/#how">How It Works</Link>
-            <Link to="/#about">About Us</Link>
-          </nav>
-          <div className="header-tools">
-            {home ? <button className="counter-area" onClick={selectLocation}><MapPin size={16}/>{resolved ? resolved.area : selection ? 'Outside coverage · Change area' : 'Check delivery area'}</button> : shop ? <button className="shop-area" onClick={selectLocation}><MapPin size={18}/><span>{resolved?'Delivering to '+resolved.area:'Check delivery area'}{commerce.open&&<small>{dateLabel(commerce.date)} · {commerce.window}</small>}</span><ChevronDown size={16}/></button> : <HeaderLocationSelector selection={selection} resolved={resolved} open={selectLocation} />}
-
-            <button className="header-search desktop-tool" aria-label="Search fish" onClick={openSearch}>
-              <Search size={20} />
-              <span>{searchPlaceholder}</span>
-            </button>
-            {customerUser ? (
-              <div className="account-menu-wrap desktop-tool">
-                <button
-                  type="button"
-                  className="account-pill-btn"
-                  aria-expanded={accountMenuOpen}
-                  aria-label="Customer account menu"
-                  onClick={() => setAccountMenuOpen(!accountMenuOpen)}
-                >
-                  <span className="header-avatar">
-                    {customerAccountData?.profile.avatar_url ? (
-                      <StoreImage src={customerAccountData.profile.avatar_url} alt="" />
-                    ) : (
-                      (customerProfile.fullName || customerUser.email || 'T')[0]?.toUpperCase()
-                    )}
-                  </span>
-                  {unreadNotifCount > 0 && <b className="notif-badge">{unreadNotifCount}</b>}
-                  <ChevronDown size={14} />
-                </button>
-                {accountMenuOpen && (
-                  <div className="account-dropdown" role="menu">
-                    <div className="account-dropdown-head">
-                      <strong>{customerProfile.fullName || 'RojFresh Customer'}</strong>
-                      <small>{customerProfile.mobile || customerUser.email}</small>
-                    </div>
-                    <Link to="/account" role="menuitem" onClick={() => setAccountMenuOpen(false)}>
-                      <UserRound size={15} /> My Account
-                    </Link>
-                    <Link to="/orders" role="menuitem" onClick={() => setAccountMenuOpen(false)}>
-                      <PackageCheck size={15} /> My Orders ({customerOrders.length})
-                    </Link>
-                    <Link to="/account/addresses" role="menuitem" onClick={() => setAccountMenuOpen(false)}>
-                      <MapPin size={15} /> Saved Addresses
-                    </Link>
-                    <Link to="/account/wishlist" role="menuitem" onClick={() => setAccountMenuOpen(false)}>
-                      <Heart size={15} /> Wishlist ({saved.length})
-                    </Link>
-                    <Link to="/account/notifications" role="menuitem" onClick={() => setAccountMenuOpen(false)}>
-                      <Bell size={15} /> Notifications {unreadNotifCount > 0 ? `(${unreadNotifCount})` : ''}
-                    </Link>
-                    <button type="button" role="menuitem" onClick={() => void handleCustomerLogout()}>
-                      <LogOut size={15} /> Logout
-                    </button>
-                  </div>
-                )}
-              </div>
-            ) : (
-              <div className="header-auth-links desktop-tool">
-                <Link to="/login" className="btn secondary header-auth-btn">
-                  Login
-                </Link>
-                <Link to="/register" className="btn primary header-auth-btn">
-                  Register
-                </Link>
-              </div>
-            )}
-            <button
-              className="cart-button"
-              data-cart-trigger
-              aria-label={'Open cart, ' + count + ' items'}
-              onClick={() => setDrawer(true)}
-            >
-              <ShoppingBag size={19} />
-              {count > 0 && <span>{money(cartSubtotal)}</span>}
-              {count > 0 && <b key={count} aria-hidden="true">{count}</b>}
-            </button>
+            {accountMenuOpen && <nav aria-label="Account options" className="market-pop" onClick={() => setAccountMenuOpen(false)}>
+              {customerUser ? <>
+                <Link to="/account">My Account</Link>
+                <Link to="/account/profile">My Profile</Link>
+                <Link to="/orders">My Orders ({customerOrders.length})</Link>
+                <Link to="/account/addresses">Saved Addresses</Link>
+                <Link to="/account/wishlist">Wishlist ({saved.length})</Link>
+                <Link to="/account/notifications"><Bell size={16}/> Notifications</Link>
+                <Link to="/account/privacy">Privacy &amp; Data</Link>
+                <button onClick={() => void handleCustomerLogout()}><LogOut size={16}/> Logout</button>
+              </> : <><Link to="/login">Sign In</Link><Link to="/register">Create Account</Link></>}
+            </nav>}
           </div>
-          <button className="mobile-header-search" type="button" onClick={openSearch}>
-            <Search size={19} aria-hidden="true" />
-            <span>{searchPlaceholder}</span>
+          <Link className="market-orders" to="/orders">My Orders</Link>
+          <button className="market-cart" data-cart-trigger aria-label={'Open cart, ' + count + ' items'} onClick={() => setDrawer(true)}>
+            <ShoppingCart size={23}/><b key={count}>{count}</b><span>Cart</span>
           </button>
         </div>
-        <nav aria-label="Category navigation" className="border-t border-[#DCE7F0]/70 bg-white/95">
-          <div className="wrap flex items-center gap-1 overflow-x-auto py-1.5 scrollbar-none">
-            {[
-              { label: 'Home', to: '/' },
-              { label: 'All Fish', to: '/shop' },
-              ...live.data.categories.slice(0, 8).map(c => ({
-                label: c.nameEn,
-                to: `/shop?category=${encodeURIComponent(c.slug)}`,
-              })),
-            ].map(item => {
-              const isActive =
-                item.to === '/'
-                  ? pathname === '/'
-                  : item.to === '/shop'
-                    ? pathname === '/shop' && !searchParams.get('category')
-                    : pathname === '/shop' && searchParams.get('category') === item.to.split('category=')[1]
-              return (
-                <Link
-                  key={item.to}
-                  to={item.to}
-                  className={`relative shrink-0 whitespace-nowrap rounded-lg px-3 py-1.5 text-[13px] font-semibold transition-colors ${
-                    isActive
-                      ? 'text-[#0066CC]'
-                      : 'text-[#64748B] hover:bg-[#EAF6FF]/60 hover:text-[#102A43]'
-                  }`}
-                >
-                  {item.label}
-                  {isActive && (
-                    <motion.span
-                      layoutId="activeCategoryUnderline"
-                      className="absolute inset-x-3 -bottom-1.5 h-0.5 rounded-full bg-[#0066CC]"
-                      transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-                    />
-                  )}
-                </Link>
-              )
-            })}
-          </div>
+        <nav aria-label="Main navigation" className="market-nav">
+          <button aria-expanded={menu} onClick={openMenu}><Menu size={19}/> All</button>
+          <NavLink end to="/">Home</NavLink>
+          <NavLink to="/shop">Shop Fish</NavLink>
+          {categories.length > 0 && <div className="market-categories">
+            <button aria-expanded={mega} onClick={() => setMega(!mega)}>Categories <ChevronDown size={15}/></button>
+            {mega && <div className="market-pop" onClick={() => setMega(false)}>{categoryLinks}</div>}
+          </div>}
+          {offers && <Link to="/shop?offers=1">Today’s Offers</Link>}
+          <Link to="/#how">How It Works</Link>
+          <Link to="/#about">About Us</Link>
         </nav>
-        {mega && (
-          <div
-            className="mega-menu"
-            id="category-menu"
-            onKeyDown={e => {
-              if (e.key === 'Escape') {
-                setMega(false)
-                document.querySelector<HTMLElement>('.navigation nav button')?.focus()
-              }
-            }}
-            onClick={() => setMega(false)}
-          >
-            <div className="wrap">
-              <CategoryLinks categories={live.data.categories} menu />
-            </div>
-          </div>
-        )}
-        
       </header>
       )}
-      {!home && !isCheckout && !isAccount && deliveryBanner}
+      {(home || shop) && !search && zone && <button className="market-delivery" onClick={selectLocation}>
+        <Truck size={17}/>{commerce.open ? <span>{dateLabel(commerce.date)} · {commerce.window} · {deliveryFee === 0 ? 'Free delivery' : money(deliveryFee ?? 0) + ' delivery'}{deliveryFee && deliveryGap > 0 ? ' · Add ' + money(deliveryGap) + ' more for free delivery' : ''}</span> : commerce.reason}
+      </button>}
+      {!isCheckout && !isAccount && !((home || shop) && zone) && deliveryBanner}
       {maintenance && (
         <div className="delivery-banner" role="status">
           <strong>Store Notice:</strong> {live.data.featureFlags.maintenanceMessage}
@@ -1766,7 +1690,7 @@ export function App() {
               : !authReady && (isAccount || pathname === '/orders') ? <DashboardSkeleton orders />
               : home ? (
               <Landing tomorrow={!!resolved && !maintenance && !!scheduleState &&
-                Date.parse(nextDate) - Date.parse(scheduleState.today) === 86_400_000} pickerOpen={locationPicker} refresh={live.reload} subtotal={cartSubtotal}
+                Date.parse(nextDate) - Date.parse(scheduleState.today) === 86_400_000} pickerOpen={locationPicker} refresh={live.reload}
                 products={allProducts}
                 categories={live.data.categories}
 
@@ -1783,7 +1707,7 @@ export function App() {
 
               />
             ) : pathname === '/shop' ? (
-              <Shop key={search ? 'search' : 'browse'} onSearch={openSearch} onCart={()=>setDrawer(true)} owner={customerUser?.id || 'guest'} refresh={live.reload} pickerOpen={locationPicker}
+              <Shop key={search ? 'search' : 'browse'} onCart={()=>setDrawer(true)} owner={customerUser?.id || 'guest'} refresh={live.reload} pickerOpen={locationPicker}
                 products={allProducts}
                 categories={live.data.categories}
                 loading={live.loading}
@@ -1925,39 +1849,44 @@ export function App() {
           <ProductDetail product={quick} commerce={commerce} add={add} />
         </Overlay>
       )}
-      {menu && (
-        <Overlay title="RojFresh" side onClose={() => setMenu(false)}>
-          <nav className="mobile-menu" id="mobile-site-menu" aria-label="Site navigation">
+      <Overlay title="RojFresh" side open={menu} variant="navigation" returnFocus={menuTrigger} onClose={() => setMenuPath(null)}>
+          <nav className="mobile-menu" id="mobile-site-menu" aria-label="Site navigation" onClick={event => {
+            if ((event.target as HTMLElement).closest('a')) setMenuPath(null)
+          }}>
+            {customerUser && <strong>Hello, {firstName}</strong>}
             {[
               ['/', 'Home'],
               ['/shop', 'Shop Fish'],
-              ['/#categories', 'Categories'],
+              ...(offers ? [['/shop?offers=1', 'Today’s Offers']] : []),
+              ['/orders', 'My Orders'],
               ['/#how', 'How It Works'],
               ['/#about', 'About Us'],
+              [customerUser ? '/account/support' : '/#faq', 'Help & Support'],
               ...(customerUser
                 ? [
                     ['/account', 'My Account'],
-                    ['/orders', `My Orders (${customerOrders.length})`],
                     ['/account/addresses', 'Saved Addresses'],
                     ['/account/wishlist', `Wishlist (${saved.length})`],
                   ]
                 : [
                     ['/login', 'Login'],
-                    ['/register', 'Register'],
+                    ['/register', 'Create Account'],
                   ]),
-            ].map(([path, label]) => (
-              <Link key={path} to={path} onClick={() => setMenu(false)}>
-                {label}
-                <ArrowRight size={16} />
-              </Link>
-            ))}
+            ].map(([path, label]) => {
+              const Icon = navigationIcons[path]
+              return <NavLink end key={path} to={path}>
+                <Icon size={19} aria-hidden="true" />{label}
+                <ChevronRight size={16} aria-hidden="true" />
+              </NavLink>
+            })}
+            {categories.length > 0 && <section><h3>Browse categories</h3>{categoryLinks}</section>}
             {customerUser && (
               <button
                 type="button"
                 className="btn secondary"
                 style={{ marginTop: 10 }}
                 onClick={() => {
-                  setMenu(false)
+                  setMenuPath(null)
                   void handleCustomerLogout()
                 }}
               >
@@ -1965,8 +1894,7 @@ export function App() {
               </button>
             )}
           </nav>
-        </Overlay>
-      )}
+      </Overlay>
       {account && (
         <Overlay title={customerUser ? 'Your Account' : 'Customer Sign In'} onClose={() => setAccount(false)}>
           {customerUser ? (

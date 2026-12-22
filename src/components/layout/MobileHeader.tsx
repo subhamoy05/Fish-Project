@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState, type RefObject } from 'react'
+import { useEffect, useState, type RefObject } from 'react'
 import { useRouter } from 'next/navigation'
 import { ArrowLeft, Search, ShieldCheck, ShoppingBag } from 'lucide-react'
 import { StorefrontBrand } from './StorefrontBrand'
@@ -9,13 +9,12 @@ import type { HeaderVisibility } from './header-visibility'
 // The revealed bar is an overlay, so scrolling never changes document height.
 export function ShoppingScrollBar({ headerRef, onMenu, onSearch, onCart, count }: {
   headerRef: RefObject<HTMLElement | null>
-  onMenu: () => void
+  onMenu: React.MouseEventHandler<HTMLButtonElement>
   onSearch: () => void
   onCart: () => void
   count: number
 }) {
   const [visible, setVisible] = useState(false)
-  const barRef = useRef<HTMLElement>(null)
   useEffect(() => {
     const media = window.matchMedia('(max-width: 767px)')
     let last = Math.max(0, window.scrollY)
@@ -24,13 +23,12 @@ export function ShoppingScrollBar({ headerRef, onMenu, onSearch, onCart, count }
     const update = () => {
       frame = 0
       const y = Math.max(0, window.scrollY)
-      const field = document.getElementById('fish-query')
-      const height = field ? field.getBoundingClientRect().bottom + y : headerRef.current?.offsetHeight ?? 0
+      const height = headerRef.current?.offsetHeight ?? 0
       if (!media.matches || y <= height) {
         setVisible(false)
         anchor = y
       } else if (Math.abs(y - anchor) >= 12) {
-        setVisible(true)
+        setVisible(y < anchor)
         anchor = y
       }
       last = y
@@ -49,7 +47,7 @@ export function ShoppingScrollBar({ headerRef, onMenu, onSearch, onCart, count }
     }
   }, [headerRef])
   return (
-    <nav ref={barRef} className="shopping-scroll-bar" data-visible={visible} aria-label="Shopping navigation" aria-hidden={!visible} inert={!visible}>
+    <nav className="shopping-scroll-bar" data-visible={visible} aria-label="Shopping navigation" aria-hidden={!visible} inert={!visible}>
       <button className="icon" type="button" aria-label="Open navigation" onClick={onMenu}>
         <span className="hamburger-lines" aria-hidden="true"><span /><span /><span /></span>
       </button>
