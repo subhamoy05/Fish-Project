@@ -61,7 +61,7 @@ import { money, weight, lineTotal, dateLabel, useStored } from '@/store'
 import type { Line } from '@/store'
 import { Overlay } from '@/components/ui/Overlay'
 import { CutArt, FishImage, Journey, OrderHistory, type CustomerOrderSummary } from '@/features/home/components/StorefrontExperience'
-import { CustomerAuthFlow } from '@/components/auth/CustomerAuthFlow'
+import { LoginModal } from '@/components/auth/LoginModal'
 import { matchesFish } from '@/lib/fish-search'
 import { MobileRouteHeader, ShoppingScrollBar } from '@/components/layout/MobileHeader'
 import { StorefrontBrand as Brand } from '@/components/layout/StorefrontBrand'
@@ -1163,6 +1163,23 @@ export function App() {
   const [quick, setQuick] = useState<StorefrontProduct>()
   const [menuPath, setMenuPath] = useState<string | null>(null)
   const [account, setAccount] = useState(false)
+  const [authMode, setAuthMode] = useState<'signin' | 'signup'>('signin')
+  const [authStep, setAuthStep] = useState<'entry' | 'complete_profile'>('entry')
+  const [authNext, setAuthNext] = useState('/')
+  const [authError, setAuthError] = useState('')
+
+  const openLoginModal = (
+    mode: 'signin' | 'signup' = 'signin',
+    next = '/',
+    step: 'entry' | 'complete_profile' = 'entry',
+    error = ''
+  ) => {
+    setAuthMode(mode)
+    setAuthNext(next)
+    setAuthStep(step)
+    setAuthError(error)
+    setAccount(true)
+  }
   const [locationPicker, setLocationPicker] = useState(false)
   const [dismissed, setDismissed] = useState(false)
   const [mega, setMega] = useState(false)
@@ -1193,6 +1210,21 @@ export function App() {
   const pathname = usePathname()
   const [authReady, setAuthReady] = useState(false)
   const searchParams = useSearchParams()
+
+  useEffect(() => {
+    const authParam = searchParams.get('auth')
+    if (!authParam) return
+    if (authParam === 'login' || authParam === 'register' || authParam === 'complete') {
+      const next = searchParams.get('next') || pathname || '/'
+      const err = searchParams.get('error') || ''
+      openLoginModal(
+        authParam === 'register' ? 'signup' : 'signin',
+        next,
+        authParam === 'complete' ? 'complete_profile' : 'entry',
+        err
+      )
+    }
+  }, [searchParams, pathname])
   const isAccount = pathname === '/account' || pathname.startsWith('/account/')
   const section = accountSection(pathname, searchParams.get('tab'))
   const fromMenu = useRef(false)
@@ -1675,7 +1707,7 @@ export function App() {
                 <Link to="/account/notifications"><Bell size={16}/> Notifications</Link>
                 <Link to="/account/privacy">Privacy &amp; Data</Link>
                 <button onClick={() => void handleCustomerLogout()}><LogOut size={16}/> Logout</button>
-              </> : <><Link to="/login">Sign In</Link><Link to="/register">Create Account</Link></>}
+              </> : <><button type="button" onClick={() => openLoginModal('signin', pathname || '/')}>Sign In</button><button type="button" onClick={() => openLoginModal('signup', pathname || '/')}>Create Account</button></>}
             </nav>}
           </div>
           <Link className="market-orders" to="/orders">My Orders</Link>
@@ -1797,12 +1829,8 @@ export function App() {
                 authReady={authReady}
                 customerProfile={customerProfile}
                 savedAddresses={customerAccountData?.addresses ?? []}
-                openAuth={() => router.push('/login?next=/checkout')}
+                openAuth={() => openLoginModal('signin', '/checkout')}
               />
-            ) : pathname === '/login' ? (
-              <CustomerAuthFlow initialMode="signin" onAuthenticated={loadCustomerSessionData} />
-            ) : pathname === '/register' ? (
-              <CustomerAuthFlow initialMode="signup" onAuthenticated={loadCustomerSessionData} />
             ) : isAccount ? (
               <CustomerAccountDashboard key={section} tab={section} ordersError={ordersError}
                 accountData={customerAccountData}
@@ -1826,7 +1854,7 @@ export function App() {
                 signedIn={!!customerUser}
                 loading={ordersLoading && !customerOrders.length}
                 error={ordersError}
-                onSignIn={() => router.push('/login?next=/orders')}
+                onSignIn={() => openLoginModal('signin', '/orders')}
               />
             ) : pathname.startsWith('/order/') ? (
               <Confirmation key={pathname} customerUser={customerUser} authReady={authReady} openAuth={() => router.push('/login?next=' + encodeURIComponent(pathname))} />
@@ -1885,7 +1913,7 @@ export function App() {
             void loadCustomerSessionData()
             void live.reload(true)
           }}
-          openAuth={() => router.push('/login?next=/checkout')}
+          openAuth={() => openLoginModal('signin', '/checkout')}
         />
       </Suspense>
       {quick && (
@@ -1918,6 +1946,21 @@ export function App() {
                   ]),
             ].map(([path, label]) => {
               const Icon = navigationIcons[path]
+              if (path === '/login' || path === '/register') {
+                return (
+                  <button
+                    type="button"
+                    key={path}
+                    onClick={() => {
+                      setMenuPath(null)
+                      openLoginModal(path === '/register' ? 'signup' : 'signin', pathname || '/')
+                    }}
+                  >
+                    <Icon size={19} aria-hidden="true" />{label}
+                    <ChevronRight size={16} aria-hidden="true" />
+                  </button>
+                )
+              }
               return <NavLink end key={path} to={path}>
                 <Icon size={19} aria-hidden="true" />{label}
                 <ChevronRight size={16} aria-hidden="true" />
@@ -1939,41 +1982,53 @@ export function App() {
             )}
           </nav>
       </Overlay>
-      {account && (
-        <Overlay title={customerUser ? 'Your Account' : 'Customer Sign In'} onClose={() => setAccount(false)}>
-          {customerUser ? (
-            <div>
-              <p>
-                Signed in as <strong>{customerProfile.fullName || customerUser.email}</strong>
-              </p>
-              <div className="form-actions">
-                <Link to="/account" className="btn primary" onClick={() => setAccount(false)}>
-                  <UserRound size={17} /> My Account
-                </Link>
-                <Link to="/orders" className="btn secondary" onClick={() => setAccount(false)}>
-                  <PackageCheck size={17} /> My Orders ({customerOrders.length})
-                </Link>
-                <button
-                  type="button"
-                  className="btn secondary"
-                  onClick={() => void handleCustomerLogout()}
-                >
-                  <LogOut size={16} /> Logout
-                </button>
-              </div>
+      {account && customerUser && authStep !== 'complete_profile' && (
+        <Overlay title="Your Account" onClose={() => setAccount(false)}>
+          <div>
+            <p>
+              Signed in as <strong>{customerProfile.fullName || customerUser.email}</strong>
+            </p>
+            <div className="form-actions">
+              <Link to="/account" className="btn primary" onClick={() => setAccount(false)}>
+                <UserRound size={17} /> My Account
+              </Link>
+              <Link to="/orders" className="btn secondary" onClick={() => setAccount(false)}>
+                <PackageCheck size={17} /> My Orders ({customerOrders.length})
+              </Link>
+              <button
+                type="button"
+                className="btn secondary"
+                onClick={() => void handleCustomerLogout()}
+              >
+                <LogOut size={16} /> Logout
+              </button>
             </div>
-          ) : (
-            <CustomerAuthFlow
-              compact
-              initialMode="signin"
-              onAuthenticated={async () => {
-                await loadCustomerSessionData()
-                setAccount(false)
-              }}
-            />
-          )}
+          </div>
         </Overlay>
       )}
+      <LoginModal
+        open={account && (!customerUser || authStep === 'complete_profile')}
+        initialMode={authMode}
+        initialStep={authStep}
+        initialError={authError}
+        nextPath={authNext}
+        onClose={() => {
+          setAccount(false)
+          setAuthStep('entry')
+          setAuthError('')
+          if (searchParams.get('auth')) {
+            const params = new URLSearchParams(searchParams.toString())
+            params.delete('auth')
+            params.delete('error')
+            params.delete('complete')
+            const qs = params.toString()
+            router.replace((pathname || '/') + (qs ? '?' + qs : ''), { scroll: false })
+          }
+        }}
+        onAuthenticated={async () => {
+          await loadCustomerSessionData()
+        }}
+      />
       {(locationPicker || (!isAccount && !home && !shop && !selection && !dismissed)) && (
         <LocationSelectionModal
           open

@@ -377,7 +377,13 @@ export default function CartCheckoutDrawer({
     : 'Next morning'
 
   const deliverySlots = useMemo(() => {
-    const baseDate = nextDate ? new Date(nextDate + 'T00:00:00') : new Date(Date.now() + 86400000)
+    if (!nextDate) {
+      return [
+        { id: 'slot-1', date: 'Tomorrow Morning', window: deliveryWindow || '7 AM – 11 AM IST', badge: 'Earliest' },
+        { id: 'slot-2', date: 'Next Morning', window: deliveryWindow || '7 AM – 11 AM IST', badge: 'Next Day' },
+      ]
+    }
+    const baseDate = new Date(nextDate + 'T00:00:00')
     const nextDay = new Date(baseDate.getTime() + 86400000)
     const fmt = (d: Date) =>
       d.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })

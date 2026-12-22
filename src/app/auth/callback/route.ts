@@ -48,13 +48,13 @@ export async function GET(request: Request) {
 
   if (errorDesc) {
     return NextResponse.redirect(
-      new URL(`/login?error=${encodeURIComponent(errorDesc)}&next=${encodeURIComponent(next)}`, origin)
+      new URL(`/?auth=login&error=${encodeURIComponent(errorDesc)}&next=${encodeURIComponent(next)}`, origin)
     )
   }
 
   const { url, publishableKey } = getSupabaseEnv()
   if (!url || !publishableKey) {
-    return NextResponse.redirect(new URL('/login?error=Auth+is+not+configured', origin))
+    return NextResponse.redirect(new URL('/?auth=login&error=Auth+is+not+configured', origin))
   }
 
   if (code) {
@@ -75,11 +75,11 @@ export async function GET(request: Request) {
     const { data, error } = await supabase.auth.exchangeCodeForSession(code)
     if (error) {
       return NextResponse.redirect(
-        new URL(`/login?error=${encodeURIComponent(error.message)}&next=${encodeURIComponent(next)}`, origin)
+        new URL(`/?auth=login&error=${encodeURIComponent(error.message)}&next=${encodeURIComponent(next)}`, origin)
       )
     }
 
-    let redirectTarget = '/login?error=Retry+account+lookup'
+    let redirectTarget = '/?auth=login&error=Retry+account+lookup'
 
     if (data.user) {
       const admin = createSupabaseAdmin()
@@ -91,7 +91,7 @@ export async function GET(request: Request) {
           .maybeSingle()
 
         // Ensure profile and default customer role exist if trigger didn't run
-        if (lookupError) return NextResponse.redirect(new URL('/login?error=Retry+account+lookup',origin))
+        if (lookupError) return NextResponse.redirect(new URL('/?auth=login&error=Retry+account+lookup',origin))
         if (!profile) {
           const metaName =
             (data.user.user_metadata?.full_name as string | undefined) ||
@@ -125,7 +125,7 @@ export async function GET(request: Request) {
         if (profile?.status === 'suspended') {
           await supabase.auth.signOut()
           const suspendedRes = NextResponse.redirect(
-            new URL('/login?error=Your+account+has+been+suspended.+Please+contact+support.', origin)
+            new URL('/?auth=login&error=Your+account+has+been+suspended.+Please+contact+support.', origin)
           )
           pendingCookies.forEach(({ name, value, options }) => {
             suspendedRes.cookies.set(name, value, options as Parameters<typeof suspendedRes.cookies.set>[2])
@@ -135,9 +135,9 @@ export async function GET(request: Request) {
 
         const isProfileComplete = Boolean(profile?.full_name?.trim() && profile?.mobile_e164?.trim())
         const resolved=await resolveRoles(data.user)
-        redirectTarget=resolved.error?'/login?error=Retry+account+lookup':landing(resolved.roles,next)
+        redirectTarget=resolved.error?'/?auth=login&error=Retry+account+lookup':landing(resolved.roles,next)
         if (!isProfileComplete && !resolved.error && !resolved.roles.some(r=>['delivery_staff','admin','super_admin'].includes(r))) {
-          redirectTarget = `/register?complete=1&next=${encodeURIComponent(redirectTarget)}`
+          redirectTarget = `/?auth=complete&next=${encodeURIComponent(redirectTarget)}`
         }
       }
     }
@@ -150,6 +150,6 @@ export async function GET(request: Request) {
   }
 
   return NextResponse.redirect(
-    new URL(`/login?error=${encodeURIComponent('Authentication code missing. Please try signing in again.')}&next=${encodeURIComponent(next)}`, origin)
+    new URL(`/?auth=login&error=${encodeURIComponent('Authentication code missing. Please try signing in again.')}&next=${encodeURIComponent(next)}`, origin)
   )
 }

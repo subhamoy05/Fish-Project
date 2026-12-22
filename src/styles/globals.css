@@ -2468,3 +2468,504 @@ html:has(.fish-shop) {overflow-anchor:none}
 }
 
 .fish-options[role=status] { padding: 12px; font-size: .9rem; }
+
+/* Blinkit-style centered login modal */
+.rf-login-backdrop-root {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: grid;
+  place-items: center;
+  padding: 24px 16px;
+}
+
+.rf-login-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(10, 22, 34, 0.48);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+}
+
+.rf-login-card {
+  position: relative;
+  z-index: 1;
+  width: min(100%, 500px);
+  height: auto;
+  max-height: calc(100vh - 48px);
+  overflow-y: auto;
+  overflow-x: hidden;
+  background: #ffffff;
+  border-radius: 20px;
+  padding: 18px 34px 26px;
+  box-shadow: 0 28px 70px rgba(5, 22, 38, 0.2), 0 6px 20px rgba(5, 22, 38, 0.08);
+  color: #102a43;
+  scrollbar-width: none;
+}
+
+.rf-login-card::-webkit-scrollbar {
+  display: none;
+}
+
+.rf-login-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0;
+}
+
+.rf-login-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #486581;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.rf-login-icon-btn:hover {
+  background: #f0f4f8;
+  color: #102a43;
+}
+
+.rf-login-icon-btn:focus-visible {
+  outline: 2px solid #0b5ed7;
+  outline-offset: 2px;
+}
+
+.rf-login-brand {
+  text-align: center;
+  margin-bottom: 18px;
+}
+
+.rf-login-logo-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  margin-bottom: 12px;
+  background: transparent;
+  border: 0;
+}
+
+.rf-login-logo-badge img {
+  display: block;
+  height: 34px;
+  width: auto;
+}
+
+.rf-login-brand h2 {
+  margin: 0 0 4px;
+  font-size: 1.45rem;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  line-height: 1.25;
+  color: #0b2540;
+}
+
+.rf-login-subtitle {
+  margin: 0;
+  font-size: 0.92rem;
+  line-height: 1.4;
+  color: #52677d;
+}
+
+.rf-login-body {
+  display: grid;
+  gap: 13px;
+}
+
+.rf-login-google-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 46px;
+  padding: 10px 16px;
+  border-radius: 12px;
+  border: 1.5px solid #d7e0ea;
+  background: #ffffff;
+  color: #102a43;
+  font-size: 0.95rem;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 1px 2px rgba(11, 37, 64, 0.04);
+  transition: background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.rf-login-google-btn:hover:not(:disabled) {
+  background: #f8fbff;
+  border-color: #b4c7dc;
+  box-shadow: 0 3px 10px rgba(11, 37, 64, 0.07);
+}
+
+.rf-login-google-btn:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.rf-login-divider {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: #6b7f93;
+}
+
+.rf-login-divider::before,
+.rf-login-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: #e5ebf2;
+}
+
+.rf-login-divider span {
+  padding: 0 12px;
+}
+
+.rf-login-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 12px;
+  background: #f1f5f9;
+}
+
+.rf-login-tabs button {
+  min-height: 36px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: #486581;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.rf-login-tabs button.active {
+  background: #ffffff;
+  color: #0b5ed7;
+  box-shadow: 0 1px 4px rgba(11, 37, 64, 0.09);
+}
+
+.rf-login-form {
+  display: grid;
+  gap: 12px;
+}
+
+.rf-login-field {
+  display: grid;
+  gap: 6px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #243b53;
+}
+
+.rf-login-field input {
+  width: 100%;
+  height: 46px;
+  padding: 0 14px;
+  border-radius: 12px;
+  border: 1.5px solid #d5dfe9;
+  background: #ffffff;
+  color: #102a43;
+  font-size: 0.95rem;
+  outline: none;
+  box-sizing: border-box;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.rf-login-field input::placeholder {
+  color: #8fa1b3;
+}
+
+.rf-login-field input:focus {
+  border-color: #0b5ed7;
+  box-shadow: 0 0 0 3px rgba(11, 94, 215, 0.12);
+}
+
+.rf-login-phone-wrap {
+  display: flex;
+  align-items: center;
+  height: 46px;
+  border-radius: 12px;
+  border: 1.5px solid #d5dfe9;
+  background: #ffffff;
+  overflow: hidden;
+  box-sizing: border-box;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.rf-login-phone-wrap:focus-within {
+  border-color: #0b5ed7;
+  box-shadow: 0 0 0 3px rgba(11, 94, 215, 0.12);
+}
+
+.rf-login-phone-prefix {
+  padding: 0 12px;
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: #334e68;
+  border-right: 1px solid #e3eaf1;
+  user-select: none;
+}
+
+.rf-login-phone-wrap input {
+  height: 100%;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.rf-login-phone-wrap input:focus {
+  border: 0;
+  box-shadow: none;
+}
+
+.rf-login-password-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.rf-login-password-wrap input {
+  padding-right: 44px;
+}
+
+.rf-login-eye-btn {
+  position: absolute;
+  right: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #627d98;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.rf-login-eye-btn:hover {
+  color: #102a43;
+  background: #f0f4f8;
+}
+
+.rf-login-forgot-row {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: -2px;
+}
+
+.rf-login-text-btn {
+  border: 0;
+  background: transparent;
+  padding: 2px 0;
+  color: #0b5ed7;
+  font-size: 0.86rem;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.rf-login-text-btn:hover {
+  color: #0848a8;
+  text-decoration: underline;
+}
+
+.rf-login-submit-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  height: 46px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 12px;
+  background: linear-gradient(180deg, #0d6efd 0%, #0b5ed7 100%);
+  color: #ffffff;
+  font-size: 0.96rem;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(11, 94, 215, 0.22);
+  transition: background 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease;
+}
+
+.rf-login-submit-btn:hover:not(:disabled) {
+  background: linear-gradient(180deg, #0b5ed7 0%, #094db3 100%);
+  box-shadow: 0 6px 16px rgba(11, 94, 215, 0.28);
+}
+
+.rf-login-submit-btn:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.rf-login-secondary-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 42px;
+  padding: 8px 14px;
+  border-radius: 12px;
+  border: 1px solid #d5dfe9;
+  background: #f8fafc;
+  color: #102a43;
+  font-size: 0.88rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.rf-login-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 0.8rem;
+  line-height: 1.4;
+  color: #52677d;
+  cursor: pointer;
+}
+
+.rf-login-check input {
+  margin-top: 2px;
+  width: 16px;
+  height: 16px;
+  accent-color: #0b5ed7;
+}
+
+.rf-login-check a {
+  color: #0b5ed7;
+  text-decoration: underline;
+}
+
+.rf-login-alert {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  font-size: 0.86rem;
+  line-height: 1.35;
+  margin-bottom: 12px;
+}
+
+.rf-login-alert-error {
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #b91c1c;
+}
+
+.rf-login-alert-success {
+  background: #ecfdf5;
+  border: 1px solid #a7f3d0;
+  color: #047857;
+}
+
+.rf-login-success-state {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  padding: 20px 8px 12px;
+  text-align: center;
+  color: #047857;
+  font-weight: 600;
+}
+
+.rf-login-success-circle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 999px;
+  background: #ecfdf5;
+  color: #059669;
+}
+
+.rf-login-avatar-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.rf-login-avatar-preview {
+  width: 52px;
+  height: 52px;
+  border-radius: 999px;
+  background: #f0f4f8;
+  color: #486581;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border: 1px solid #d5dfe9;
+}
+
+.rf-login-avatar-preview img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.rf-login-footer-note {
+  margin: 2px 0 0;
+  text-align: center;
+  font-size: 0.78rem;
+  color: #6b7f93;
+  line-height: 1.45;
+}
+
+.rf-login-footer-note a {
+  color: #243b53;
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.rf-login-security-note {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  font-size: 0.76rem;
+  color: #829ab1;
+}
+
+@media (max-width: 768px) {
+  .rf-login-card {
+    width: min(100%, 460px);
+    padding: 16px 26px 24px;
+  }
+}
+
+@media (max-width: 480px) {
+  .rf-login-backdrop-root {
+    padding: 16px;
+  }
+
+  .rf-login-card {
+    width: 100%;
+    padding: 16px 20px 22px;
+    border-radius: 20px;
+    scrollbar-width: thin;
+  }
+}
