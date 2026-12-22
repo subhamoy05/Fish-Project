@@ -1,8 +1,27 @@
-node_modules
-dist
-*.local
-.next
+# Dependencies and build output
+node_modules/
+dist/
+.next/
+/out/
+/next-env.d.ts
 *.tsbuildinfo
-playwright-report
-test-results
-coverage
+
+# Local configuration and tooling
+*.local
+.env
+.env.*
+!.env.example
+/.aider-desk/
+/.vercel/
+/supabase/.temp/
+/supabase/.branches/
+
+# Tests and diagnostics
+playwright-report/
+test-results/
+coverage/
+*.log
+
+# OS metadata
+.DS_Store
+Thumbs.db
