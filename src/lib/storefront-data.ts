@@ -31,7 +31,11 @@ export type DeliveryExtras = {
   capacityOverrides: DeliveryCapacityOverrideRecord[]
 }
 
-export async function loadCatalogDataset(admin: SupabaseClient, includeInactive = false) {
+export async function loadCatalogDataset(admin: SupabaseClient, includeInactive = false, productId?: string) {
+  const rows = (table: string, key = 'product_id') => {
+    const query = admin.from(table).select('*')
+    return productId ? query.eq(key, productId) : query
+  }
   const today = new Date().toISOString().slice(0, 10)
 
   const [
@@ -46,13 +50,14 @@ export async function loadCatalogDataset(admin: SupabaseClient, includeInactive 
     categoryMetaMap,
   ] = await Promise.all([
     admin.from('categories').select('*'),
-    admin.from('products').select('*').order('featured', { ascending: false }).order('created_at', { ascending: true }),
-    admin.from('product_variants').select('*').order('grams', { ascending: true }),
-    admin.from('daily_prices').select('*').lte('effective_date', today).order('effective_date', { ascending: false }),
-    admin.from('daily_inventory').select('*').eq('inventory_date', today),
+    rows('products', 'id').order('featured', { ascending: false }).order('created_at', { ascending: true }),
+    rows('product_variants').order('grams', { ascending: true }),
+    rows('daily_prices').lte('effective_date', today).order('effective_date', { ascending: false }),
+    // Checkout debits variant grams. Daily receipts are reporting data only.
+    productId ? { data: [], error: null } : admin.from('daily_inventory').select('*').eq('inventory_date', today),
     admin.from('preparation_options').select('*'),
-    admin.from('product_preparation_options').select('*'),
-    readBusinessSetting<Record<string, ProductMetadataOverride>>(admin, 'product_metadata', {}),
+    rows('product_preparation_options'),
+    readBusinessSetting<Record<string, ProductMetadataOverride>>(admin, 'product_metadata', {}, true),
     readBusinessSetting<Record<string, CategoryMetadataOverride>>(admin, 'category_metadata', {}),
   ])
 
@@ -271,8 +276,8 @@ export async function loadDeliveryDataset(admin: SupabaseClient, includeInactive
       localities: [],
       closures: [],
       capacityOverrides: [],
-    }),
-    config ? {...defaultOperatingSettings,...config.operating_settings} : readBusinessSetting(admin, 'operating_settings', defaultOperatingSettings),
+    }, true),
+    config ? {...defaultOperatingSettings,...config.operating_settings} : readBusinessSetting(admin, 'operating_settings', defaultOperatingSettings, true),
   ])
 
   if (areasRes.error) {

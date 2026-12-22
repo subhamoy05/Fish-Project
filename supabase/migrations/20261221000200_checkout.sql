@@ -7,7 +7,7 @@ revoke all on public.checkout_version from public,anon,authenticated;
 grant select,update on public.checkout_version to service_role;
 create function public.bump_checkout_version() returns trigger language plpgsql security invoker set search_path=pg_catalog,public as $$
 begin
- update public.checkout_version set token=gen_random_uuid();
+ update public.checkout_version set token=gen_random_uuid() where singleton;
  return null;
 end $$;
 do $$

@@ -169,7 +169,7 @@ try {
   await delay(500)
   console.log('Last action',await evaluate("Array.from(document.querySelectorAll('.catch-buy button')).at(-1).getBoundingClientRect().bottom"))
   await send('Network.enable')
-  await send('Network.setBlockedURLs',{urls:['*/api/storefront/bootstrap*']})
+  await send('Network.setBlockedURLs',{urls:['*/api/storefront/quote*']})
   await send('Page.reload')
   await waitFor("document.body.innerText.includes('Unable to load fish')")
   await send('Network.setBlockedURLs',{urls:[]})

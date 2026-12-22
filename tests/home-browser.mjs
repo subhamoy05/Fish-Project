@@ -120,7 +120,7 @@ try {
   const grams=await evaluate("document.querySelector('.sheet .pills .selected').innerText")
   console.log('portion',price,grams)
   await send('Network.enable')
-  await send('Network.setBlockedURLs',{urls:['*/api/storefront/bootstrap*']})
+  await send('Network.setBlockedURLs',{urls:['*/api/storefront/quote*']})
   await click('.sheet .purchase-action button')
   await check("!!document.querySelector('.sheet [role=alert]')")
   await send('Network.setBlockedURLs',{urls:[]})

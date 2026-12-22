@@ -79,9 +79,11 @@ import {
 
 const Checkout = lazy(() => import('@/features/checkout/components/CheckoutView').then(module => ({ default: module.Checkout })))
 const Confirmation = lazy(() => import('@/features/checkout/components/CheckoutView').then(module => ({ default: module.Confirmation })))
+const CartCheckoutDrawer = lazy(() => import('@/features/checkout/components/CartCheckoutDrawer'))
 
-type Add = (product: StorefrontProduct, grams: number, cut: string, qty: number) => void
+type Add = (product: StorefrontProduct, grams: number, cut: string, qty: number) => void | Promise<boolean>
 type Commerce = {
+  localityId?: string
   unavailableLines: Set<string>
   date: string
   window: string
@@ -180,12 +182,13 @@ function ProductCard({
 }
 
 function ProductDetail({
-  initial, pending, failure, onArea,
+  initial, pending, failure, clearFailure, onArea,
   product,
   commerce,
   add,
 }: {
   onArea?:(grams:number,cut:string,qty:number)=>void
+  clearFailure?: () => void
   initial?:Portion; pending?:boolean; failure?:string
   product: StorefrontProduct
   commerce: Commerce
@@ -274,7 +277,7 @@ function ProductDetail({
             </>
           )}
         </div>
-        <fieldset className="field">
+        <fieldset className="field" disabled={pending}>
           <legend>
             Weight ({product.weightBasis === 'cleaned' ? 'final cleaned weight' : 'pre-cleaning gross weight'})
           </legend>
@@ -285,18 +288,18 @@ function ProductDetail({
                 className={grams === g ? 'selected' : ''}
                 aria-pressed={grams === g}
                 key={g}
-                onClick={() => setGrams(g)}
+                onClick={() => { clearFailure?.(); setGrams(g) }}
               >
                 {weight(g)}
               </button>
             ))}
           </div>
         </fieldset>
-        <fieldset className="field">
+        <fieldset className="field" disabled={pending}>
           <legend>Preparation &amp; Cutting</legend>
           <div className="cut-options">
             {availableCuts.map(c => (
-              <button type="button" key={c} aria-pressed={c === cut} onClick={() => setCut(c)}>
+              <button type="button" key={c} aria-pressed={c === cut} onClick={() => { clearFailure?.(); setCut(c) }}>
                 <CutArt cut={c} />
                 {c}
               </button>
@@ -305,7 +308,7 @@ function ProductDetail({
         </fieldset>
         <div className="field">
           <span>Quantity</span>
-          <Counter value={qty} set={setQty} />
+          <Counter value={qty} set={n => { if (!pending) { clearFailure?.(); setQty(n) } }} />
         </div>
         {(product.storageInstructions || product.allergenInfo) && (
           <div style={{ marginBlock: 10 }}>
@@ -339,9 +342,9 @@ function ProductDetail({
               {available && commerce.open && (
                 <button
                   className="btn secondary"
-                  onClick={() => {
-                    add(product, grams, cut, qty)
-                    router.push('/checkout')
+                  disabled={pending}
+                  onClick={async () => {
+                    if (await add(product, grams, cut, qty)) router.push('/checkout')
                   }}
                 >
                   Buy Now <ArrowRight size={16} />
@@ -356,6 +359,7 @@ function ProductDetail({
 }
 
 function ProductPage({
+  purchase,
   products,
   loading,
   error,
@@ -369,6 +373,7 @@ function ProductPage({
   error: string
   commerce: Commerce
   add: Add
+  purchase: ReturnType<typeof usePurchase>
   quick: (p: StorefrontProduct) => void
   reload: () => void
 }) {
@@ -398,7 +403,7 @@ function ProductPage({
       ) : product ? (
         <>
           <h1 className="sr-only">{product.name}</h1>
-          <ProductDetail key={id} product={product} commerce={commerce} add={add} />
+          <ProductDetail pending={purchase.pending} failure={purchase.failure} clearFailure={purchase.clearFailure} key={id} product={product} commerce={commerce} add={add} />
           {product.reviewsEnabled && <ProductReviews key={product.uuid} product={product.uuid} />}
           {related.length > 0 && (
             <section className="section">
@@ -449,33 +454,56 @@ function usePurchase(commerce:Commerce, add:Add, refresh:ReturnType<typeof useSt
     setChoice(option)
   }
   async function submit(product:StorefrontProduct, grams:number, cut:string, qty:number) {
-    if(lock.current) return
+    if(lock.current) return false
     lock.current=true
     setPendingId(product.id)
     setFailure('')
     try {
-      const data = await refresh(true)
-      if (!data) throw new Error()
-      const fresh = data.products.find(p => p.uuid===product.uuid)
-      const variant = fresh && portions(fresh).find(o => o.grams===grams && o.cut===cut)
-      const inCart = latest.current.lines.filter(l => l.product.id===product.id && l.grams===grams).reduce((n,l)=>n+l.qty,0)
-      if(!fresh || !variant || variant.stock < (qty+inCart)*grams || qty+inCart>99) {
-        setFailure('This quantity is unavailable. Try another portion or quantity.')
-        return
+      const existing = () => latest.current.lines
+        .filter(l => l.product.id === product.id && l.grams === grams)
+        .reduce((n,l) => n + l.qty, 0)
+      const quantity = existing() + qty
+      const response = await fetch('/api/storefront/quote', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: AbortSignal.timeout(15000),
+        body: JSON.stringify({ productId: product.uuid, grams, cut, quantity,
+          date: commerce.date, zoneId: commerce.zone?.id, localityId: commerce.localityId }),
+      })
+      const quote = await response.json()
+      if (!response.ok) {
+        if (quote.code === 'limited') setFailure('Only limited stock is available. Please reduce the quantity.')
+        else if (quote.code === 'unavailable') setFailure('This product is currently unavailable.')
+        else if (quote.code === 'delivery') {
+          setFailure('Delivery changed. Review the new window and try again.')
+          void refresh(true)
+        } else setFailure('Unable to verify this item right now. Please try again.')
+        return false
       }
-      if(variant.price!==lineTotal({id:'',product,grams,cut,qty:1})) {
-        setChoice(variant)
-        setFailure('Price changed. Check the updated total before adding.')
-        return
+      if (!Number.isSafeInteger(quote.unitPaise) || quote.unitPaise <= 0) throw new Error()
+      const unit = lineTotal({id:'',product,grams,cut,qty:1})
+      if (quote.unitPaise !== Math.round(unit * 100) ||
+          quote.variantId !== product.variants.find(v => v.active && v.grams === grams)?.id) {
+        const fresh = (await refresh(true))?.products.find(p => p.uuid === product.uuid)
+        const option = fresh && portions(fresh).find(o => o.grams === grams && o.cut === cut)
+        if (option && choice) setChoice({...option, qty})
+        setFailure('The price has been updated. Please review your selection.')
+        return false
       }
-      if(!latest.current.open || latest.current.date !== commerce.date || latest.current.zone?.id !== commerce.zone?.id) {
-        setFailure('Delivery changed. Review the new window and try again.')
-        return
+      const current = latest.current
+      if (!current.open || current.date !== commerce.date || current.zone?.id !== commerce.zone?.id ||
+          current.localityId !== commerce.localityId || existing() + qty !== quantity) {
+        setFailure('Your cart or delivery changed. Review your selection and try again.')
+        return false
       }
-      add(fresh,grams,cut,qty)
+      add(product,grams,cut,qty)
       setChoice(undefined)
-    } catch {
-      setFailure('Could not verify the price and stock. Please try again.')
+      return true
+    } catch (error) {
+      setFailure(error instanceof TypeError || (error instanceof DOMException && error.name === 'TimeoutError')
+        ? 'Unable to connect. Please try again.'
+        : 'Unable to verify this item right now. Please try again.')
+      return false
     } finally {
       lock.current=false
       setPendingId(undefined)
@@ -484,9 +512,9 @@ function usePurchase(commerce:Commerce, add:Add, refresh:ReturnType<typeof useSt
 
   const sheet = choice && <Overlay sheet title="Choose options" onClose={()=>{if(!lock.current){setChoice(undefined);setFailure('')}}}>
         <ProductDetail product={choice.product} commerce={commerce} onArea={(grams,cut,qty)=>{resume.current={...choice,grams,cut,qty};setChoice(undefined);commerce.selectLocation()}}
-          add={submit} initial={choice} pending={pending} failure={failure}/>
+          clearFailure={() => setFailure('')} add={submit} initial={choice} pending={pending} failure={failure}/>
       </Overlay>
-  return {open,submit,pending,pendingId,failure,choice,sheet}
+  return {clearFailure: () => setFailure(''),open,submit,pending,pendingId,failure,choice,sheet}
 }
 
 const navigationIcons: Record<string, typeof Fish> = {
@@ -1467,7 +1495,10 @@ export function App() {
   const unavailableLines = new Set(lines.filter(line => {
     const product = allProducts.find(p => p.id === line.product.id)
     const variant = product?.variants.find(v => v.active && v.grams === line.grams)
-    return !product || !productCuts(product).includes(line.cut) || !variant || variant.availableQuantityGrams < line.qty * line.grams
+    const reserved = lines.filter(l => l.product.id === line.product.id && l.grams === line.grams)
+      .reduce((sum, l) => sum + l.qty * l.grams, 0)
+    return !product || !productCuts(product).includes(line.cut) || !variant ||
+      (nextDate && variant.availableFrom && variant.availableFrom > nextDate) || variant.availableQuantityGrams < reserved
   }).map(line => line.id))
 
   const add: Add = (product, grams, cut, qty) => {
@@ -1477,7 +1508,7 @@ export function App() {
       [product.id, product.price, grams, cut].join('|')
     setLines(previous =>
       previous.some(line => line.id === id)
-        ? previous.map(line => (line.id === id ? { ...line, qty: Math.min(99, line.qty + qty) } : line))
+        ? previous.map(line => (line.id === id ? { ...line, product, qty: Math.min(99, line.qty + qty) } : line))
         : [...previous, { id, product, grams, cut, qty }]
     )
     notify(product.name + ' added to your cart')
@@ -1550,6 +1581,7 @@ export function App() {
     open: !!nextDate,
     reason: scheduleState?.reason ?? 'Checking delivery schedule…',
     selectLocation,
+    localityId: resolved?.locality?.id,
     zone: resolved?.zone,
     saved,
     save: toggleSavedWishlist,
@@ -1558,6 +1590,7 @@ export function App() {
     wishlistEnabled: live.data.featureFlags.wishlistEnabled,
   }
 
+  const purchase = usePurchase(commerce, add, live.reload, locationPicker)
   const firstName = customerProfile.fullName?.trim().split(/\s+/)[0] || customerUser?.email?.split('@')[0] || 'Customer'
   const categories = live.data.categories.filter(c => allProducts.some(p => belongsTo(p, c)))
   const offers = allProducts.some(p => p.effectivePricePaise > 0 && p.effectivePricePaise < p.sellingPricePaise && portions(p).length)
@@ -1718,13 +1751,13 @@ export function App() {
                 commerce={commerce}
               />
             ) : pathname.startsWith('/product/') ? (
-              <ProductPage
+              <ProductPage purchase={purchase}
                 products={allProducts}
                 loading={live.loading}
                 error={live.error}
                 commerce={commerce}
-                add={add}
-                quick={setQuick}
+                add={purchase.submit}
+                quick={p => { purchase.clearFailure(); setQuick(p) }}
                 reload={() => void live.reload(false)}
               />
             ) : pathname === '/cart' ? (
@@ -1820,33 +1853,44 @@ export function App() {
         onSelectLocation={selectLocation}
       />
       {!isAccount && pathname !== '/checkout' && count > 0 && (
-        <Link className="mobile-cart-summary" to="/cart" aria-label={`View cart: ${count} items, ${money(cartSubtotal)} subtotal`}>
+        <button type="button" className="mobile-cart-summary" onClick={() => setDrawer(true)} aria-label={`View cart: ${count} items, ${money(cartSubtotal)} subtotal`}>
           <span>{count} {count === 1 ? 'item' : 'items'} · {money(cartSubtotal)}</span>
           <strong>View Cart <ArrowRight size={17} aria-hidden="true" /></strong>
-        </Link>
+        </button>
       )}
-      <Overlay
-        title="Your Cart"
-        side
-        open={drawer}
-        onClose={() => {
-          setDrawer(false)
-          requestAnimationFrame(() => Array.from(document.querySelectorAll<HTMLButtonElement>('[data-cart-trigger]'))
-            .find(button => button.getClientRects().length > 0 && !button.closest('[inert]'))?.focus())
-        }}
-      >
-        <CartContents
+      <Suspense fallback={null}>
+        <CartCheckoutDrawer
+          open={drawer}
+          onClose={() => {
+            setDrawer(false)
+            requestAnimationFrame(() => Array.from(document.querySelectorAll<HTMLButtonElement>('[data-cart-trigger]'))
+              .find(button => button.getClientRects().length > 0 && !button.closest('[inert]'))?.focus())
+          }}
           lines={cartLines}
-          commerce={commerce}
-          zone={resolved?.zone}
-          change={change}
-          close={() => setDrawer(false)}
-          drawer
+          changeQty={change}
+          deliveryCtx={deliveryCtx}
+          destination={selection}
+          nextDate={nextDate}
+          deliveryWindow={commerce.window}
+          deliveryOpen={commerce.open}
+          unavailableLines={unavailableLines}
+          couponsEnabled={live.data.featureFlags.couponsEnabled}
+          customerUser={customerUser}
+          customerProfile={customerProfile}
+          savedAddresses={customerAccountData?.addresses ?? []}
+          onAddressesUpdated={() => void loadCustomerSessionData()}
+          onSelectLocation={selectLocation}
+          onOrderPlaced={() => {
+            setLines([])
+            void loadCustomerSessionData()
+            void live.reload(true)
+          }}
+          openAuth={() => router.push('/login?next=/checkout')}
         />
-      </Overlay>
+      </Suspense>
       {quick && (
         <Overlay sheet title="Choose options" onClose={() => setQuick(undefined)}>
-          <ProductDetail product={quick} commerce={commerce} add={add} />
+          <ProductDetail pending={purchase.pending} failure={purchase.failure} clearFailure={purchase.clearFailure} product={allProducts.find(p => p.uuid === quick.uuid) ?? quick} commerce={commerce} add={purchase.submit} />
         </Overlay>
       )}
       <Overlay title="RojFresh" side open={menu} variant="navigation" returnFocus={menuTrigger} onClose={() => setMenuPath(null)}>

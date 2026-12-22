@@ -7,11 +7,16 @@ export const dynamic = 'force-dynamic'
 
 type AddressPayload = {
   id?: string
-  label?: 'Home' | 'Work' | 'Other' | string
+  label?: 'Home' | 'Work' | 'Hotel' | 'Other' | string
   houseNo?: string
+  floor?: string
   building?: string
   street?: string
   landmark?: string
+  city?: string
+  state?: string
+  receiverName?: string
+  receiverPhone?: string
   instructions?: string
   pin?: string
   locality?: string
@@ -69,11 +74,16 @@ export async function POST(request: Request) {
   if (!auth.ok) return auth.response
 
   const body = (await request.json().catch(() => ({}))) as AddressPayload
-  const label = ['Home', 'Work', 'Other'].includes(String(body.label ?? '')) ? String(body.label) : 'Home'
+  const label = ['Home', 'Work', 'Hotel', 'Other'].includes(String(body.label ?? '')) ? String(body.label) : 'Home'
   const houseNo = String(body.houseNo ?? '').trim()
+  const floor = String(body.floor ?? '').trim()
   const building = String(body.building ?? '').trim()
   const street = String(body.street ?? '').trim()
   const landmark = String(body.landmark ?? '').trim()
+  const city = String(body.city ?? '').trim()
+  const state = String(body.state ?? '').trim()
+  const receiverName = String(body.receiverName ?? '').trim()
+  const receiverPhone = String(body.receiverPhone ?? '').trim()
   const instructions = String(body.instructions ?? '').trim()
   const pin = String(body.pin ?? '').trim()
   const locality = String(body.locality ?? '').trim()
@@ -91,7 +101,7 @@ export async function POST(request: Request) {
     return NextResponse.json({error:'Confirm a doorstep within this zone.'},{status:400})
   }
   const resolvedLocality = (zoneCheck.locality?.name ?? locality) || zoneCheck.area.name
-  const addressLine = [houseNo, building, street, landmark].filter(Boolean).join(', ')
+  const addressLine = [houseNo, floor ? `Floor ${floor}` : '', building, street, landmark].filter(Boolean).join(', ')
 
   const { count } = await auth.admin
     .from('customer_addresses')
@@ -118,9 +128,14 @@ export async function POST(request: Request) {
     service_area_id: zoneCheck.area.id,
     is_default: shouldBeDefault,
     house_no: houseNo,
+    floor: floor || null,
     building,
     street,
     landmark,
+    city: city || zoneCheck.area.city || null,
+    state: state || zoneCheck.area.state || null,
+    receiver_name: receiverName || null,
+    receiver_phone: receiverPhone || null,
     instructions,
     confirmed_locality_key: zoneCheck.locality?.id ?? null,
     location_confirmed_at: new Date().toISOString(),

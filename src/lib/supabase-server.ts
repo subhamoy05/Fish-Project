@@ -179,8 +179,9 @@ export async function writeAuditLog(
   }
 }
 
-export async function readBusinessSetting<T>(admin: SupabaseClient, key: string, fallback: T): Promise<T> {
+export async function readBusinessSetting<T>(admin: SupabaseClient, key: string, fallback: T, strict = false): Promise<T> {
   const { data, error } = await admin.from('business_settings').select('value').eq('key', key).maybeSingle()
+  if (strict && error) throw error
   if (error || !data || data.value == null) return fallback
   if (typeof fallback === 'object' && !Array.isArray(fallback) && typeof data.value === 'object' && !Array.isArray(data.value)) {
     return { ...fallback, ...(data.value as Record<string, unknown>) } as T
