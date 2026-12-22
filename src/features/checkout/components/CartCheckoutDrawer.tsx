@@ -395,11 +395,11 @@ export default function CartCheckoutDrawer({
                 </button>
               )}
               <div>
-                <h2 className="text-base font-semibold text-slate-900">
+                <h2 className="!m-0 !text-[15px] !font-bold !leading-snug text-slate-900">
                   {activeStep === 'cart'
-                    ? 'Your Cart'
+                    ? 'My Cart'
                     : activeStep === 'address'
-                    ? 'Select Delivery Address'
+                    ? 'Select delivery address'
                     : 'Delivery & Payment'}
                 </h2>
                 {activeStep === 'cart' && lines.length > 0 && (
@@ -428,7 +428,7 @@ export default function CartCheckoutDrawer({
                     <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-blue-50 text-blue-600">
                       <ShoppingBag className="h-8 w-8" />
                     </div>
-                    <h3 className="text-base font-semibold text-slate-900">Your cart is empty</h3>
+                    <h3 className="!m-0 !text-[15px] !font-bold text-slate-900">Your cart is empty</h3>
                     <p className="mt-1 text-sm text-slate-500">
                       Add fresh catch for tomorrow morning&apos;s delivery.
                     </p>
@@ -600,7 +600,7 @@ export default function CartCheckoutDrawer({
 
                     {/* Bill Details */}
                     <div className="rounded-xl border border-slate-200 bg-white p-3.5 text-xs">
-                      <h3 className="mb-2.5 text-sm font-semibold text-slate-900">Bill Details</h3>
+                      <h3 className="!mb-2 !mt-0 !text-[13px] !font-bold text-slate-900">Bill Details</h3>
                       <dl className="space-y-1.5 text-slate-600">
                         <div className="flex justify-between">
                           <dt>Item Subtotal</dt>

@@ -326,7 +326,7 @@ export default function AddressFormModal({
                   onChange={e => handleSearchChange(e.target.value)}
                   placeholder="Search for area, street name..."
                   aria-label="Search delivery location"
-                  className="h-10 w-full rounded-lg border border-slate-200 bg-white pl-9 pr-8 text-[13px] text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+                  className="h-10 w-full rounded-lg border border-slate-200 bg-white !pl-9 !pr-8 text-[13px] text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
                 />
                 {searching && <Loader2 className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-blue-600" />}
               </div>
@@ -409,7 +409,7 @@ export default function AddressFormModal({
           <form onSubmit={handleSubmit} className="flex flex-1 flex-col overflow-hidden">
             {/* Compact Header */}
             <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
-              <h2 id="address-modal-title" className="text-[15px] font-bold text-slate-900">
+              <h2 id="address-modal-title" className="!m-0 !text-[15px] !font-bold !leading-snug text-slate-900">
                 {editingAddress ? 'Edit delivery address' : 'Enter complete address'}
               </h2>
               <button
