@@ -444,7 +444,7 @@ export default function AddressFormModal({
                         onClick={() => setLabel(t.value)}
                         className={`flex items-center justify-center gap-1 rounded-lg border px-2 py-1.5 text-[12px] font-medium transition ${
                           active
-                            ? 'border-blue-600 bg-blue-50 text-blue-700'
+                            ? 'border-[#0c831f] bg-emerald-50 text-[#0c831f]'
                             : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
                         }`}
                       >
@@ -617,7 +617,7 @@ export default function AddressFormModal({
               <button
                 type="submit"
                 disabled={saving}
-                className="flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 text-[13px] font-semibold text-white shadow-sm transition hover:bg-blue-700 disabled:opacity-60"
+                className="flex h-10 w-full items-center justify-center gap-2 rounded-xl bg-[#0c831f] px-4 text-[13px] font-bold text-white shadow-sm transition hover:bg-[#0a6d19] disabled:opacity-60"
               >
                 {saving && <Loader2 className="h-4 w-4 animate-spin" />}
                 {saving ? 'Saving Address...' : 'Save Address'}
