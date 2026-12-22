@@ -1925,61 +1925,92 @@ export function App() {
           <nav className="mobile-menu" id="mobile-site-menu" aria-label="Site navigation" onClick={event => {
             if ((event.target as HTMLElement).closest('a')) setMenuPath(null)
           }}>
-            {customerUser && <strong>Hello, {firstName}</strong>}
-            {[
-              ['/', 'Home'],
-              ['/shop', 'Shop Fish'],
-              ...(offers ? [['/shop?offers=1', 'Today’s Offers']] : []),
-              ['/orders', 'My Orders'],
-              ['/#how', 'How It Works'],
-              ['/#about', 'About Us'],
-              [customerUser ? '/account/support' : '/#faq', 'Help & Support'],
-              ...(customerUser
-                ? [
+            {customerUser && <strong className="mobile-menu-greeting">Hello, {firstName}</strong>}
+            <div className="mobile-menu-group">
+              {[
+                ['/', 'Home'],
+                ['/shop', 'Shop Fish'],
+                ...(offers ? [['/shop?offers=1', 'Today’s Offers']] : []),
+                ['/orders', 'My Orders'],
+                ['/#how', 'How It Works'],
+                ['/#about', 'About Us'],
+                [customerUser ? '/account/support' : '/#faq', 'Help & Support'],
+              ].map(([path, label]) => {
+                const Icon = navigationIcons[path]
+                return (
+                  <NavLink end key={path} to={path} className="mobile-menu-item">
+                    <Icon size={18} strokeWidth={1.9} aria-hidden="true" />
+                    <span>{label}</span>
+                    <ChevronRight size={15} className="mobile-menu-chevron" aria-hidden="true" />
+                  </NavLink>
+                )
+              })}
+            </div>
+            {categories.length > 0 && (
+              <section className="mobile-menu-section">
+                <h3>Browse Categories</h3>
+                <div className="mobile-menu-categories">{categoryLinks}</div>
+              </section>
+            )}
+            <div className="mobile-menu-divider" role="separator" aria-hidden="true" />
+            <div className="mobile-menu-auth">
+              {customerUser ? (
+                <>
+                  {[
                     ['/account', 'My Account'],
                     ['/account/addresses', 'Saved Addresses'],
                     ['/account/wishlist', `Wishlist (${saved.length})`],
-                  ]
-                : [
-                    ['/login', 'Login'],
-                    ['/register', 'Create Account'],
-                  ]),
-            ].map(([path, label]) => {
-              const Icon = navigationIcons[path]
-              if (path === '/login' || path === '/register') {
-                return (
+                  ].map(([path, label]) => {
+                    const Icon = navigationIcons[path]
+                    return (
+                      <NavLink end key={path} to={path} className="mobile-menu-item">
+                        <Icon size={18} strokeWidth={1.9} aria-hidden="true" />
+                        <span>{label}</span>
+                        <ChevronRight size={15} className="mobile-menu-chevron" aria-hidden="true" />
+                      </NavLink>
+                    )
+                  })}
                   <button
                     type="button"
-                    key={path}
+                    className="mobile-menu-item mobile-menu-logout"
                     onClick={() => {
                       setMenuPath(null)
-                      openLoginModal(path === '/register' ? 'signup' : 'signin', pathname || '/')
+                      void handleCustomerLogout()
                     }}
                   >
-                    <Icon size={19} aria-hidden="true" />{label}
-                    <ChevronRight size={16} aria-hidden="true" />
+                    <LogOut size={18} strokeWidth={1.9} aria-hidden="true" />
+                    <span>Logout</span>
                   </button>
-                )
-              }
-              return <NavLink end key={path} to={path}>
-                <Icon size={19} aria-hidden="true" />{label}
-                <ChevronRight size={16} aria-hidden="true" />
-              </NavLink>
-            })}
-            {categories.length > 0 && <section><h3>Browse categories</h3>{categoryLinks}</section>}
-            {customerUser && (
-              <button
-                type="button"
-                className="btn secondary"
-                style={{ marginTop: 10 }}
-                onClick={() => {
-                  setMenuPath(null)
-                  void handleCustomerLogout()
-                }}
-              >
-                <LogOut size={16} /> Logout
-              </button>
-            )}
+                </>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    className="mobile-menu-item"
+                    onClick={() => {
+                      setMenuPath(null)
+                      openLoginModal('signin', pathname || '/')
+                    }}
+                  >
+                    <LogIn size={18} strokeWidth={1.9} aria-hidden="true" />
+                    <span>Login</span>
+                    <ChevronRight size={15} className="mobile-menu-chevron" aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    className="mobile-menu-item mobile-menu-signup"
+                    onClick={() => {
+                      setMenuPath(null)
+                      openLoginModal('signup', pathname || '/')
+                    }}
+                  >
+                    <UserPlus size={18} strokeWidth={1.9} aria-hidden="true" />
+                    <span>Create Account</span>
+                    <ChevronRight size={15} className="mobile-menu-chevron" aria-hidden="true" />
+                  </button>
+                </>
+              )}
+            </div>
           </nav>
       </Overlay>
       {account && customerUser && authStep !== 'complete_profile' && (
@@ -2040,13 +2071,13 @@ export function App() {
           onConfirm={choice => { setSelection(choice); dismissLocation() }}
         />
       )}
-      {!isCheckout && !search && headerVisibility.variant !== 'minimal' && (
+      {!isCheckout && headerVisibility.variant !== 'minimal' && (
         <MobileBottomNavigation
           activePath={pathname || '/'}
           searching={search || ((home || pathname === '/shop') && !!searchParams.get('q')?.trim())}
-          cartCount={isAccount || home || pathname === '/cart' ? 0 : count}
+          cartCount={isAccount || pathname === '/cart' ? 0 : count}
           cartTotal={cartSubtotal}
-          images={shop ? cartLines.slice(0,3).map(l=>(l.product as StorefrontProduct).imagePath).filter((src):src is string=>!!src) : []}
+          images={cartLines.slice(0,3).map(l=>(l.product as StorefrontProduct).imagePath).filter((src):src is string=>!!src)}
           onNavigate={path => router.push(path)}
           onOpenCart={() => setDrawer(true)}
           onOpenSearch={openSearch}

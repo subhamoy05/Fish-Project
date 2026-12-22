@@ -7,6 +7,7 @@ import type { StorefrontProduct } from '@/features/products/hooks/useStorefrontD
 import { portions } from '@/features/storefront/product-options'
 import { StoreImage } from '@/components/shared/StoreImage'
 import { money } from '@/store'
+import { AnimatedSearchPlaceholder } from './AnimatedSearchPlaceholder'
 
 type Props = {
   value: string
@@ -19,9 +20,10 @@ type Props = {
   categories?: {slug: string; nameEn: string}[]
   category?: string
   onCategory?: (slug: string) => void
+  placeholderItems?: string[]
 }
 
-export function FishSearch({ value, onChange, suggestions, onSubmit, onBack, loading, owner, categories, category, onCategory }: Props) {
+export function FishSearch({ value, onChange, suggestions, onSubmit, onBack, loading, owner, categories, category, onCategory, placeholderItems }: Props) {
   const router = useRouter()
   const field = useRef<HTMLInputElement>(null)
   const list = useId()
@@ -69,10 +71,11 @@ export function FishSearch({ value, onChange, suggestions, onSubmit, onBack, loa
           <option value="">All</option>
           {categories.map(c => <option key={c.slug} value={c.slug}>{c.nameEn}</option>)}
         </select>}
-        <div className="find-field">
+        <div className="find-field relative">
+          <AnimatedSearchPlaceholder active={!value} items={placeholderItems} />
           <input className="fish-search-input" id="fish-query" ref={field} type="search"
             autoFocus={!!onBack} autoComplete="off" enterKeyHint="search"
-            aria-label="Search fish by name" placeholder="Search fresh fish, prawns & more..." value={value}
+            aria-label="Search fish by name" placeholder="" value={value}
             role="combobox" aria-autocomplete="list" aria-expanded={expanded}
             aria-controls={expanded ? list : undefined}
             aria-activedescendant={selected ? list + '-' + index : undefined}
