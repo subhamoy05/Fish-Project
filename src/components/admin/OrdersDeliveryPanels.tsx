@@ -18,7 +18,6 @@ import type {
 } from '../../lib/platform-types'
 import { adminFetch, formatInr, type AdminOrder } from './admin-types'
 
-const OrderMap = dynamic(() => import('../map/MapPreview'), {ssr:false})
 const BoundaryMap = dynamic(() => import('./AdminBoundaryMap'), {ssr:false})
 
 const ORDER_STATUSES = [
@@ -350,10 +349,6 @@ export function OrderPanel({
                 </p>
                 <div className="order-media">
                   <Operations review={details.id} admin />
-                  {typeof details.latitude === 'number' &&
-                    typeof details.longitude === 'number' && (
-                      <OrderMap latitude={details.latitude} longitude={details.longitude} />
-                    )}
                 </div>
               </div>
             </Dialog.Content>

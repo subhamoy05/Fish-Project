@@ -210,7 +210,7 @@ export function OrderHistory({
   return (
     <section className="wrap page history">
       <span className="eyebrow">
-        <PackageCheck size={17} /> Live order tracking
+        <PackageCheck size={17} /> Order status updates
       </span>
       <h1>Your orders</h1>
 

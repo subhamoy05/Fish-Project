@@ -87,7 +87,7 @@ type Commerce = {
   unavailableLines: Set<string>
   date: string
   window: string
-  open: boolean
+  canAdd: boolean
   selectLocation: () => void
   reason: string
   zone?: ResolvedArea['zone']
@@ -168,13 +168,13 @@ function ProductCard({
             <small>{money(product.price)}/kg</small>
           </div>
           {!available ? <span className="card-unavailable">Out of stock</span>
-            : !commerce.open ? <button className="btn secondary" onClick={commerce.selectLocation}>Location</button>
+            : !commerce.canAdd ? <button className="btn secondary" onClick={commerce.selectLocation}>Location</button>
             : line ? <Counter value={line.qty} set={n => commerce.change(line.id, n)} name={product.name + ' quantity'} />
             : <button className="card-add" onClick={() => customisable ? quick() : add(product, grams, cut, 1)} aria-label={(customisable ? 'Choose options for ' : 'Add ') + product.name}>
                 {customisable ? 'Choose options' : <><Plus size={16} /> ADD</>}
               </button>}
         </div>
-        {line && available && commerce.open && customisable &&
+        {line && available && commerce.canAdd && customisable &&
           <button className="card-customise" onClick={quick}>Customise cut &amp; weight</button>}
       </div>
     </motion.article>
@@ -324,7 +324,7 @@ function ProductDetail({
         {initial && <p className="counter-total">{weight(grams)} × {qty} · {money(totalRupees)} {preparationCharge>0 ? 'including '+money(preparationCharge)+' preparation' : 'including preparation'}</p>}
         <div className="purchase-action" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           {failure && <p role="alert" style={{width:"100%"}}>{failure}</p>}
-          {available && !commerce.open ? (
+          {available && !commerce.canAdd ? (
             <button className="btn primary full" onClick={() => initial && onArea ? onArea(grams,cut,qty) : commerce.selectLocation()}>
               <MapPin size={17} /> Choose Delivery Location
             </button>
@@ -333,13 +333,13 @@ function ProductDetail({
               <button
                 className="btn primary"
                 style={{ flex: 1 }}
-                disabled={pending || !commerce.open || !available}
+                disabled={pending || !commerce.canAdd || !available}
                 onClick={() => add(product, grams, cut, qty)}
               >
                 <ShoppingBag size={18} />{' '}
-                <BusyLabel busy={!!pending}>{available && commerce.open ? 'Add to Cart · ' + money(totalRupees) : 'Out of stock'}</BusyLabel>
+                <BusyLabel busy={!!pending}>{available && commerce.canAdd ? 'Add to Cart · ' + money(totalRupees) : 'Out of stock'}</BusyLabel>
               </button>
-              {available && commerce.open && (
+              {available && commerce.canAdd && (
                 <button
                   className="btn secondary"
                   disabled={pending}
@@ -468,7 +468,7 @@ function usePurchase(commerce:Commerce, add:Add, refresh:ReturnType<typeof useSt
         headers: { 'Content-Type': 'application/json' },
         signal: AbortSignal.timeout(15000),
         body: JSON.stringify({ productId: product.uuid, grams, cut, quantity,
-          date: commerce.date, zoneId: commerce.zone?.id, localityId: commerce.localityId }),
+          date: commerce.date || undefined, zoneId: commerce.zone?.id, localityId: commerce.localityId }),
       })
       const quote = await response.json()
       if (!response.ok) {
@@ -491,7 +491,7 @@ function usePurchase(commerce:Commerce, add:Add, refresh:ReturnType<typeof useSt
         return false
       }
       const current = latest.current
-      if (!current.open || current.date !== commerce.date || current.zone?.id !== commerce.zone?.id ||
+      if (!current.canAdd || current.date !== commerce.date || current.zone?.id !== commerce.zone?.id ||
           current.localityId !== commerce.localityId || existing() + qty !== quantity) {
         setFailure('Your cart or delivery changed. Review your selection and try again.')
         return false
@@ -627,8 +627,8 @@ function Landing({
                 <RatingBadge rating={p.averageRating} />
                 <div><b>{money(o.price)}</b> for {weight(o.grams)}</div>
                 <small>{money(p.price)}/kg</small>
-                <button disabled={pending} onClick={()=>fixed && commerce.open ? void submit(p,o.grams,o.cut,1) : open(o)}>
-                  <BusyLabel busy={pendingId === p.id}>{fixed ? commerce.open?'Add':'Review portion' : productCuts(p).length>1?'Choose cut':'Choose weight'}</BusyLabel>
+                <button disabled={pending} onClick={()=>fixed && commerce.canAdd ? void submit(p,o.grams,o.cut,1) : open(o)}>
+                  <BusyLabel busy={pendingId === p.id}>{fixed ? commerce.canAdd?'Add':'Review portion' : productCuts(p).length>1?'Choose cut':'Choose weight'}</BusyLabel>
                 </button>
               </div>
             </article>
@@ -900,11 +900,11 @@ function Shop({
           {count?<div className="catch-quantity" data-many={lines.length>1}>
             <button aria-label={'Decrease '+p.name} onClick={()=>lines.length>1?setVariants(p):commerce.change(lines[0].id,count-1)}>−</button>
             <button aria-label={'Manage '+p.name+' quantities'} onClick={()=>setVariants(p)}>{count}</button>
-            <button aria-label={'Increase '+p.name} disabled={pending} onClick={()=>options.length>1||!commerce.open?setVariants(p):void submit(p,o.grams,o.cut,1)}><BusyLabel busy={pendingId === p.id}>+</BusyLabel></button>
+            <button aria-label={'Increase '+p.name} disabled={pending} onClick={()=>options.length>1||!commerce.canAdd?setVariants(p):void submit(p,o.grams,o.cut,1)}><BusyLabel busy={pendingId === p.id}>+</BusyLabel></button>
           </div>:
             <button disabled={pending} aria-label={'Add '+p.name} onClick={()=>{
               remember(query)
-              if(options.length===1&&commerce.open)void submit(p,o.grams,o.cut,1)
+              if(options.length===1&&commerce.canAdd)void submit(p,o.grams,o.cut,1)
               else open(o)
             }}><BusyLabel busy={pendingId === p.id}>ADD</BusyLabel> <Plus size={15}/></button>}
         </div></>:<strong>Out of stock</strong>}
@@ -968,7 +968,7 @@ function Shop({
     {variants&&!choice&&<Overlay sheet title={variants.name} onClose={()=>setVariants(undefined)}>
       {cartVariants.map(line=><div className="variant-row" key={line.id}><span>{weight(line.grams)} · {line.cut}<br/>{money(lineTotal(line))}</span>
         <button aria-label={'Decrease '+line.cut} onClick={()=>{commerce.change(line.id,line.qty-1);if(line.qty===1&&cartVariants.length===1)setVariants(undefined)}}>−</button>{line.qty}
-        <button disabled={pending} aria-label={'Increase '+line.cut} onClick={()=>{if(!commerce.open){setVariants(undefined);commerce.selectLocation()}else void submit(variants,line.grams,line.cut,1)}}>+</button></div>)}
+        <button disabled={pending} aria-label={'Increase '+line.cut} onClick={()=>{if(!commerce.canAdd){setVariants(undefined);commerce.selectLocation()}else void submit(variants,line.grams,line.cut,1)}}>+</button></div>)}
       {failure&&<p role="alert">{failure}</p>}
       {selectedLines?.length ? <button className="btn primary full" onClick={()=>{setVariants(undefined);open(selectedLines[0])}}>Add another portion</button> : <p>Out of stock</p>}
     </Overlay>}
@@ -1087,13 +1087,13 @@ function CartContents({
         {minimumRemaining > 0 && (
           <p className="notice">Add {money(minimumRemaining)} to reach the minimum order.</p>
         )}
-        {commerce.open && !minimumRemaining && !commerce.unavailableLines.size ? (
+        {commerce.date && !minimumRemaining && !commerce.unavailableLines.size ? (
           <Link className="btn primary full" to="/checkout" onClick={close}>
             Proceed to Checkout <ArrowRight size={17} />
           </Link>
-        ) : !commerce.open ? (
+        ) : !commerce.date ? (
           <button className="btn primary full" onClick={select}>
-            Choose Delivery Location
+            Select Delivery Address
           </button>
         ) : (
           <Link className="btn secondary full" to="/shop" onClick={close}>
@@ -1181,7 +1181,6 @@ export function App() {
     setAccount(true)
   }
   const [locationPicker, setLocationPicker] = useState(false)
-  const [dismissed, setDismissed] = useState(false)
   const [mega, setMega] = useState(false)
   const [toast, setToast] = useState<{ message: string; id: number }>()
 
@@ -1460,7 +1459,6 @@ export function App() {
 
   useEffect(() => {
     const t0 = setTimeout(() => {
-      setDismissed(window.sessionStorage.getItem('freshcatch:location-dismissed') === 'yes')
       setTime(new Date())
     }, 0)
     const timer = setInterval(() => setTime(new Date()), 1000)
@@ -1512,8 +1510,6 @@ export function App() {
   }
   const dismissLocation = () => {
     setLocationPicker(false)
-    setDismissed(true)
-    window.sessionStorage.setItem('freshcatch:location-dismissed', 'yes')
   }
 
   const allProducts = live.products
@@ -1534,7 +1530,7 @@ export function App() {
   }).map(line => line.id))
 
   const add: Add = (product, grams, cut, qty) => {
-    if (!nextDate || !product.inStock) return
+    if ((resolved && !nextDate) || !product.inStock) return
     const id =
       lines.find(line => line.product.id === product.id && line.grams === grams && line.cut === cut)?.id ??
       [product.id, product.price, grams, cut].join('|')
@@ -1610,7 +1606,7 @@ export function App() {
     unavailableLines,
     date: nextDate,
     window: scheduleState?.window ?? '',
-    open: !!nextDate,
+    canAdd: !resolved || !!nextDate,
     reason: scheduleState?.reason ?? 'Checking delivery schedule…',
     selectLocation,
     localityId: resolved?.locality?.id,
@@ -1683,7 +1679,7 @@ export function App() {
           <Brand />
           <button className="market-location" onClick={selectLocation}>
             <MapPin size={19}/><span>{resolved && <small>Delivering to </small>}
-              <strong>{resolved?.area || (selection ? 'Outside coverage · Change area' : 'Check delivery area')}</strong></span>
+              <strong>{resolved?.area || (selection ? 'Outside coverage · Change area' : 'Select Delivery Location')}</strong></span>
             <ChevronDown size={15}/>
           </button>
           {!search && <HeaderSearch key={pathname} products={allProducts} categories={categories}
@@ -1730,7 +1726,7 @@ export function App() {
       </header>
       )}
       {(home || shop) && !search && zone && <button className="market-delivery" onClick={selectLocation}>
-        <Truck size={17}/>{commerce.open ? <span>{dateLabel(commerce.date)} · {commerce.window} · {deliveryFee === 0 ? 'Free delivery' : money(deliveryFee ?? 0) + ' delivery'}{deliveryFee && deliveryGap > 0 ? ' · Add ' + money(deliveryGap) + ' more for free delivery' : ''}</span> : commerce.reason}
+        <Truck size={17}/>{commerce.date ? <span>{dateLabel(commerce.date)} · {commerce.window} · {deliveryFee === 0 ? 'Free delivery' : money(deliveryFee ?? 0) + ' delivery'}{deliveryFee && deliveryGap > 0 ? ' · Add ' + money(deliveryGap) + ' more for free delivery' : ''}</span> : commerce.reason}
       </button>}
       {!isCheckout && !isAccount && !((home || shop) && zone) && deliveryBanner}
       {maintenance && (
@@ -1900,7 +1896,7 @@ export function App() {
           destination={selection}
           nextDate={nextDate}
           deliveryWindow={commerce.window}
-          deliveryOpen={commerce.open}
+          deliveryOpen={!!nextDate}
           unavailableLines={unavailableLines}
           couponsEnabled={live.data.featureFlags.couponsEnabled}
           customerUser={customerUser}
@@ -2060,7 +2056,7 @@ export function App() {
           await loadCustomerSessionData()
         }}
       />
-      {(locationPicker || (!isAccount && !home && !shop && !selection && !dismissed)) && (
+      {locationPicker && (
         <LocationSelectionModal
           open
           zones={deliveryCtx.zones}

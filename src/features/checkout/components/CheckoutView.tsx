@@ -3,7 +3,6 @@ import { timedFetch } from '@/lib/timed-fetch'
 import { BusyLabel, DeliveryLoader } from '@/components/loading'
 import { OrderReviews } from '@/components/Reviews'
 import {DeliveryCode} from '@/components/delivery/Operations'
-import dynamic from 'next/dynamic'
 import { isValidCoordinates } from '@/lib/map-config'
 import { PREP_LABEL_MAP } from '@/lib/preparation-labels'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -28,15 +27,6 @@ import { OrderTrackingTimeline, type OrderHistoryRow } from '@/components/accoun
 import type { CustomerAddressRow } from '@/components/account/CustomerAccountDashboard'
 import { getCustomerCancellationEligibility } from '@/lib/cancellation'
 import { CancelOrderModal } from '@/components/orders/CancelOrderModal'
-
-const ORDER_TRACKING_STEPS = [
-  { key: 'confirmed', label: 'Order Confirmed' },
-  { key: 'procurement_pending', label: 'Sourcing' },
-  { key: 'preparing', label: 'Preparing & Cutting' },
-  { key: 'packed', label: 'Packed Chilled' },
-  { key: 'out_for_delivery', label: 'Out for Delivery' },
-  { key: 'delivered', label: 'Delivered' },
-]
 
 function Items({ lines }: { lines: Line[] }) {
   return (
@@ -72,7 +62,6 @@ function Arrival({ date, window = defaultWindow }: { date: string; window?: stri
   )
 }
 
-const DeliveryPreview = dynamic(() => import('@/components/map/MapPreview'), { ssr: false })
 
 export function Checkout({
   lines,
@@ -500,7 +489,6 @@ export function Checkout({
               {step > 0 && (
                 <>
                   <h2>{step === 1 ? 'Delivery Address' : 'Review & Payment'}</h2>
-                  {pin && typeof pin.latitude === 'number' && typeof pin.longitude === 'number' && <DeliveryPreview key={addressKey} latitude={pin.latitude} longitude={pin.longitude} />}
                   {resolved && (
                     <p className="delivery-destination">
                       <MapPin size={18} />
@@ -521,7 +509,7 @@ export function Checkout({
                       setPreferred('')
                     }}
                   >
-                    Change Delivery Location
+                    {available ? 'Change Delivery Location' : 'Select Delivery Address'}
                   </button>
                   {!available && <p className="notice">{scheduleResult.reason}</p>}
                   {available && (
@@ -961,7 +949,6 @@ export function Confirmation({
         status: effectiveStatus,
         deliveryDate: order.deliveryDate,
       })
-  const stepIndex = ORDER_TRACKING_STEPS.findIndex(s => s.key === effectiveStatus)
 
   return (
     <section className="wrap page confirmation">
@@ -1041,7 +1028,7 @@ export function Confirmation({
         {effectiveStatus === 'delivered' && <OrderReviews order={order.id} />}
         {tracking && (
           <section className="tracking" aria-label="Order tracking">
-            <h3>Live Order Tracking</h3>{effectiveStatus==='out_for_delivery'&&<DeliveryCode reference={order.reference}/>}
+            <h3>Order Status</h3>{effectiveStatus==='out_for_delivery'&&<DeliveryCode reference={order.reference}/>}
             <OrderTrackingTimeline
               status={effectiveStatus}
               paymentStatus={order.paymentStatus}

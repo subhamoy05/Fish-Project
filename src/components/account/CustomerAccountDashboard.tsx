@@ -228,9 +228,11 @@ export function CustomerAccountDashboard({
   const [addrStreet, setAddrStreet] = useState('')
   const [addrLandmark, setAddrLandmark] = useState('')
   const [addrInstructions, setAddrInstructions] = useState('')
+  const [mapOpen, setMapOpen] = useState(false)
   const [addrLat, setAddrLat] = useState<number | null>(null)
   const [addrLng, setAddrLng] = useState<number | null>(null)
   const [addrDefault, setAddrDefault] = useState(false)
+  const gpsRequest = useRef(0)
   const [gpsStatus, setGpsStatus] = useState('')
 
   // Support ticket state
@@ -381,6 +383,8 @@ export function CustomerAccountDashboard({
     setAddrLng(null)
     setAddrDefault(accountData!.addresses.length === 0)
     setGpsStatus('')
+    gpsRequest.current++
+    setMapOpen(false)
     setAddrFormOpen(true)
     requestAnimationFrame(() => addressForm.current?.scrollIntoView({ block: 'start' }))
   }
@@ -400,6 +404,8 @@ export function CustomerAccountDashboard({
     setAddrLng(addr.longitude ?? null)
     setAddrDefault(addr.is_default)
     setGpsStatus('')
+    gpsRequest.current++
+    setMapOpen(false)
     setAddrFormOpen(true)
     requestAnimationFrame(() => addressForm.current?.scrollIntoView({ block: 'start' }))
   }
@@ -410,8 +416,10 @@ export function CustomerAccountDashboard({
       return
     }
     setGpsStatus('Detecting GPS coordinates…')
+    const request = ++gpsRequest.current
     navigator.geolocation.getCurrentPosition(
       pos => {
+        if (request !== gpsRequest.current) return
         setAddrLat(Number(pos.coords.latitude.toFixed(6)))
         setAddrLng(Number(pos.coords.longitude.toFixed(6)))
         setGpsStatus(
@@ -419,6 +427,7 @@ export function CustomerAccountDashboard({
         )
       },
       err => {
+        if (request !== gpsRequest.current) return
         setGpsStatus(err.message || 'Location permission denied.')
       },
       { enableHighAccuracy: true, timeout: 10000 }
@@ -947,11 +956,15 @@ export function CustomerAccountDashboard({
                 <form ref={addressForm} className="form-card checkout-form address-editor" onSubmit={saveAddress}>
                   <div className="panel-head">
                     <h3>{editingAddrId ? 'Edit Address' : 'New Delivery Address'}</h3>
-                    <button type="button" className="btn secondary" onClick={detectGps}>
+                    <button type="button" className="btn secondary" disabled={gpsStatus.startsWith('Detecting')} onClick={detectGps}>
                       <LocateFixed size={15} /> Detect GPS
                     </button>
                   </div>
-                  <AddressMap selectedLat={addrLat} selectedLng={addrLng} onSelectLocation={(lat,lng)=>{setAddrLat(lat);setAddrLng(lng)}} />
+                  {mapOpen ? <AddressMap selectedLat={addrLat} selectedLng={addrLng} onSelectLocation={(lat,lng)=>{gpsRequest.current++;setGpsStatus('');setAddrLat(lat);setAddrLng(lng)}} /> : (
+                <button type="button" className="btn secondary full" onClick={() => setMapOpen(true)}>
+                  Select Location on Map
+                </button>
+              )}
                   {gpsStatus && <p className="notice">{gpsStatus}</p>}
 
                   <div className="pills">

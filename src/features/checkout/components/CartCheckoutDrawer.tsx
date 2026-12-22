@@ -746,7 +746,7 @@ export default function CartCheckoutDrawer({
                       <div className="space-y-2.5">
                         {addresses.map(addr => {
                           const serviceable = isAddressServiceable(addr)
-                          const selected = selectedAddressId === addr.id
+                          const selected = effectiveSelectedAddressId === addr.id
                           const Icon = getLabelIcon(addr.label)
                           return (
                             <div
@@ -983,7 +983,7 @@ export default function CartCheckoutDrawer({
                           }}
                           className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#0c831f] px-4 py-3 text-[14px] font-bold text-white shadow-sm transition hover:bg-[#0a6d19]"
                         >
-                          Choose Delivery Location
+                          Select Delivery Address
                         </button>
                       ) : (
                         <button

@@ -5,6 +5,7 @@ import { timedFetch } from '@/lib/timed-fetch'
 import { ButtonLoader, DashboardSkeleton } from '@/components/loading'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { supabaseBrowser } from '@/lib/supabase-browser'
+import { startNavigation } from '@/lib/map-config'
 import Camera from './Camera'
 import './operations.css'
 
@@ -28,7 +29,9 @@ type Row = {
   items: { name: string; qty: number; grams: number; cut: string }[]
   phone: string
   address: string
-  coords: string
+  customerName?: string
+  latitude?: number | null
+  longitude?: number | null
   instructions: string
 }
 type Person = {
@@ -206,7 +209,7 @@ export default function Operations({
 }) {
   const tabs = admin
     ? ['Dispatch', 'Partners', 'Issues', 'Photo review', 'Cash settlements']
-    : ['Home', 'Orders', 'Route', 'Cash', 'Profile']
+    : ['Home', 'Orders', 'Cash', 'Profile']
   const [tab, setTab] = useState(tabs[0]),
     [data, set] = useState<Data>(),
     [message, msg] = useState(''),
@@ -340,47 +343,45 @@ export default function Operations({
   const visible =
     tab === 'Home'
       ? active.slice(0, 1)
-      : tab === 'Route'
-        ? active
-        : tab.startsWith('Cash')
-          ? cash
-          : tab === 'Issues'
-            ? rows.filter(
+      : tab.startsWith('Cash')
+        ? cash
+        : tab === 'Issues'
+          ? rows.filter(
+              (r) =>
+                r.issue ||
+                (active.includes(r) &&
+                  !people.find((p) => p.id === r.partner)?.is_active),
+            )
+          : tab === 'Photo review'
+            ? rows.filter((r) => r.attempt)
+            : rows.filter(
                 (r) =>
-                  r.issue ||
-                  (active.includes(r) &&
-                    !people.find((p) => p.id === r.partner)?.is_active),
+                  (!admin ||
+                    (r.due >= 0 &&
+                      [
+                        'packed',
+                        'assigned',
+                        'out_for_delivery',
+                        'delivery_failed',
+                      ].includes(r.status))) &&
+                  (batch === 'All' ||
+                    (batch === 'Today' && r.date === day()) ||
+                    (batch === 'Tomorrow' && r.date === day(1)) ||
+                    (batch === 'Upcoming' && r.date > day()) ||
+                    (batch === 'Completed' && r.status === 'delivered') ||
+                    (batch === 'Failed' && r.status === 'delivery_failed')) &&
+                  [
+                    r.reference,
+                    r.area,
+                    r.slot,
+                    r.stage,
+                    r.status,
+                    people.find((p) => p.id === r.partner)?.name,
+                  ]
+                    .join(' ')
+                    .toLowerCase()
+                    .includes(filter.toLowerCase()),
               )
-            : tab === 'Photo review'
-              ? rows.filter((r) => r.attempt)
-              : rows.filter(
-                  (r) =>
-                    (!admin ||
-                      (r.due >= 0 &&
-                        [
-                          'packed',
-                          'assigned',
-                          'out_for_delivery',
-                          'delivery_failed',
-                        ].includes(r.status))) &&
-                    (batch === 'All' ||
-                      (batch === 'Today' && r.date === day()) ||
-                      (batch === 'Tomorrow' && r.date === day(1)) ||
-                      (batch === 'Upcoming' && r.date > day()) ||
-                      (batch === 'Completed' && r.status === 'delivered') ||
-                      (batch === 'Failed' && r.status === 'delivery_failed')) &&
-                    [
-                      r.reference,
-                      r.area,
-                      r.slot,
-                      r.stage,
-                      r.status,
-                      people.find((p) => p.id === r.partner)?.name,
-                    ]
-                      .join(' ')
-                      .toLowerCase()
-                      .includes(filter.toLowerCase()),
-                )
   async function assign() {
     const note = prompt(
       'Record reason and confirm custody transfer or return for picked-up parcels',
@@ -635,20 +636,14 @@ export default function Operations({
                   <>
                     {r.address && (
                       <>
+                        {r.customerName && <strong>{r.customerName}</strong>}
                         <p>
                           {r.address} {r.instructions}
                         </p>
-                        <a href={'tel:' + r.phone}>Call {r.phone}</a> ·{' '}
-                        <a
-                          href={
-                            'https://www.google.com/maps/dir/?api=1&destination=' +
-                            encodeURIComponent(r.coords || r.address)
-                          }
-                          target="_blank"
-                          rel="noreferrer"
-                        >
-                          Navigate
-                        </a>
+                        <a href={'tel:' + r.phone}>Call {r.phone}</a>
+                        <button type="button" onClick={() => startNavigation(r.latitude, r.longitude, r.address)}>
+                          Open in Google Maps
+                        </button>
                       </>
                     )}
                     {r.items.map((i, k) => (

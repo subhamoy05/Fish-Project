@@ -152,21 +152,23 @@ export async function GET(req: Request) {
         })),
         ...(!staff && active
           ? {
+              customerName: address?.customerName,
               address: [
                 address?.house,
                 address?.building,
                 address?.street,
                 address?.area,
                 address?.landmark,
+                address?.city,
+                address?.state,
                 address?.pin,
               ]
                 .filter(Boolean)
                 .join(', '),
               phone: address?.phone,
               instructions: address?.instructions,
-              coords: o.delivery_latitude
-                ? [o.delivery_latitude, o.delivery_longitude].join(',')
-                : null,
+              latitude: o.delivery_latitude,
+              longitude: o.delivery_longitude,
             }
           : {}),
       },

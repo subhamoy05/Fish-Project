@@ -1,6 +1,6 @@
 'use client'
 
-import { AlertTriangle, CheckCircle2, Clock3, Fish, PackageCheck, RotateCcw, Scissors, ShoppingBag, Truck } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Clock3, PackageCheck, RotateCcw, ShoppingBag, Truck } from 'lucide-react'
 
 export type OrderHistoryRow = {
   id?: string
@@ -26,24 +26,10 @@ const TIMELINE_STAGES = [
     Icon: CheckCircle2,
   },
   {
-    key: 'market',
-    label: 'Morning Market Purchase',
-    description: 'Fresh fish sourced from the dawn auction.',
-    statuses: ['procurement_pending', 'procured'],
-    Icon: Fish,
-  },
-  {
-    key: 'cleaning',
-    label: 'Cleaning and Preparation',
-    description: 'Cleaned, descaled, and cut to your preference.',
-    statuses: ['preparing'],
-    Icon: Scissors,
-  },
-  {
-    key: 'packed',
-    label: 'Packed and Ready',
-    description: 'Hygienically sealed in chilled food-grade packs.',
-    statuses: ['packed', 'assigned'],
+    key: 'preparing',
+    label: 'Preparing Your Order',
+    description: 'We source, clean and pack your order.',
+    statuses: ['procurement_pending', 'procured', 'preparing', 'packed', 'assigned'],
     Icon: PackageCheck,
   },
   {
@@ -60,18 +46,10 @@ const TIMELINE_STAGES = [
     statuses: ['delivered'],
     Icon: CheckCircle2,
   },
-] as const
+]
 
-const STATUS_TO_STAGE_INDEX: Record<string, number> = {
-  pending_payment: 0,
-  confirmed: 1,
-  procurement_pending: 2,
-  procured: 2,
-  preparing: 3,
-  packed: 4,
-  assigned: 4,
-  out_for_delivery: 5,
-  delivered: 6,
+function stageIndex(status: string) {
+  return TIMELINE_STAGES.findIndex(stage => stage.statuses.includes(status))
 }
 
 function formatTimestamp(iso?: string | null) {
@@ -104,17 +82,16 @@ export function OrderTrackingTimeline({
   const isFailed = status === 'delivery_failed'
   const isRefunded = paymentStatus === 'refunded' || paymentStatus === 'partially_refunded'
 
-  const activeStageIndex = STATUS_TO_STAGE_INDEX[status] ?? (isCancelled || isFailed ? -1 : 0)
+  const activeStageIndex = stageIndex(status)
 
   const timestampByStage = new Map<string, { time: string; note?: string | null }>()
   if (createdAt) {
     timestampByStage.set('placed', { time: createdAt })
   }
   for (const h of history) {
-    const idx = STATUS_TO_STAGE_INDEX[h.to_status]
-    if (idx !== undefined) {
-      const stageKey = TIMELINE_STAGES[idx].key
-      timestampByStage.set(stageKey, { time: h.created_at, note: h.note })
+    const stage = TIMELINE_STAGES[stageIndex(h.to_status)]
+    if (stage && (!timestampByStage.has(stage.key) || h.created_at < timestampByStage.get(stage.key)!.time)) {
+      timestampByStage.set(stage.key, { time: h.created_at, note: h.note })
     }
   }
 
@@ -157,13 +134,15 @@ export function OrderTrackingTimeline({
       <ol className="tm-timeline" aria-label="Order tracking timeline">
         {TIMELINE_STAGES.map((stage, index) => {
           const Icon = stage.Icon
-          const completed = !isCancelled && !isFailed && index <= activeStageIndex
-          const current = !isCancelled && !isFailed && index === activeStageIndex
+          const completed = index <= activeStageIndex || (activeStageIndex < 0 && timestampByStage.has(stage.key))
+          const current = index === activeStageIndex
+          if (activeStageIndex < 0 && !completed) return null
           const stamp = timestampByStage.get(stage.key)
 
           return (
             <li
               key={stage.key}
+              aria-current={current ? 'step' : undefined}
               className={`tm-timeline-step ${completed ? 'done' : ''} ${current ? 'current' : ''}`}
             >
               <span className="tm-timeline-icon" aria-hidden="true">

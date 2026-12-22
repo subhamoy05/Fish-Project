@@ -1,18 +1,28 @@
 @import "tailwindcss";
 
+@keyframes deliveryDialogFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes deliveryDialogScaleIn {
+  from { opacity: 0; transform: scale(0.95) translateY(6px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
 .delivery-map-dialog { width: 100%; }
+.delivery-map-dialog[open] { animation: deliveryDialogFadeIn 200ms ease-out; }
+.delivery-map-dialog[open] > div { animation: deliveryDialogScaleIn 220ms cubic-bezier(0.16, 1, 0.3, 1); }
 .delivery-map-dialog::backdrop { background: transparent; }
-.delivery-map-footer { padding-bottom: max(14px, env(safe-area-inset-bottom)); }
+.delivery-map-footer { padding-bottom: max(12px, env(safe-area-inset-bottom)); }
 .delivery-partner-screen { overflow-wrap: anywhere; padding-bottom: max(24px, env(safe-area-inset-bottom)); }
 @media (max-width: 639px) {
-  .delivery-map-dialog > div { max-height: 100dvh; border-radius: 0; height: 100dvh; }
+  .delivery-map-dialog > div { max-height: calc(100dvh - 1.5rem); border-radius: 1rem; height: auto; }
   .delivery-map-dialog input, .delivery-map-dialog select { font-size: 16px; }
   .delivery-map-dialog button, .delivery-partner-screen button { min-height: 44px; }
-  .delivery-map-dialog .leaflet-container { min-height: 220px; }
+  .delivery-map-dialog .leaflet-container { min-height: 168px; }
   .delivery-map-dialog .leaflet-control-zoom a { width: 44px; height: 44px; line-height: 44px; }
   .delivery-map-dialog .flex.items-center.justify-between { flex-wrap: wrap; gap: 8px; }
   .delivery-map-footer { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
-  .delivery-map-footer button { padding-inline: 8px; }
+  .delivery-map-footer button { padding-inline: 10px; }
 }
 
 @theme {

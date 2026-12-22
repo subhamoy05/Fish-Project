@@ -11,7 +11,6 @@ import {
   Loader2,
   LocateFixed,
   MapPin,
-  Search,
   X,
 } from 'lucide-react'
 import type { DeliveryLocalityRecord, ServiceAreaRecord } from '@/lib/platform-types'
@@ -28,17 +27,6 @@ const CustomerLocationMap = dynamic(() => import('@/components/map/CustomerLocat
     </div>
   ),
 })
-
-type GeocodeResult = {
-  label: string
-  street: string
-  area: string
-  city: string
-  state: string
-  pin: string
-  latitude: number | null
-  longitude: number | null
-}
 
 export type AddressFormModalProps = {
   open: boolean
@@ -67,6 +55,7 @@ export default function AddressFormModal({
   onSaved,
 }: AddressFormModalProps) {
   const activeZones = useMemo(() => zones.filter(z => z.active && !z.archived), [zones])
+  const [areaId, setAreaId] = useState(editingAddress?.service_area_id ?? '')
   const defaultZone = activeZones[0]
 
   const [label, setLabel] = useState<string>(() => editingAddress?.label || 'Home')
@@ -82,20 +71,16 @@ export default function AddressFormModal({
   const [receiverName, setReceiverName] = useState(() => ((editingAddress as Record<string, unknown> | null)?.receiver_name as string) || customerProfile.fullName || '')
   const [receiverPhone, setReceiverPhone] = useState(() => ((editingAddress as Record<string, unknown> | null)?.receiver_phone as string) || customerProfile.mobile.replace(/^\+91/, '') || '')
   const [instructions, setInstructions] = useState(() => editingAddress?.instructions || '')
-  const [latitude, setLatitude] = useState<number | null>(() => editingAddress?.latitude ?? 22.695)
-  const [longitude, setLongitude] = useState<number | null>(() => editingAddress?.longitude ?? 88.39)
+  const [latitude, setLatitude] = useState<number | null>(() => editingAddress?.latitude ?? null)
+  const [longitude, setLongitude] = useState<number | null>(() => editingAddress?.longitude ?? null)
 
-  const [searchQuery, setSearchQuery] = useState('')
-  const [searchResults, setSearchResults] = useState<GeocodeResult[]>([])
-  const [searching, setSearching] = useState(false)
-  const [reversing, setReversing] = useState(false)
-  const [reverseLabel, setReverseLabel] = useState(() => editingAddress?.address_line || '')
+  const [mapOpen, setMapOpen] = useState(false)
   const [gpsStatus, setGpsStatus] = useState<'idle' | 'loading' | 'error'>('idle')
   const [gpsError, setGpsError] = useState('')
   const [saving, setSaving] = useState(false)
   const [formError, setFormError] = useState('')
 
-  const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const gpsRequest = useRef(0)
   const modalRef = useRef<HTMLDivElement>(null)
 
   // Escape key handler
@@ -115,7 +100,7 @@ export default function AddressFormModal({
   const matchedZone = useMemo(() => {
     const cleanPin = pin.trim()
     if (/^\d{6}$/.test(cleanPin)) {
-      const byPin = activeZones.find(z => z.pin === cleanPin)
+      const byPin = activeZones.find(z => z.id === areaId && z.pin === cleanPin) ?? activeZones.find(z => z.pin === cleanPin)
       if (byPin) return byPin
     }
     if (isValidCoordinates(latitude, longitude)) {
@@ -126,7 +111,7 @@ export default function AddressFormModal({
       )
     }
     return undefined
-  }, [activeZones, pin, latitude, longitude])
+  }, [activeZones, areaId, pin, latitude, longitude])
 
   const isServiceable = useMemo(() => {
     if (!matchedZone) return false
@@ -137,69 +122,12 @@ export default function AddressFormModal({
     return true
   }, [matchedZone, latitude, longitude])
 
-  const reverseGeocode = async (lat: number, lng: number) => {
-    setReversing(true)
-    try {
-      const res = await timedFetch(`/api/geocode?lat=${encodeURIComponent(lat)}&lng=${encodeURIComponent(lng)}`)
-      if (!res.ok) return
-      const data = (await res.json()) as { result?: GeocodeResult | null }
-      if (data.result) {
-        setReverseLabel(data.result.label)
-        if (data.result.street && !street) setStreet(data.result.street)
-        if (data.result.area && !locality) setLocality(data.result.area)
-        if (data.result.city) setCity(data.result.city)
-        if (data.result.state) setStateName(data.result.state)
-        if (data.result.pin && !pin) setPin(data.result.pin)
-      }
-    } catch {
-      // Non-fatal: user can manually enter/correct address
-    } finally {
-      setReversing(false)
-    }
-  }
-
   const handleMapSelect = (lat: number, lng: number) => {
+    gpsRequest.current++
+    setGpsStatus('idle')
+    setGpsError('')
     setLatitude(lat)
     setLongitude(lng)
-    void reverseGeocode(lat, lng)
-  }
-
-  const handleSearchChange = (value: string) => {
-    setSearchQuery(value)
-    if (searchTimer.current) clearTimeout(searchTimer.current)
-    if (value.trim().length < 3) {
-      setSearchResults([])
-      return
-    }
-    searchTimer.current = setTimeout(async () => {
-      setSearching(true)
-      try {
-        const res = await timedFetch(`/api/geocode?q=${encodeURIComponent(value.trim())}`)
-        if (res.ok) {
-          const data = (await res.json()) as { results?: GeocodeResult[] }
-          setSearchResults(data.results ?? [])
-        }
-      } catch {
-        setSearchResults([])
-      } finally {
-        setSearching(false)
-      }
-    }, 350)
-  }
-
-  const handlePickSearchResult = (item: GeocodeResult) => {
-    setSearchResults([])
-    setSearchQuery(item.label)
-    setReverseLabel(item.label)
-    if (item.latitude !== null && item.longitude !== null) {
-      setLatitude(item.latitude)
-      setLongitude(item.longitude)
-    }
-    if (item.street) setStreet(item.street)
-    if (item.area) setLocality(item.area)
-    if (item.city) setCity(item.city)
-    if (item.state) setStateName(item.state)
-    if (item.pin) setPin(item.pin)
   }
 
   const handleUseGps = () => {
@@ -210,14 +138,17 @@ export default function AddressFormModal({
     }
     setGpsStatus('loading')
     setGpsError('')
+    const request = ++gpsRequest.current
     navigator.geolocation.getCurrentPosition(
       pos => {
+        if (request !== gpsRequest.current) return
         setGpsStatus('idle')
         const lat = Number(pos.coords.latitude.toFixed(6))
         const lng = Number(pos.coords.longitude.toFixed(6))
         handleMapSelect(lat, lng)
       },
       err => {
+        if (request !== gpsRequest.current) return
         setGpsStatus('error')
         if (err.code === err.PERMISSION_DENIED) {
           setGpsError('Location permission denied. Please search or move the pin manually.')
@@ -316,42 +247,9 @@ export default function AddressFormModal({
         <div className="flex flex-1 flex-col overflow-hidden sm:grid sm:grid-cols-[1.05fr_1fr]">
           {/* Left: Interactive Map */}
           <div className="relative flex h-[36dvh] shrink-0 flex-col border-b border-slate-200 bg-slate-100 sm:h-full sm:border-b-0 sm:border-r">
-            {/* Floating Search Bar */}
-            <div className="absolute left-3 right-3 top-3 z-[450]">
-              <div className="relative shadow-md">
-                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={e => handleSearchChange(e.target.value)}
-                  placeholder="Search for area, street name..."
-                  aria-label="Search delivery location"
-                  className="h-10 w-full rounded-lg border border-slate-200 bg-white !pl-9 !pr-8 text-[13px] text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/20"
-                />
-                {searching && <Loader2 className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-blue-600" />}
-              </div>
-
-              {searchResults.length > 0 && (
-                <ul className="mt-1 max-h-44 overflow-y-auto rounded-lg border border-slate-200 bg-white py-1 shadow-lg">
-                  {searchResults.map((item, idx) => (
-                    <li key={idx}>
-                      <button
-                        type="button"
-                        onClick={() => handlePickSearchResult(item)}
-                        className="flex w-full items-start gap-2 px-3 py-2 text-left text-[12px] text-slate-700 hover:bg-blue-50"
-                      >
-                        <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-blue-600" />
-                        <span className="line-clamp-2">{item.label}</span>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-
             {/* Map Container */}
             <div className="relative h-full w-full flex-1">
-              <CustomerLocationMap
+              {mapOpen ? <CustomerLocationMap
                 selectedLat={latitude}
                 selectedLng={longitude}
                 onSelectLocation={handleMapSelect}
@@ -361,12 +259,16 @@ export default function AddressFormModal({
                     : []
                 }
                 heightClassName="h-full w-full"
-              />
+              /> : (
+                <button type="button" className="btn secondary full" onClick={() => setMapOpen(true)}>
+                  Select Location on Map
+                </button>
+              )}
               <button
                 type="button"
                 onClick={handleUseGps}
                 disabled={gpsStatus === 'loading'}
-                className="absolute bottom-3 left-3 z-[400] flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-blue-700 shadow-md transition hover:bg-blue-50 disabled:opacity-60"
+                className="absolute bottom-6 left-2 z-[400] flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-blue-700 shadow-md transition hover:bg-blue-50 disabled:opacity-60"
               >
                 {gpsStatus === 'loading' ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -378,7 +280,7 @@ export default function AddressFormModal({
             </div>
 
             {/* Selected Address & Serviceability Preview */}
-            <div className="hidden border-t border-slate-200 bg-white px-3.5 py-2.5 sm:block">
+            <div className="border-t border-slate-200 bg-white px-3 py-1">
               {gpsError && (
                 <div className="mb-1.5 flex items-start gap-1.5 rounded-md bg-amber-50 p-1.5 text-[11px] text-amber-800">
                   <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
@@ -389,7 +291,7 @@ export default function AddressFormModal({
                 <div className="min-w-0">
                   <p className="text-[11px] font-medium text-slate-500">Delivering your order to</p>
                   <p className="mt-0.5 truncate text-[12px] font-semibold text-slate-900">
-                    {reversing ? 'Detecting address...' : reverseLabel || 'Tap or drag pin on map'}
+                    {latitude == null ? 'Tap your doorstep or use GPS' : 'Doorstep selected'}
                   </p>
                 </div>
                 {isServiceable ? (
@@ -528,7 +430,26 @@ export default function AddressFormModal({
                 </div>
               </div>
 
-              {/* City, State, PIN */}
+              <label className="block text-xs">Delivery area
+                <select className="block w-full rounded border p-2" value={matchedZone?.id ?? ''}
+                  onChange={event => {
+                    const zone = activeZones.find(z => z.id === event.target.value)
+                    if (!zone) return
+                    setAreaId(zone.id)
+                    setPin(zone.pin)
+                    setLocality(zone.name)
+                  }}>
+                  <option value="" disabled>Select area</option>
+                  {activeZones.map(zone => <option value={zone.id} key={zone.id}>{zone.name} · {zone.pin}</option>)}
+                </select>
+              </label>
+              {matchedZone && <label className="block text-xs">Locality
+                <select className="block w-full rounded border p-2" value={locality} onChange={e => setLocality(e.target.value)}>
+                  <option value={matchedZone.name}>{matchedZone.name}</option>
+                  {localities.filter(l => l.active && !l.archived && l.zoneId === matchedZone.id).map(l => <option key={l.id}>{l.name}</option>)}
+                </select>
+              </label>}
+
               <div className="grid grid-cols-3 gap-2">
                 <div>
                   <label htmlFor="addr-city" className="mb-0.5 block text-[11px] font-medium text-slate-600">

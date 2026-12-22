@@ -4,6 +4,7 @@ import { StoreImage } from '@/components/shared/StoreImage'
 import { OrderReviews } from '@/components/Reviews'
 import { timedFetch } from '@/lib/timed-fetch'
 import { ButtonLoader, DashboardSkeleton } from '@/components/loading'
+import { OrderTrackingTimeline } from '../account/OrderTrackingTimeline'
 import { DeliveryCode } from '@/components/delivery/Operations'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
@@ -55,7 +56,6 @@ interface OrderRecord {
   order_items?: OrderItemRecord[]
 }
 
-const TIMELINE_STEPS = ['pending_payment', 'confirmed', 'preparing', 'packed', 'out_for_delivery', 'delivered'] as const
 
 const STATUS_LABELS: Record<string, string> = {
   pending_payment: 'Pending',
@@ -382,7 +382,6 @@ export function MyOrdersView() {
                 supportMessage: settings.supportMessage,
               })
 
-              const activeStepIndex = TIMELINE_STEPS.indexOf(order.status as (typeof TIMELINE_STEPS)[number])
 
               return (
                 <article
@@ -461,28 +460,7 @@ export function MyOrdersView() {
                     </div>
                   </div>
 
-                  {/* Order Tracking Timeline (for non-cancelled orders) */}
-                  {order.status !== 'cancelled' && (
-                    <div className="mt-4 overflow-x-auto border-t border-[#F0F5FA] pt-3">
-                      <div className="flex min-w-[460px] items-center justify-between gap-1 text-[11px]">
-                        {TIMELINE_STEPS.map((step, idx) => {
-                          const reached = activeStepIndex >= idx
-                          return (
-                            <div key={step} className="flex flex-1 items-center gap-1">
-                              <span
-                                className={`h-2.5 w-2.5 shrink-0 rounded-full ${
-                                  reached ? 'bg-[#0D6EFD]' : 'bg-[#DCE8F2]'
-                                }`}
-                              />
-                              <span className={reached ? 'font-semibold text-[#0B1F3A]' : 'text-[#8AA4BD]'}>
-                                {STATUS_LABELS[step]}
-                              </span>
-                            </div>
-                          )
-                        })}
-                      </div>
-                    </div>
-                  )}
+                  <OrderTrackingTimeline status={order.status} paymentStatus={order.payment_status} createdAt={order.created_at} />
 
                   {/* Cancellation Deadline or Cancelled Info */}
                   {order.status === 'cancelled' ? (

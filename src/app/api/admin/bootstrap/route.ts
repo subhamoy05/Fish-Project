@@ -119,7 +119,7 @@ export async function GET(request: Request) {
         customerId: row.customer_id,
         status: row.status,
         paymentStatus: row.payment_status,
-        deliveryPartnerId:row.delivery_partner_id, latitude: row.delivery_latitude, longitude: row.delivery_longitude,
+        deliveryPartnerId:row.delivery_partner_id,
         deliveryDate: row.delivery_date,
         deliveryWindow: row.delivery_window,
         subtotalPaise: row.subtotal_paise,

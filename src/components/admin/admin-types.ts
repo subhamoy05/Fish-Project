@@ -21,8 +21,6 @@ export type AdminOrder = {
   deletedBy?: string | null
   canArchive?: boolean
   deliveryPartnerId?: string | null
-  latitude?: number | null
-  longitude?: number | null
   id: string
   reference: string
   customerId: string

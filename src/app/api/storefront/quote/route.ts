@@ -10,17 +10,25 @@ function reject(code: string, status = 409) {
 // A quote never reserves inventory. Checkout repeats validation under its revision guard.
 export async function POST(request: Request) {
   const body = await request.json().catch(() => null)
+  const catalogOnly = body && body.zoneId === undefined && body.date === undefined && body.localityId === undefined
   if (!body || !Number.isSafeInteger(body.grams) || body.grams <= 0 ||
       !Number.isSafeInteger(body.quantity) || body.quantity < 1 ||
-      typeof body.productId !== 'string' || !/^[0-9a-f-]{36}$/i.test(body.productId) || typeof body.zoneId !== 'string' ||
-      typeof body.cut !== 'string' || typeof body.date !== 'string' ||
-      !/^\d{4}-\d{2}-\d{2}$/.test(body.date)) return reject('invalid', 400)
+      typeof body.productId !== 'string' || !/^[0-9a-f-]{36}$/i.test(body.productId) ||
+      typeof body.cut !== 'string' ||
+      (!catalogOnly && (typeof body.zoneId !== 'string' || typeof body.date !== 'string' ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(body.date)))) return reject('invalid', 400)
 
   const { productId, grams, cut, quantity, date, zoneId, localityId } = body
   if (quantity > 99) return reject('limited')
   const admin = createSupabaseAdmin()
   if (!admin) return reject('verification', 503)
   try {
+    if (catalogOnly) {
+      const catalog = await loadCatalogDataset(admin, false, productId)
+      const result = quoteItem(catalog, productId, grams, cut, quantity)
+      if (result.code) return reject(result.code)
+      return Response.json(result, { headers: { 'Cache-Control': 'no-store' } })
+    }
     const [catalog, delivery, capacity] = await Promise.all([
       loadCatalogDataset(admin, false, productId),
       loadDeliveryDataset(admin),

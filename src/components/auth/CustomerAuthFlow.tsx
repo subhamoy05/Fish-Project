@@ -418,7 +418,7 @@ export function CustomerAuthFlow({
         <p>
           {step === 'complete_profile'
             ? 'Add your contact details so our morning delivery team can reach you.'
-            : 'Sign in with Google or Email for faster checkout, saved delivery addresses, and live order tracking.'}
+            : 'Sign in with Google or Email for faster checkout, saved delivery addresses, and order status updates.'}
         </p>
       </div>
 
