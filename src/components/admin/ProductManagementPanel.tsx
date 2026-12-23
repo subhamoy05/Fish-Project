@@ -1,4 +1,5 @@
 'use client'
+import { Text as LocalizedText } from '@/lib/i18n'
 
 import { StoreImage } from '@/components/shared/StoreImage'
 import { UploadProgress, BusyLabel } from '@/components/loading'
@@ -25,11 +26,13 @@ type ProductDraft = {
   id?: string
   nameEn: string
   nameBn: string
+  nameHi: string
   sku: string
   slug: string
   shortDescription: string
   descriptionEn: string
   descriptionBn: string
+  descriptionHi: string
   categoryId: string
   extraCategoryIds: string[]
   imagePath: string
@@ -57,11 +60,13 @@ function emptyDraft(categories: LiveCategory[], prepOptions: LivePreparationOpti
   return {
     nameEn: '',
     nameBn: '',
+    nameHi: '',
     sku: '',
     slug: '',
     shortDescription: '',
     descriptionEn: '',
     descriptionBn: '',
+    descriptionHi: '',
     categoryId: categories.find(c => c.active && !c.archived)?.id ?? '',
     extraCategoryIds: [],
     imagePath: '',
@@ -119,11 +124,13 @@ function draftFromProduct(product: LiveProduct, prepOptions: LivePreparationOpti
     id: asCopy ? undefined : product.id,
     nameEn: asCopy ? `${product.nameEn} Copy` : product.nameEn,
     nameBn: product.nameBn,
+    nameHi: product.nameHi ?? '',
     sku: asCopy ? `${product.sku}-COPY` : product.sku,
     slug: asCopy ? `${product.slug}-copy-${Date.now().toString().slice(-4)}` : product.slug,
     shortDescription: product.shortDescription ?? '',
     descriptionEn: product.descriptionEn,
     descriptionBn: product.descriptionBn,
+    descriptionHi: product.descriptionHi ?? '',
     categoryId: product.categoryId ?? '',
     extraCategoryIds: product.extraCategoryIds ?? [],
     imagePath: product.imagePath ?? '',
@@ -240,11 +247,13 @@ export function ProductManagementPanel({
       const payload = {
         nameEn: draft.nameEn.trim(),
         nameBn: draft.nameBn.trim(),
+        nameHi: draft.nameHi.trim(),
         sku: draft.sku.trim(),
         slug: draft.slug.trim(),
         shortDescription: draft.shortDescription.trim(),
         descriptionEn: draft.descriptionEn.trim(),
         descriptionBn: draft.descriptionBn.trim(),
+        descriptionHi: draft.descriptionHi.trim(),
         categoryId: draft.categoryId || null,
         extraCategoryIds: draft.extraCategoryIds,
         imagePath: draft.imagePath.trim() || null,
@@ -429,7 +438,7 @@ export function ProductManagementPanel({
             </span>
           </label>
           <label className="field">
-            Status
+            {<LocalizedText>{"Status"}</LocalizedText>}
             <select
               value={statusFilter}
               onChange={e => {
@@ -532,7 +541,7 @@ export function ProductManagementPanel({
           <div className="panel-head">
             <h2>{draft.id ? `Edit: ${draft.nameEn}` : 'Create New Product'}</h2>
             <button type="button" className="btn secondary" onClick={() => setDraft(null)}>
-              Close
+              {<LocalizedText>{"Close"}</LocalizedText>}
             </button>
           </div>
           <div className="ops-form-grid">
@@ -556,6 +565,10 @@ export function ProductManagementPanel({
             <label className="field">
               Bengali Name
               <input value={draft.nameBn} placeholder="e.g. রুই মাছ" onChange={e => setDraft({ ...draft, nameBn: e.target.value })} />
+            </label>
+            <label className="field">
+              Hindi Name
+              <input lang="hi" value={draft.nameHi} onChange={e => setDraft({ ...draft, nameHi: e.target.value })} />
             </label>
             <label className="field">
               SKU *
@@ -603,6 +616,17 @@ export function ProductManagementPanel({
               value={draft.descriptionEn}
               onChange={e => setDraft({ ...draft, descriptionEn: e.target.value })}
             />
+          </label>
+
+          <label className="field">
+            Bengali Description
+            <textarea lang="bn" rows={2} maxLength={2000} value={draft.descriptionBn}
+              onChange={e => setDraft({ ...draft, descriptionBn: e.target.value })} />
+          </label>
+          <label className="field">
+            Hindi Description
+            <textarea lang="hi" rows={2} maxLength={2000} value={draft.descriptionHi}
+              onChange={e => setDraft({ ...draft, descriptionHi: e.target.value })} />
           </label>
 
           <div className="ops-form-grid">
@@ -834,7 +858,7 @@ export function ProductManagementPanel({
 
           <div className="form-actions">
             <button type="button" className="btn secondary" onClick={() => setDraft(null)}>
-              Cancel
+              {<LocalizedText>{"Cancel"}</LocalizedText>}
             </button>
             <button type="submit" className="btn primary" disabled={saving}>
               <BusyLabel busy={saving}>{draft.id ? 'Save Product Changes' : 'Create & Publish Product'}</BusyLabel>
@@ -886,7 +910,7 @@ export function ProductManagementPanel({
                 <th>Purchase / Selling</th>
                 <th>Margin</th>
                 <th>Stock</th>
-                <th>Status</th>
+                <th>{<LocalizedText>{"Status"}</LocalizedText>}</th>
                 <th>Actions</th>
               </tr>
             </thead>
@@ -964,7 +988,7 @@ export function ProductManagementPanel({
                           className="btn secondary"
                           onClick={() => setDraft(draftFromProduct(product, preparationOptions, false))}
                         >
-                          Edit
+                          {<LocalizedText>{"Edit"}</LocalizedText>}
                         </button>
                         <button
                           type="button"
@@ -1036,7 +1060,7 @@ export function ProductManagementPanel({
                 disabled={safePage <= 1}
                 onClick={() => setPage(safePage - 1)}
               >
-                Previous
+                {<LocalizedText>{"Previous"}</LocalizedText>}
               </button>
               <button
                 type="button"
@@ -1044,7 +1068,7 @@ export function ProductManagementPanel({
                 disabled={safePage >= totalPages}
                 onClick={() => setPage(safePage + 1)}
               >
-                Next
+                {<LocalizedText>{"Next"}</LocalizedText>}
               </button>
             </div>
           </div>

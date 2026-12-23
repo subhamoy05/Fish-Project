@@ -14,8 +14,10 @@ type ProductPayload = {
   slug?: string
   nameEn?: string
   nameBn?: string
+  nameHi?: string
   descriptionEn?: string
   descriptionBn?: string
+  descriptionHi?: string
   categoryId?: string | null
   imagePath?: string | null
   galleryPaths?: string[]
@@ -75,8 +77,8 @@ export async function POST(request: Request) {
   const baseInsert = {
     sku,
     slug,
-    name: { en: nameEn, bn: nameBn },
-    description: { en: String(body.descriptionEn ?? '').trim(), bn: String(body.descriptionBn ?? '').trim() },
+    name: { en: nameEn, bn: nameBn, hi: String(body.nameHi ?? '').trim() },
+    description: { en: String(body.descriptionEn ?? '').trim(), bn: String(body.descriptionBn ?? '').trim(), hi: String(body.descriptionHi ?? '').trim() },
     category_id: body.categoryId || null,
     image_path: body.imagePath?.trim() || null,
     active: body.active !== false,

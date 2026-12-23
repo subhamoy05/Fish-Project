@@ -1,3 +1,4 @@
+import { Text as LocalizedText } from '@/lib/i18n'
 import { BusyLabel } from '@/components/loading'
 import * as Dialog from '@radix-ui/react-dialog'
 import { AlertTriangle, RotateCcw, Trash2 } from 'lucide-react'
@@ -150,7 +151,7 @@ export function useOrderBin(
           {error && <p role="alert">{error}</p>}
           <div className="order-tools">
             <Dialog.Close className="btn secondary" disabled={busy}>
-              Cancel
+              {<LocalizedText>{"Cancel"}</LocalizedText>}
             </Dialog.Close>
             <button
               className={action === 'restore' ? 'btn' : 'order-danger solid'}

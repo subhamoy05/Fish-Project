@@ -1,3 +1,4 @@
+import { Text as LocalizedText } from '@/lib/i18n'
 import { StoreImage } from '@/components/shared/StoreImage'
 import { DashboardSkeleton } from '@/components/loading'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
@@ -6,13 +7,15 @@ import { matchingFishImage } from '@/lib/fish-images'
 import { Link } from '@/components/shared/Link'
 import { motion } from 'framer-motion'
 import {
+  ArrowUpRight,
+  Check,
+  MapPinOff,
 
   ArrowRight,
   Fish,
   Headset,
   History,
   Leaf,
-  MapPin,
   Package,
   PackageCheck,
   Scissors,
@@ -29,22 +32,58 @@ import { dateLabel, money } from '@/store'
 import { getCustomerCancellationEligibility } from '@/lib/cancellation'
 import { CancelOrderModal, type CancelOrderModalOrder } from '@/components/orders/CancelOrderModal'
 
+export function DeliveryStatusBar({ available = false, onSelectLocation }: {
+  available?: boolean
+  onSelectLocation: () => void
+}) {
+  return (
+    <div className="wrap delivery-status-wrap">
+      <div className="delivery-status" data-available={available}>
+        <span className="delivery-status-icon" aria-hidden="true">
+          <span className="delivery-status-ring" />
+          <span className="delivery-status-ring" />
+          <MapPinOff className="delivery-status-pin" size={22} />
+          <Check className="delivery-status-check" size={22} />
+        </span>
+        <div className="delivery-status-copy" role="status">
+          <span className="delivery-status-label"><i aria-hidden="true" />{<LocalizedText>{available ? 'SERVICE AVAILABLE' : 'OUTSIDE SERVICE AREA'}</LocalizedText>}</span>
+          <strong>{<LocalizedText>{available ? 'Delivery available at your location.' : 'Delivery unavailable at this location.'}</LocalizedText>}</strong>
+          {!available && <span className="delivery-status-description">{<LocalizedText>{'Select another location to check delivery.'}</LocalizedText>}</span>}
+        </div>
+        <button type="button" className="delivery-status-action" onClick={onSelectLocation}>
+          {<LocalizedText>Change</LocalizedText>} <ArrowUpRight size={16} aria-hidden="true" />
+        </button>
+      </div>
+    </div>
+  )
+}
+
 export function FishImage({
   id,
   src,
   alt,
   detail = false,
   eager = false,
+  reveal = false,
 }: {
   id: string
   src?: string | null
   alt: string
   detail?: boolean
   eager?: boolean
+  reveal?: boolean
 }) {
   const [failedSources, setFailedSources] = useState<string[]>([])
-  const primary = src ? resolveProductImageSrc(src, id) : matchingFishImage(id, detail) ?? resolveProductImageSrc(src, id)
-  const fallback = matchingFishImage(id, detail)
+  const [loadedSource, setLoadedSource] = useState<string>()
+  const specificPrawn = /prawn|shrimp/i.test(id) && !/^(prawns|shrimp)$/i.test(id)
+  const localPhoto = matchingFishImage(id, detail)
+  const hasSpecificPrawnPhoto = !!localPhoto && !/^\/fish\/prawns(?:-detail)?\.webp$/i.test(localPhoto)
+  const candidate = src ? resolveProductImageSrc(src, id) : (specificPrawn && !hasSpecificPrawnPhoto ? null : localPhoto) ?? resolveProductImageSrc(src, id)
+  const primary = specificPrawn && /^\/fish\/prawns(?:-detail)?\.webp$/i.test(candidate ?? '')
+    ? (hasSpecificPrawnPhoto ? localPhoto : '')
+    : candidate
+  // A generic species image cannot distinguish different prawn products.
+  const fallback = specificPrawn && !hasSpecificPrawnPhoto ? null : localPhoto
   const resolved = failedSources.includes(primary) && fallback !== primary ? fallback : primary
   if (!resolved || failedSources.includes(resolved)) {
     return (
@@ -57,16 +96,19 @@ export function FishImage({
       </span>
     )
   }
-  return (
+  const image = (
     <StoreImage
-      className="fish-image" width={800} height={600} sizes="(max-width: 640px) 50vw, 360px"
+      className={'fish-image' + (reveal && loadedSource === resolved ? ' is-loaded' : '')} width={800} height={600} sizes="(max-width: 640px) 50vw, 360px"
       src={resolved}
+      unoptimized={resolved.startsWith('/fish/') ? true : undefined}
       alt={alt}
       loading={eager ? 'eager' : 'lazy'}
       decoding="async"
+      onLoad={() => setLoadedSource(resolved)}
       onError={() => setFailedSources(previous => [...previous, resolved])}
     />
   )
+  return reveal ? <span className="card-image-reveal">{image}</span> : image
 }
 
 export function CategoryLinks({
@@ -247,16 +289,12 @@ function OrdersWelcome({ onSignIn, onSignUp, onSelectLocation, onSupport, locati
   }, [])
 
   return <section ref={root} className={`orders-welcome ${ordersStyles.page}`}>
-    {locationUnavailable && <div className={ordersStyles.warning} role="status">
-      <MapPin size={23} aria-hidden="true" />
-      <span>Delivery is currently unavailable at your selected location.</span>
-      <button type="button" onClick={onSelectLocation}>Change Location</button>
-    </div>}
+    {locationUnavailable && <DeliveryStatusBar onSelectLocation={onSelectLocation} />}
     <div className={ordersStyles.layout}>
       <div className={ordersStyles.hero}>
         <div className={ordersStyles.copy}>
           <span className={ordersStyles.eyebrow}>Order status updates</span>
-          <h1>Your Orders</h1>
+          <h1>{<LocalizedText>{"Your Orders"}</LocalizedText>}</h1>
           <p>Track your orders, view details, and manage your purchases.</p>
         </div>
         <div className={ordersStyles.illustration} data-illustration><DeliveryIllustration /></div>
@@ -264,20 +302,20 @@ function OrdersWelcome({ onSignIn, onSignUp, onSelectLocation, onSupport, locati
       <div className={ordersStyles.actions}>
         <div className={ordersStyles.card}>
           <span className={ordersStyles.bag}><ShoppingBag size={30} aria-hidden="true" /></span>
-          <h2>Sign in to view your orders</h2>
+          <h2>{<LocalizedText>{"Sign in to view your orders"}</LocalizedText>}</h2>
           <p>Your RojFresh orders are securely linked to your account.</p>
           <div className={ordersStyles.buttons}>
-            <button type="button" onClick={onSignIn}>Sign In</button>
-            <button type="button" onClick={onSignUp}>Create New Account</button>
+            <button type="button" onClick={onSignIn}>{<LocalizedText>{"Sign In"}</LocalizedText>}</button>
+            <button type="button" onClick={onSignUp}>{<LocalizedText>{"Create New Account"}</LocalizedText>}</button>
           </div>
         </div>
         <div className={ordersStyles.benefits} data-benefits>
-          <div><span><Package size={23} aria-hidden="true" /></span>Track Your Orders</div>
-          <div><span><History size={23} aria-hidden="true" /></span>Order History</div>
-          <div><span><ShieldCheck size={23} aria-hidden="true" /></span>Secure &amp; Private</div>
+          <div><span><Package size={23} aria-hidden="true" /></span>{<LocalizedText>{"Track Your Orders"}</LocalizedText>}</div>
+          <div><span><History size={23} aria-hidden="true" /></span>{<LocalizedText>{"Order History"}</LocalizedText>}</div>
+          <div><span><ShieldCheck size={23} aria-hidden="true" /></span>{<LocalizedText>{"Secure & Private"}</LocalizedText>}</div>
         </div>
         <button type="button" className={ordersStyles.support} onClick={event => onSupport(event.currentTarget)} aria-haspopup="dialog">
-          <Headset size={18} aria-hidden="true" /> Help &amp; Support
+          <Headset size={18} aria-hidden="true" /> {<LocalizedText>{"Help & Support"}</LocalizedText>}
         </button>
       </div>
     </div>
@@ -407,10 +445,10 @@ export function OrderHistory({
               {normalizedStatus === 'delivered' && <OrderReviews order={order.id} />}
               <div className="flex flex-wrap items-center gap-2">
                 {order.status.toLowerCase() === 'delivered' && (
-                  <button className="btn secondary" onClick={() => onReorder(order.reference)}>Buy again</button>
+                  <button className="btn secondary" onClick={() => onReorder(order.reference)}>{<LocalizedText>{"Buy again"}</LocalizedText>}</button>
                 )}
                 <Link className="btn secondary" to={'/order/' + order.reference}>
-                  View order <ArrowRight size={16} />
+                  {<LocalizedText>{"View order"}</LocalizedText>} <ArrowRight size={16} />
                 </Link>
                 {eligibility.eligible && (
                   <button
@@ -427,7 +465,7 @@ export function OrderHistory({
                     }
                     className="btn rounded-xl border border-red-300 bg-white px-3.5 py-2 text-xs font-semibold text-red-600 transition hover:bg-red-50"
                   >
-                    Cancel Order
+                    {<LocalizedText>{"Cancel Order"}</LocalizedText>}
                   </button>
                 )}
               </div>
@@ -437,7 +475,7 @@ export function OrderHistory({
       ) : (
         <div className="empty">
           <ShoppingBag />
-          <h2>No orders found</h2>
+          <h2>{<LocalizedText>{"No orders found"}</LocalizedText>}</h2>
           <Link className="btn primary" to="/shop">
             Explore the catch
           </Link>

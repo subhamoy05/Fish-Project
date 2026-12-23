@@ -132,7 +132,9 @@ export type DeliveryCapacityOverrideRecord = {
 }
 
 export type ServiceAreaRecord = {
-  boundaryGeometry?: import('./map-config').GeoJsonPolygon | null
+  supportedPins?: string[]
+  aliases?: string[]
+  boundaryGeometry?: import('./map-config').GeoJsonArea | null
   id: string
   name: string
   pin: string
@@ -290,6 +292,7 @@ export type LiveCategory = {
   slug: string
   nameEn: string
   nameBn: string
+  nameHi?: string
   description: string
   imagePath: string | null
   active: boolean
@@ -331,9 +334,11 @@ export type LiveProduct = {
   slug: string
   nameEn: string
   nameBn: string
+  nameHi?: string
   shortDescription: string
   descriptionEn: string
   descriptionBn: string
+  descriptionHi?: string
   categoryId: string | null
   categoryName: string
   categorySlug: string

@@ -1,3 +1,4 @@
+import { geoapifyLimits } from '@/lib/geoapify-server'
 import {isValidPolygon} from '../../../../lib/map-config'
 import { NextResponse } from 'next/server'
 import { defaultOperatingSettings } from '../../../../lib/platform-defaults'
@@ -10,6 +11,17 @@ import {
   writeAuditLog,
   writeBusinessSetting,
 } from '../../../../lib/supabase-server'
+
+export async function GET(request: Request) {
+  const auth = await requireStaffRole(request, STAFF_ROLES)
+  if (!auth.ok) return auth.response
+  const day = new Date().toISOString().slice(0, 10)
+  const { data, error } = await auth.admin.from('map_request_slots').select('credit_units')
+    .eq('provider', 'geoapify:day:' + day).maybeSingle()
+  if (error) return NextResponse.json({ error: 'Map usage is unavailable. Check the Geoapify migration.' }, { status: 503 })
+  return NextResponse.json({ day, estimatedCredits: Number(data?.credit_units ?? 0) / 4, ...geoapifyLimits() },
+    { headers: { 'Cache-Control': 'no-store' } })
+}
 
 export async function POST(request: Request) {
   const auth = await requireStaffRole(request, STAFF_ROLES)
@@ -26,13 +38,26 @@ export async function POST(request: Request) {
 
   if (body.kind === 'zone' && body.zone) {
     const z = body.zone
-    if(z.boundaryGeometry != null && !isValidPolygon(z.boundaryGeometry)) return NextResponse.json({error:'Draw a closed polygon with valid coordinates.'},{status:400})
+    if(z.boundaryGeometry != null && !isValidPolygon(z.boundaryGeometry)) return NextResponse.json({error:'Draw a valid, closed boundary without crossings.'},{status:400})
+    if (z.active !== false && !z.archived) {
+      let boundary = z.boundaryGeometry
+      if (boundary === undefined && z.id) {
+        const existing = await auth.admin.from('service_areas').select('boundary_geometry').eq('id', String(z.id)).maybeSingle()
+        if (existing.error) return NextResponse.json({ error: 'Unable to verify the existing boundary.' }, { status: 503 })
+        boundary = existing.data?.boundary_geometry
+      }
+      if (!isValidPolygon(boundary)) return NextResponse.json({ error: 'Configure and save an approved boundary before enabling this zone.' }, { status: 400 })
+    }
     const pin = String(z.pin ?? '').trim()
     const name = String(z.name ?? '').trim()
+    const supportedPins = Array.isArray(z.supportedPins) ? [...new Set(z.supportedPins.map(String).map(p => p.trim()).filter(Boolean))] : [pin]
+    if (supportedPins.some(p => !/^\d{6}$/.test(p))) return NextResponse.json({ error: 'Enter valid six-digit PIN codes.' }, { status: 400 })
     if (!name || !/^\d{6}$/.test(pin)) {
       return NextResponse.json({ error: 'Valid zone name and 6-digit PIN code are required.' }, { status: 400 })
     }
     const boundary = {
+      supportedPins: [...new Set([pin, ...supportedPins])],
+      aliases: Array.isArray(z.aliases) ? z.aliases.map(String).map(a => a.trim()).filter(Boolean).slice(0, 30) : [],
       city: String(z.city ?? 'Kolkata').trim(),
       state: String(z.state ?? 'West Bengal').trim(),
       country: String(z.country ?? 'India').trim(),

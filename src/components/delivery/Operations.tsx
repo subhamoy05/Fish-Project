@@ -1,4 +1,5 @@
 'use client'
+import { Text as LocalizedText } from '@/lib/i18n'
 
 import { StoreImage } from '@/components/shared/StoreImage'
 import { timedFetch } from '@/lib/timed-fetch'
@@ -8,6 +9,9 @@ import { supabaseBrowser } from '@/lib/supabase-browser'
 import { startNavigation } from '@/lib/map-config'
 import { PartnerMap } from '@/components/map/DeliveryTracking'
 import Camera from './Camera'
+import dynamic from 'next/dynamic'
+
+const StopsMap = dynamic(() => import('@/components/map/MapPreview'), { ssr: false, loading: () => <p>Loading map...</p> })
 import './operations.css'
 
 const api = '/api/delivery/partner/orders'
@@ -163,7 +167,7 @@ function CustomerCode({ reference }: { reference: string }) {
   if (result.state === 'closed') return null
   return (
     <section className="customer-code" aria-live="polite">
-      <b>Delivery confirmation</b>
+      <b>{<LocalizedText>{"Delivery confirmation"}</LocalizedText>}</b>
       {result.code && result.expires ? (
         <>
           <strong>{result.code}</strong>
@@ -186,7 +190,7 @@ function CustomerCode({ reference }: { reference: string }) {
               setRetry((n) => n + 1)
             }}
           >
-            Get delivery code
+            {<LocalizedText>{"Get delivery code"}</LocalizedText>}
           </button>
         </>
       ) : (
@@ -220,6 +224,7 @@ export default function Operations({
     [selected, select] = useState<string[]>([]),
     [busy, lock] = useState(false),
     [offline, stale] = useState(false)
+  const [showStopsMap, setShowStopsMap] = useState(false)
   const epoch = useRef(0)
   const url =
     api + (admin ? '?admin=1' + (review ? '&review=' + review : '') : '')
@@ -298,8 +303,8 @@ export default function Operations({
   if (review)
     return (
       <details className="stops">
-        <summary>Before handover</summary>
-        <small>Order {review}</small>
+        <summary>{<LocalizedText>{"Before handover"}</LocalizedText>}</summary>
+        <small>{<LocalizedText>{"Order"}</LocalizedText>} {review}</small>
         {data.attempts.map((a, i) => (
           <article key={a.id}>
             <b>
@@ -442,7 +447,14 @@ export default function Operations({
                 total('collected') + total('submitted') + total('disputed'),
               )}
             </b>
-            <h3>Next stop</h3>
+            {active.some(r => r.latitude != null && r.longitude != null) && <div>
+              <button type="button" onClick={() => setShowStopsMap(v => !v)}>{showStopsMap ? 'Hide assigned stops' : 'Show assigned stops'}</button>
+              {showStopsMap && (() => {
+                const points = active.flatMap(r => r.latitude != null && r.longitude != null ? [{ lat: r.latitude, lng: r.longitude }] : [])
+                return points.length ? <StopsMap latitude={points[0].lat} longitude={points[0].lng} stops={points.slice(1)} /> : null
+              })()}
+            </div>}
+            <h3>{<LocalizedText>{"Next stop"}</LocalizedText>}</h3>
           </>
         )}
         {tab === 'Profile' ? (
@@ -458,7 +470,7 @@ export default function Operations({
                 location.replace('/login')
               }}
             >
-              Log out
+              {<LocalizedText>{"Log out"}</LocalizedText>}
             </button>
           </article>
         ) : tab === 'Partners' ? (
@@ -641,7 +653,7 @@ export default function Operations({
                         <p>
                           {r.address} {r.instructions}
                         </p>
-                        <a href={'tel:' + r.phone}>Call {r.phone}</a>
+                        <a href={'tel:' + r.phone}>{<LocalizedText>{"Call"}</LocalizedText>} {r.phone}</a>
                         <button type="button" onClick={() => startNavigation(r.latitude, r.longitude, r.address)}>
                           Open navigation
                         </button>
@@ -695,7 +707,7 @@ export default function Operations({
                             : 'COD · ' + money(r.due)}
                     </p>
                     {r.stage === 'assigned' && (
-                      <button onClick={() => act('accept', r)}>Accept</button>
+                      <button onClick={() => act('accept', r)}>{<LocalizedText>{"Accept"}</LocalizedText>}</button>
                     )}
                     {r.stage === 'accepted' && (
                       <button onClick={() => act('pickup', r)}>
@@ -704,11 +716,11 @@ export default function Operations({
                     )}
                     {r.stage === 'picked' && (
                       <button onClick={() => act('start', r)}>
-                        Start delivery
+                        {<LocalizedText>{"Start delivery"}</LocalizedText>}
                       </button>
                     )}
                     {r.stage === 'moving' && (
-                      <button onClick={() => act('arrive', r)}>Arrived</button>
+                      <button onClick={() => act('arrive', r)}>{<LocalizedText>{"Arrived"}</LocalizedText>}</button>
                     )}
                     {r.stage === 'arrived' &&
                       r.proof &&
@@ -729,7 +741,7 @@ export default function Operations({
                             })
                           }
                         >
-                          Verify delivery code
+                          {<LocalizedText>{"Verify delivery code"}</LocalizedText>}
                         </button>
                       ) : r.due > 0 && !r.cash ? (
                         <button
@@ -741,7 +753,7 @@ export default function Operations({
                             })
                           }
                         >
-                          Record cash received
+                          {<LocalizedText>{"Record cash received"}</LocalizedText>}
                         </button>
                       ) : (
                         <>
@@ -761,7 +773,7 @@ export default function Operations({
                           if (note) void act('issue', r, { note })
                         }}
                       >
-                        {r.stage === 'assigned' ? 'Decline / ' : ''}Report issue
+                        {r.stage === 'assigned' ? 'Decline / ' : ''}{<LocalizedText>{"Report issue"}</LocalizedText>}
                       </button>
                     )}
                   </>

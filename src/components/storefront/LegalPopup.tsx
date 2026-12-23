@@ -1,4 +1,5 @@
 'use client'
+import { Text as LocalizedText } from '@/lib/i18n'
 
 import * as Dialog from '@radix-ui/react-dialog'
 import { Banknote, MapPin, Package, ShoppingBag, XCircle, Headset, X } from 'lucide-react'
@@ -56,7 +57,7 @@ export default function LegalPopup({ slug, combined = false, close, trigger, con
           <Dialog.Close className="legal-close" aria-label="Close policy"><X size={22} /></Dialog.Close>
         </div>
         <div className="legal-scroll">
-          {combined && <p className="legal-group-title">Refund and Cancellation Policy</p>}
+          {combined && <p className="legal-group-title">{<LocalizedText>{"Refund and Cancellation Policy"}</LocalizedText>}</p>}
           {combined && <div className="legal-tabs" role="tablist" aria-label="Refund and cancellation policies">
             {(['cancellation', 'refund'] as const).map((name, index) => {
               const Icon = index === 0 ? XCircle : Banknote
@@ -78,7 +79,7 @@ export default function LegalPopup({ slug, combined = false, close, trigger, con
           </div>
           <div className="legal-actions">
             {combined && <Link className="legal-secondary" href="/orders" onClick={() => transition(close)}>
-              <ShoppingBag size={18} aria-hidden="true" /> My Orders</Link>}
+              <ShoppingBag size={18} aria-hidden="true" /> {<LocalizedText>{"My Orders"}</LocalizedText>}</Link>}
             {slug === 'delivery' && viewAreas && <button className="legal-secondary" type="button" onClick={() => transition(viewAreas)}>
               <MapPin size={18} aria-hidden="true" /> View Delivery Areas</button>}
             <button className="legal-contact" type="button" onClick={() => transition(contact)}>

@@ -1,4 +1,5 @@
 'use client'
+import { Text as LocalizedText } from '@/lib/i18n'
 
 import { ArrowLeft, ArrowRight, Bell, Heart, Headphones, Mail, MapPin, ShoppingBag, UserPlus, UserRound } from 'lucide-react'
 import { useRouter } from 'next/navigation'
@@ -29,7 +30,7 @@ export function GuestAccount({ onGoogle, googleBusy, error, onSignIn, destinatio
           <button type="button" aria-label="Go back" onClick={() => window.history.length > 1 ? router.back() : router.push('/')}>
             <ArrowLeft size={17} />
           </button>
-          <h1>My Account</h1>
+          <h1>{<LocalizedText>{"My Account"}</LocalizedText>}</h1>
           <Link href="/#faq" aria-label="Help and support"><Headphones size={17} /></Link>
         </header>
         <div className="guest-account-hero">
@@ -61,7 +62,7 @@ export function GuestAccount({ onGoogle, googleBusy, error, onSignIn, destinatio
             </button>
             <div className="guest-account-divider"><span>or</span></div>
             <button type="button" className="guest-create" onClick={() => onSignIn('signup', destination)}>
-              <UserPlus size={17} /> Create New Account
+              <UserPlus size={17} /> {<LocalizedText>{"Create New Account"}</LocalizedText>}
             </button>
           </div>
         </div>

@@ -1,126 +1,127 @@
 'use client'
 
-import { useEffect, useState } from 'react'
-import { MapContainer, TileLayer, Polygon, CircleMarker, useMapEvents } from 'react-leaflet'
-import 'leaflet/dist/leaflet.css'
-import { RotateCcw, Save, Trash2 } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import LeafletMap from '../map/LeafletMap'
 import {
-  DEFAULT_MAP_CENTER,
-  DEFAULT_MAP_ZOOM,
-  MAP_TILE_ATTRIBUTION,
-  MAP_TILE_URL,
-  type GeoJsonPolygon,
+  areaPolygons, isPointInGeoJsonPolygon, isValidCoordinates, isValidPolygon,
+  DEFAULT_MAP_CENTER, DEFAULT_MAP_ZOOM, type GeoJsonArea,
 } from '../../lib/map-config'
-import { ensureLeafletIcons } from '../../lib/leaflet-setup'
+import type { ServiceAreaRecord } from '../../lib/platform-types'
+import { supabaseBrowser } from '../../lib/supabase-browser'
 
-export type AdminBoundaryMapProps = {
+type Props = {
   zoneName: string
-  initialPolygon?: GeoJsonPolygon | null
-  onSavePolygon: (polygon: GeoJsonPolygon | null) => void
+  zoneId?: string
+  zoneActive?: boolean
+  zones?: ServiceAreaRecord[]
+  initialPolygon?: GeoJsonArea | null
+  onSavePolygon: (polygon: GeoJsonArea | null) => void
 }
 
-function PolygonDrawHandler({ onAddPoint }: { onAddPoint: (lat: number, lng: number) => void }) {
-  useMapEvents({
-    click(e) {
-      onAddPoint(Number(e.latlng.lat.toFixed(6)), Number(e.latlng.lng.toFixed(6)))
-    },
-  })
-  return null
-}
+export default function AdminBoundaryMap({ zoneName, zoneId, zoneActive = true, zones = [], initialPolygon, onSavePolygon }: Props) {
+  // Keep editable rings in GeoJSON order. Map rendering uses converted positions.
+  const [parts, setParts] = useState<number[][][][]>(() => isValidPolygon(initialPolygon)
+    ? areaPolygons(initialPolygon).map(rings => rings.map(ring => ring.slice(0, -1).map(p => [...p]))) : [[[]]])
+  const [multi, setMulti] = useState(initialPolygon?.type === 'MultiPolygon')
+  const [part, setPart] = useState(0)
+  const [ring, setRing] = useState(0)
+  const [error, setError] = useState(() => initialPolygon && !isValidPolygon(initialPolygon)
+    ? 'The stored boundary is invalid. Draw and save a corrected boundary.' : '')
+  const [lat, setLat] = useState('')
+  const [lng, setLng] = useState('')
+  const [tested, setTested] = useState<{ lat: number; lng: number } | null>(null)
+  const [inspection, setInspection] = useState('')
+  const [inspecting, setInspecting] = useState(false)
 
-export default function AdminBoundaryMap({
-  zoneName,
-  initialPolygon,
-  onSavePolygon,
-}: AdminBoundaryMapProps) {
-  const [points, setPoints] = useState<[number, number][]>(() => {
-    if (initialPolygon?.coordinates?.[0]?.length) {
-      return initialPolygon.coordinates[0].slice(0, -1).map(([lng, lat]) => [lat, lng])
-    }
-    return []
-  })
-
-  useEffect(() => {
-    ensureLeafletIcons()
-  }, [])
-
-  const handleSave = () => {
-    if (points.length < 3) {
-      onSavePolygon(null)
-      return
-    }
-    const ring = [...points.map(([lat, lng]) => [lng, lat]), [points[0][1], points[0][0]]]
-    onSavePolygon({ type: 'Polygon', coordinates: [ring] })
+  async function inspectGeocoder() {
+    if (!tested || inspecting) return
+    setInspecting(true)
+    setInspection('')
+    try {
+      const session = (await supabaseBrowser()?.auth.getSession())?.data.session
+      if (!session) throw Error('Sign in again to inspect geocoding.')
+      const response = await fetch('/api/maps/geocode', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
+        body: JSON.stringify({ ...tested, inspect: true }),
+      })
+      if (!response.ok) throw Error('Geocoder unavailable or rate limited. Try again later.')
+      const data = await response.json()
+      setInspection(JSON.stringify(data.raw, null, 2))
+    } catch (error) {
+      setInspection(error instanceof Error ? error.message : 'Unable to inspect geocoding.')
+    } finally { setInspecting(false) }
   }
 
-  return (
-    <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h3 className="text-sm font-bold text-slate-900">
-            Delivery Boundary Editor — {zoneName}
-          </h3>
-          <p className="text-xs text-slate-500">
-            Click on the map to add boundary vertices (minimum 3 points).
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setPoints(prev => prev.slice(0, -1))}
-            disabled={points.length === 0}
-            className="inline-flex items-center gap-1 rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-          >
-            <RotateCcw className="h-3.5 w-3.5" />
-            Undo
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setPoints([])
-              onSavePolygon(null)
-            }}
-            className="inline-flex items-center gap-1 rounded-lg border border-red-200 px-2.5 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50"
-          >
-            <Trash2 className="h-3.5 w-3.5" />
-            Clear
-          </button>
-          <button
-            type="button"
-            onClick={handleSave}
-            disabled={points.length > 0 && points.length < 3}
-            className="inline-flex items-center gap-1 rounded-lg bg-teal-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-50"
-          >
-            <Save className="h-3.5 w-3.5" />
-            Save Boundary
-          </button>
-        </div>
-      </div>
-
-      <div className="h-72 w-full overflow-hidden rounded-xl border border-slate-200">
-        <MapContainer
-          center={points[0] ?? DEFAULT_MAP_CENTER}
-          zoom={DEFAULT_MAP_ZOOM}
-          className="h-full w-full z-0"
-        >
-          <TileLayer attribution={MAP_TILE_ATTRIBUTION} url={MAP_TILE_URL} />
-          <PolygonDrawHandler onAddPoint={(lat, lng) => setPoints(prev => [...prev, [lat, lng]])} />
-          {points.map((pt, idx) => (
-            <CircleMarker
-              key={idx}
-              center={pt}
-              radius={5}
-              pathOptions={{ color: '#0f766e', fillColor: '#14b8a6', fillOpacity: 1 }}
-            />
-          ))}
-          {points.length >= 3 && (
-            <Polygon
-              positions={points}
-              pathOptions={{ color: '#0f766e', fillColor: '#14b8a6', fillOpacity: 0.2 }}
-            />
-          )}
-        </MapContainer>
-      </div>
+  const draft = useMemo((): GeoJsonArea | null => {
+    if (parts.some(rings => rings.some(points => points.length < 3))) return null
+    const closed = parts.map(rings => rings.map(points => [...points, [...points[0]]]))
+    return multi || parts.length > 1 ? { type: 'MultiPolygon', coordinates: closed } : { type: 'Polygon', coordinates: closed[0] }
+  }, [parts, multi])
+  const valid = isValidPolygon(draft)
+  function updateRing(change: (points: number[][]) => number[][]) {
+    setParts(previous => previous.map((rings, p) => p === part
+      ? rings.map((points, r) => r === ring ? change(points) : points) : rings))
+    setError('')
+  }
+  function save() {
+    if (!valid || !draft) { setError('Each ring must be closed, have at least three distinct vertices and have no crossings.'); return }
+    onSavePolygon(draft); setError('')
+  }
+  const center = parts[0]?.[0]?.[0]
+  const testMatches = tested ? zones.filter(z => z.id !== zoneId && z.active && !z.archived &&
+    isPointInGeoJsonPolygon(tested.lat, tested.lng, z.boundaryGeometry)).map(z => z.name) : []
+  const inDraft = !!tested && valid && isPointInGeoJsonPolygon(tested.lat, tested.lng, draft)
+  return <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 text-slate-900">
+    <h3 className="text-sm font-bold">Delivery boundary — {zoneName}</h3>
+    <p className="text-xs">Click to add vertices or drag existing vertices. Save the boundary, then save the zone to publish it.</p>
+    <div className="flex flex-wrap items-center gap-2 text-xs">
+      <label>Polygon <select value={part} onChange={e => { setPart(+e.target.value); setRing(0) }}>
+        {parts.map((_, i) => <option key={i} value={i}>{i + 1}</option>)}</select></label>
+      <label>Ring <select value={ring} onChange={e => setRing(+e.target.value)}>
+        {parts[part].map((_, i) => <option key={i} value={i}>{i === 0 ? 'Outer' : 'Hole ' + i}</option>)}</select></label>
+      <button type="button" onClick={() => { setParts(p => [...p, [[]]]); setPart(parts.length); setRing(0); setMulti(true) }}>Add polygon</button>
+      <button type="button" onClick={() => { setParts(p => p.map((r, i) => i === part ? [...r, []] : r)); setRing(parts[part].length) }}>Add hole</button>
+      <button type="button" onClick={() => updateRing(p => p.slice(0, -1))}>Undo vertex</button>
+      <button type="button" onClick={() => updateRing(() => [])}>Clear ring</button>
+      {parts.length > 1 && <button type="button" onClick={() => { setParts(p => p.filter((_, i) => i !== part)); setPart(0); setRing(0) }}>Remove polygon</button>}
+      {ring > 0 && <button type="button" onClick={() => { setParts(p => p.map((r, i) => i === part ? r.filter((_, j) => j !== ring) : r)); setRing(0) }}>Remove hole</button>}
+      <button type="button" onClick={save} className="rounded bg-teal-700 px-3 py-2 text-white">Save boundary</button>
+      <button type="button" onClick={() => { setParts([[[]]]); setPart(0); setRing(0); setMulti(false); onSavePolygon(null) }}>Clear boundary</button>
     </div>
-  )
+    {error && <p role="alert">{error}</p>}
+    <div className="h-72 overflow-hidden rounded-xl border">
+      <LeafletMap center={{ lat: center?.[1] ?? DEFAULT_MAP_CENTER[0], lng: center?.[0] ?? DEFAULT_MAP_CENTER[1] }}
+        zoom={DEFAULT_MAP_ZOOM}
+        polygons={[
+          ...zones.filter(z => z.id !== zoneId && z.active && !z.archived && isValidPolygon(z.boundaryGeometry))
+            .map(z => ({ geometry: z.boundaryGeometry!, muted: true })),
+          ...(draft && valid ? [{ geometry: draft }] : []),
+        ]}
+        markers={[
+          ...parts[part][ring].map(([x, y]) => ({ lat: y, lng: x, draggable: true, kind: 'vertex' as const })),
+          ...(tested ? [{ ...tested, kind: 'selected' as const }] : []),
+        ]}
+        onClick={p => updateRing(points => [...points, [p.lng, p.lat]])}
+        onMarkerDrag={(index, p) => updateRing(points => points.map((v, i) => i === index ? [p.lng, p.lat] : v))} />
+    </div>
+    <div className="space-y-2 text-xs">
+      <strong>Test coordinates</strong>
+      <div className="flex flex-wrap gap-2">
+        <input aria-label="Test latitude" placeholder="Latitude" type="number" step="any" value={lat} onChange={e => setLat(e.target.value)} />
+        <input aria-label="Test longitude" placeholder="Longitude" type="number" step="any" value={lng} onChange={e => setLng(e.target.value)} />
+        <button type="button" disabled={inspecting} onClick={() => {
+          if (!lat.trim() || !lng.trim() || !isValidCoordinates(+lat, +lng)) { setError('Enter valid latitude and longitude.'); return }
+          setError(''); setInspection(''); setTested({ lat: +lat, lng: +lng })
+        }}>Test point</button>
+      </div>
+      {tested && <p role="status">Draft boundary: {!valid ? 'Invalid or incomplete' : inDraft ? 'Inside' : 'Outside'}.
+        {' '}Other active zones: {testMatches.join(', ') || 'None'}.{' '}
+        Preview: {(zoneActive && inDraft) || testMatches.length ? 'Supported by an active zone' : 'Unsupported'}.</p>}
+      {tested && <button type="button" disabled={inspecting} onClick={() => void inspectGeocoder()}>
+        {inspecting ? 'Inspecting…' : 'Compare raw geocoding response'}
+      </button>}
+      {inspection && <pre className="max-h-64 overflow-auto whitespace-pre-wrap">{inspection}</pre>}
+    </div>
+  </div>
 }

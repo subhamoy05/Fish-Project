@@ -263,3 +263,59 @@ html[data-appearance=dark] .guest-account::after {
   background: radial-gradient(ellipse 70% 55% at 15% 0%, #173b42 98%, transparent 100%),
     linear-gradient(170deg, transparent 30%, #205049 31%, #193e3d 75%);
 }
+
+/* Give the account artwork and sign-in controls room on larger screens. */
+@media (min-width: 768px) {
+  body:has(.storefront-route) .guest-account {
+    background: transparent;
+    padding: 26px 32px 48px;
+  }
+  .guest-account-inner { max-width: 680px; }
+  .guest-account-inner::before {
+    height: 300px;
+    background-size: auto 100%;
+    background-position: right top;
+    border-radius: 24px 24px 0 0;
+    mask-image: none;
+    -webkit-mask-image: none;
+  }
+  .guest-account-header { height: 60px; padding: 0 18px; gap: 12px; }
+  .guest-account-header h1 { font-size: 17px; }
+  .guest-account-header :is(button, a) { width: 34px; height: 34px; }
+  .guest-account-hero { min-height: 240px; padding: 35px 18px 28px; }
+  .guest-account-intro { width: 48%; }
+  .guest-account-intro h2 { font-size: 30px; }
+  .guest-account-intro p { font-size: 15px; line-height: 1.45; }
+  .guest-account-card {
+    padding: 43px 20px 18px;
+    border-radius: 20px;
+    box-shadow: 0 12px 32px rgb(16 60 52 / 10%);
+  }
+  .guest-account-avatar { width: 62px; height: 62px; top: -26px; border-radius: 24px; }
+  .guest-account-card h2 { font-size: 26px; }
+  .guest-account-card > p { font-size: 15px; margin: 6px 0 20px; }
+  .guest-account-actions { gap: 10px; }
+  .guest-account-actions button { min-height: 48px; font-size: 15px; }
+  .guest-google-mark { width: 32px; height: 32px; }
+  .guest-account-divider { font-size: 13px; line-height: 18px; }
+  .guest-account-shortcuts { padding: 22px 0 12px; }
+  .guest-account-shortcuts button { min-height: 72px; font-size: 14px; gap: 6px; }
+  .guest-account-shortcuts button span { width: 46px; height: 44px; }
+  .guest-account-shortcuts button small { max-width: none; }
+  .guest-account-inner > .appearance-selector { display: none; }
+}
+
+body:has(.storefront-route) .guest-account .guest-google {
+  background: linear-gradient(#008457, #005038);
+  color: #fff;
+}
+body:has(.storefront-route) .guest-account .guest-google:disabled {
+  opacity: .7;
+  cursor: wait;
+}
+.guest-account :is(button, a):focus-visible {
+  outline: 3px solid #16805d;
+  outline-offset: 3px;
+}
+.guest-account-actions button { min-height: 44px; }
+.guest-account-shortcuts button { min-height: 56px; }

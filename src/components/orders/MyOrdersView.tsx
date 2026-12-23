@@ -1,4 +1,5 @@
 'use client'
+import { Text as LocalizedText } from '@/lib/i18n'
 
 import { StoreImage } from '@/components/shared/StoreImage'
 import { OrderReviews } from '@/components/Reviews'
@@ -234,15 +235,15 @@ export function MyOrdersView() {
         {/* Breadcrumb */}
         <nav aria-label="Breadcrumb" className="mb-4 flex items-center gap-1.5 text-xs text-[#5A738C]">
           <Link href="/" className="hover:text-[#0D6EFD]">
-            Home
+            {<LocalizedText>{"Home"}</LocalizedText>}
           </Link>
           <ChevronRight className="h-3.5 w-3.5" />
-          <span className="font-medium text-[#0B1F3A]">My Orders</span>
+          <span className="font-medium text-[#0B1F3A]">{<LocalizedText>{"My Orders"}</LocalizedText>}</span>
         </nav>
 
         <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h1 className="text-2xl font-bold text-[#0B1F3A] sm:text-3xl">My Orders</h1>
+            <h1 className="text-2xl font-bold text-[#0B1F3A] sm:text-3xl">{<LocalizedText>{"My Orders"}</LocalizedText>}</h1>
             <p className="mt-1 text-sm text-[#5A738C]">
               Track your fresh fish deliveries, manage cancellations, and reorder favorites.
             </p>
@@ -252,7 +253,7 @@ export function MyOrdersView() {
             className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#0D6EFD] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#0B5ED7]"
           >
             <ShoppingBag className="h-4 w-4" />
-            Shop Fresh Fish
+            {<LocalizedText>{"Shop Fresh Fish"}</LocalizedText>}
           </Link>
         </div>
 
@@ -324,7 +325,7 @@ export function MyOrdersView() {
         {loading ? <DashboardSkeleton orders /> : loadError && !orders.length ? null : filteredOrders.length === 0 ? (
           <div className="rounded-2xl border border-[#DCE8F2] bg-white p-10 text-center">
             <Package className="mx-auto mb-3 h-10 w-10 text-[#8AA4BD]" />
-            <h2 className="text-lg font-semibold text-[#0B1F3A]">No orders found</h2>
+            <h2 className="text-lg font-semibold text-[#0B1F3A]">{<LocalizedText>{"No orders found"}</LocalizedText>}</h2>
             <p className="mt-1 text-sm text-[#5A738C]">
               {tab === 'cancelled'
                 ? 'You have no cancelled orders.'
@@ -476,7 +477,7 @@ export function MyOrdersView() {
                         className="inline-flex items-center gap-1.5 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2 text-xs font-semibold text-red-700 transition hover:bg-red-100"
                       >
                         <XCircle className="h-3.5 w-3.5" />
-                        Cancel Order
+                        {<LocalizedText>{"Cancel Order"}</LocalizedText>}
                       </button>
                     )}
                     {!eligibility.eligible && !['delivered','cancelled'].includes(order.status) &&

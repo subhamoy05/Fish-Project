@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { ChevronRight, ShoppingCart } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { money } from '../../store'
+import { useLanguage } from '@/lib/i18n'
 
 import styles from './MobileBottomNavigation.module.css'
 
@@ -75,6 +76,7 @@ export function MobileBottomNavigation({
   onOpenCart,
   onOpenSearch,
 }: MobileBottomNavigationProps) {
+  const { t } = useLanguage()
   const current = searching ? 'search'
     : activePath === '/' ? 'home'
     : activePath.startsWith('/order/') ? 'orders'
@@ -155,6 +157,7 @@ export function MobileBottomNavigation({
             >
               <button
                 type="button"
+                data-mobile-cart
                 onClick={onOpenCart}
                 aria-label={`View cart, ${cartCount} ${cartCount === 1 ? 'item' : 'items'}, ${money(cartTotal)}`}
                 className="flex min-h-[50px] w-full items-center justify-between rounded-xl bg-[#07852C] px-4 py-2.5 text-white shadow-[0_6px_18px_rgba(7,133,44,0.32)] transition hover:bg-[#067025] active:scale-[0.99]"
@@ -171,7 +174,7 @@ export function MobileBottomNavigation({
                   )}
                   <span className="flex flex-col text-left leading-tight">
                     <span className="text-[11px] font-medium text-white/90">
-                      {cartCount} {cartCount === 1 ? 'item' : 'items'}
+                    <span className="rolling-number" key={cartCount}>{cartCount}</span> {cartCount === 1 ? 'item' : 'items'}
                     </span>
                     <span className="text-[14px] font-bold">{money(cartTotal)}</span>
                   </span>
@@ -204,7 +207,7 @@ export function MobileBottomNavigation({
                     }}
                   >
                     <span className={styles.mark} key={active ? replay : 'inactive'}><NavigationIcon id={id} /></span>
-                    <span className={styles.label}>{label}</span>
+                    <span className={styles.label}>{t(label)}</span>
                   </button>
                 </li>
               )

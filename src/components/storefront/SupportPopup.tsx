@@ -1,4 +1,5 @@
 'use client'
+import { Text as LocalizedText } from '@/lib/i18n'
 
 import { useRef, useState, type RefObject } from 'react'
 import { Package, Truck, CreditCard, RotateCcw, Fish, LifeBuoy, Headset, Phone, Mail, MessageCircle, ChevronDown } from 'lucide-react'
@@ -84,7 +85,7 @@ export default function SupportPopup({ close, trigger, customer, phone, email, w
     <div className="support-scroll">
       <div className="contact-banner">
         <StoreImage src="/rojfresh.svg" width={112} height={36} alt="RojFresh" />
-        <div aria-hidden="true">Help &amp; Support</div>
+        <div aria-hidden="true">{<LocalizedText>{"Help & Support"}</LocalizedText>}</div>
         <p>How can we help you today?</p>
         <Headset size={60} aria-hidden="true" />
       </div>
@@ -101,13 +102,13 @@ export default function SupportPopup({ close, trigger, customer, phone, email, w
           {category === 0 && <p><Link to="/orders">View My Orders</Link> to check order details and available actions.</p>}
           {category === 1 && <p>Check your delivery date in My Orders. Available areas are {areas.length ? areas.join(', ') : 'shown in the location selector when available'}.</p>}
           {category === 2 && <p>Checkout shows the payment methods available for your order. Contact us if you need help with a payment.</p>}
-          {category === 3 && <p>Check your order in <Link to="/orders">My Orders</Link> for cancellation eligibility.</p>}
+          {category === 3 && <p>Check your order in <Link to="/orders">{<LocalizedText>{"My Orders"}</LocalizedText>}</Link> for cancellation eligibility.</p>}
           {category === 4 && <p>Include your order reference and describe the fish, preparation or packaging issue when contacting us.</p>}
           {category === 5 && <p>For account access or profile help, contact our support team below.</p>}
           {category === 0 && <>
             {customer ? <button type="button" onClick={loadOrders} disabled={loading || !!orders}>
               {loading ? 'Loading orders…' : 'Get Help With an Order'}</button> :
-              <Link to="/account">Sign in to view your orders</Link>}
+              <Link to="/account">{<LocalizedText>{"Sign in to view your orders"}</LocalizedText>}</Link>}
             {error && <p role="alert">{error}</p>}
             {orders && <label>Recent orders<select value={order} onChange={e => setOrder(e.target.value)}>
               <option value="">{orders.length ? 'Select an order' : 'No orders found'}</option>

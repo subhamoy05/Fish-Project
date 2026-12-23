@@ -2,6 +2,7 @@ import { getAvailableDatesForArea } from '@/lib/delivery-dates'
 import { portionPaise } from '@/lib/portion'
 import { mapOrderRow, orderDetailsSelect } from '../../../lib/order-details'
 import { isPointInGeoJsonPolygon, isValidCoordinates } from '../../../lib/map-config'
+import { isPostalPin, supportedPins } from '@/lib/address-resolution'
 import { NextResponse } from 'next/server'
 import { normalizeIndianMobile } from '../../../business'
 import { defaultPaymentSettings } from '../../../lib/platform-defaults'
@@ -43,6 +44,7 @@ type PlaceOrderBody = {
     house?: string
     building?: string
     street?: string
+    locality?: string
     landmark?: string
     instructions?: string
   }
@@ -162,9 +164,13 @@ export async function POST(request: Request) {
   if (!area) {
     return NextResponse.json({ error: 'Selected delivery area is unavailable.' }, { status: 400 })
   }
+  const postalPin = String(body.pin ?? '').trim() || (supportedPins(area).length === 1 ? area.pin : '')
+  if (!isPostalPin(postalPin)) {
+    return NextResponse.json({ error: 'Confirm a six-digit postal PIN code.' }, { status: 400 })
+  }
+  let postalLocality = String(body.address?.locality || body.localityName || area.name).trim().slice(0, 140) || area.name
 
   if (
-    body.pin !== area.pin ||
     typeof body.longitude !== 'number' ||
     !isValidCoordinates(body.latitude, body.longitude) ||
     !area.boundaryGeometry ||
@@ -374,7 +380,7 @@ export async function POST(request: Request) {
       .maybeSingle()
     if (
       !existingAddr ||
-      existingAddr.pin !== area.pin ||
+      existingAddr.pin !== postalPin ||
       existingAddr.service_area_id !== area.id ||
       (locality && existingAddr.locality !== locality.name)
     )
@@ -385,6 +391,7 @@ export async function POST(request: Request) {
     )
       return NextResponse.json({ error: 'Confirm the pin for this saved address.' }, { status: 400 })
     addressVersion = existingAddr.updated_at
+    postalLocality = existingAddr.locality || postalLocality
     addressFields = {
       house: existingAddr.house_no ?? existingAddr.address_line,
       building: existingAddr.building,
@@ -416,8 +423,15 @@ export async function POST(request: Request) {
       confirmed_locality_key: locality?.id,
       location_confirmed_at: new Date().toISOString(),
       address_line: addressLine,
-      locality: locality?.name ?? body.localityName ?? area.name,
-      pin: area.pin,
+      house_no: house,
+      building,
+      street,
+      landmark,
+      instructions,
+      city: area.city,
+      state: area.state,
+      locality: postalLocality,
+      pin: postalPin,
       service_area_id: area.id,
       is_default: false,
     }
@@ -441,11 +455,12 @@ export async function POST(request: Request) {
     delivery_window: deliveryWindow,
     delivery_latitude: body.latitude,
     delivery_longitude: body.longitude,
-    delivery_pincode: area.pin,
+    delivery_pincode: postalPin,
     delivery_address_snapshot: {
       ...addressFields,
-      area: locality?.name ?? area.name,
-      pin: area.pin,
+      area: area.name,
+      locality: postalLocality,
+      pin: postalPin,
       city: area.city,
       state: area.state,
       customerName: body.customerName,

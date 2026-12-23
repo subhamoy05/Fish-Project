@@ -5,6 +5,7 @@ import { policyLinks, type PolicySlug } from '@/lib/legal-policies'
 import { createSupabaseAdmin } from '@/lib/supabase-server'
 import { loadDeliveryDataset } from '@/lib/storefront-data'
 import { breadcrumbs, JsonLd, siteUrl } from '@/lib/seo'
+import { LanguageProvider, LanguageSelector, Text } from '@/lib/i18n'
 
 export const dynamic = 'force-dynamic'
 
@@ -33,11 +34,11 @@ export default async function PolicyPage({ params }: { params: Promise<{ policy:
       schedule = delivery.operating
     } catch { /* Checkout remains authoritative when unavailable. */ }
   }
-  return <main className="legal-page">
+  return <LanguageProvider><LanguageSelector /><main className="legal-page">
     <JsonLd data={breadcrumbs([{ name: 'Home', path: '/' }, { name: 'Policies', path: '/policies/' + policy }, { name: policyLinks.find(p => p.slug === policy)?.title ?? 'Policy', path: '/policies/' + policy }])} />
     <Link href="/">← RojFresh home</Link>
     <LegalPolicy slug={policy as PolicySlug} areas={areas} schedule={schedule} />
-    <nav aria-label="Other policies">{policyLinks.map(p => <Link key={p.slug} href={'/policies/' + p.slug}>{p.title}</Link>)}</nav>
+    <nav aria-label="Other policies">{policyLinks.map(p => <Link key={p.slug} href={'/policies/' + p.slug}><Text>{p.title}</Text></Link>)}</nav>
     <a href="mailto:hello@rojfresh.in">Contact Customer Care</a>
-  </main>
+  </main></LanguageProvider>
 }

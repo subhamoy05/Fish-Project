@@ -1,4 +1,5 @@
 'use client'
+import { Text as LocalizedText } from '@/lib/i18n'
 
 import { GuestAccount } from './GuestAccount'
 import { AppearanceSelector } from '@/components/layout/StorefrontTheme'
@@ -657,7 +658,7 @@ export function CustomerAccountDashboard({
       <dialog className="customer-confirm" ref={confirmation} aria-labelledby="confirm-title">
         <h2 id="confirm-title">{deleteId ? 'Delete this address?' : 'Log out of RojFresh?'}</h2>
         <form method="dialog">
-          <button className="btn secondary">Cancel</button>
+          <button className="btn secondary">{<LocalizedText>{"Cancel"}</LocalizedText>}</button>
           <button className="btn primary" onClick={async () => {
             if (deleteId) await deleteAddress(deleteId)
             else {
@@ -800,12 +801,12 @@ export function CustomerAccountDashboard({
                 </div>
 
                 <label className="field">
-                  Full Name *
+                  {<LocalizedText>{"Full Name *"}</LocalizedText>}
                   <input required value={fullName} onChange={e => setFullName(e.target.value)} />
                 </label>
 
                 <label className="field">
-                  Mobile Number (+91) *
+                  {<LocalizedText>{"Mobile Number (+91) *"}</LocalizedText>}
                   <div className="phone-input-group">
                     <span className="phone-prefix">+91</span>
                     <input
@@ -820,7 +821,7 @@ export function CustomerAccountDashboard({
                 </label>
 
                 <label className="field">
-                  Email Address
+                  {<LocalizedText>{"Email Address"}</LocalizedText>}
                   <input
                     type="email"
                     value={emailInput}
@@ -908,7 +909,7 @@ export function CustomerAccountDashboard({
                 <div className="form-card">
                   <p>No orders found in this view.</p>
                   <Link className="btn primary" to="/shop">
-                    Shop Fresh Fish
+                    {<LocalizedText>{"Shop Fresh Fish"}</LocalizedText>}
                   </Link>
                 </div>
               ) : (
@@ -951,7 +952,7 @@ export function CustomerAccountDashboard({
                           <button className="btn secondary" onClick={() => setCancelTarget({
                             ...order, deadlineLabel: eligibility.deadline.deadlineLabel,
                             itemsSummary: order.items.map(item => item.product?.name?.en ?? 'Fresh Fish').join(', '),
-                          })}>Cancel Order</button>
+                          })}>{<LocalizedText>{"Cancel Order"}</LocalizedText>}</button>
                         )}
                         {active && !eligibility.eligible && <OrderSupport reference={order.reference} cutoffClosed={!eligibility.deadline.allowed} />}
                       </div>
@@ -1108,7 +1109,7 @@ export function CustomerAccountDashboard({
 
                   <div className="form-actions">
                     <button type="button" className="btn secondary" onClick={() => setAddrFormOpen(false)}>
-                      Cancel
+                      {<LocalizedText>{"Cancel"}</LocalizedText>}
                     </button>
                     <button className="btn primary" disabled={busy}>
                       <BusyLabel busy={busy}>Save Address</BusyLabel>
@@ -1128,7 +1129,7 @@ export function CustomerAccountDashboard({
                       <div className="panel-head">
                         <div>
                           <strong>{addr.label}</strong>
-                          {addr.is_default && <span className="status-chip">Default</span>}
+                          {addr.is_default && <span className="status-chip">{<LocalizedText>{"Default"}</LocalizedText>}</span>}
                         </div>
                         <div className="form-actions">
                           {!addr.is_default && (
@@ -1137,7 +1138,7 @@ export function CustomerAccountDashboard({
                               className="btn secondary"
                               onClick={() => void setDefaultAddress(addr.id)}
                             >
-                              Set Default
+                              {<LocalizedText>{"Set Default"}</LocalizedText>}
                             </button>
                           )}
                           <button
@@ -1200,7 +1201,7 @@ export function CustomerAccountDashboard({
                           className="btn secondary"
                           onClick={() => onToggleWishlist(product.id)}
                         >
-                          Remove
+                          {<LocalizedText>{"Remove"}</LocalizedText>}
                         </button>
                       </div>
                     </article>
@@ -1310,7 +1311,7 @@ export function CustomerAccountDashboard({
                   />
                 </label>
                 <label className="field">
-                  Details
+                  {<LocalizedText>{"Details"}</LocalizedText>}
                   <textarea
                     rows={3}
                     placeholder="Share any helpful details…"

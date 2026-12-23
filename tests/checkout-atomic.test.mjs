@@ -35,9 +35,11 @@ test('COD only, rollback, replay, 5kg contention, cancellation and limits', asyn
   await exec(sql('202612190002_cancellation_refund_complete').split('-- 5.')[0])
   await exec(`create table daily_prices(id int);create table daily_inventory(id int);
  alter table profiles add status text default 'active';
- alter table customer_addresses add gps_accuracy float,add confirmed_locality_key text,add location_confirmed_at timestamptz;
+ alter table customer_addresses add gps_accuracy float,add confirmed_locality_key text,add location_confirmed_at timestamptz,
+ add house_no text,add building text,add street text,add landmark text,add instructions text,add city text,add state text;
  alter table orders add delivery_address_snapshot jsonb,add delivery_latitude float,add delivery_longitude float,add delivery_pincode text;`)
   await exec(sql('20261221000200_checkout'))
+  await exec(sql('20261223170822_verified_zone_postal_pins'))
   await exec(sql('20261223000200_legal_cancellation_refunds'))
   const [a, b, p, v, z, c] = Array.from({ length: 6 }, () => randomUUID())
   await exec(`insert into auth.users values('${a}'),('${b}');
@@ -45,6 +47,7 @@ test('COD only, rollback, replay, 5kg contention, cancellation and limits', asyn
  insert into product_variants(id,product_id,grams,active,available_quantity_grams,selling_price_paise) values('${v}','${p}',1000,true,5000,100);
  insert into service_areas(id,name,pin) values('${z}','isolated','123456');
  insert into coupons(id,code,active,max_redemptions,discount_paise) values('${c}','TEST',true,1,10)`)
+  await exec(`update service_areas set boundary='{"supportedPins":["123456","654321"]}' where id='${z}'`)
   const one = async (s, args = []) => (await db.query(s, args)).rows[0]
   assert.equal(
     (
@@ -103,6 +106,8 @@ test('COD only, rollback, replay, 5kg contention, cancellation and limits', asyn
       customer === a ? '+910000000001' : '+910000000002',
     ])
   const stock = async () => (await one('select available_quantity_grams n from product_variants')).n
+  await assert.rejects(order(a, 'bad-pin', 1, { delivery_pincode: 'bad' }), /Invalid postal PIN/)
+  await assert.rejects(order(a, 'alternate-pin', 0, { delivery_pincode: '654321' }), /Invalid line/)
   for (const payment_status of ['authorized', 'paid'])
     await assert.rejects(order(a, 'invalid', 4, { payment_status }), /Invalid checkout/)
   await exec('alter table payments add constraint inject_failure check(false)')
@@ -110,6 +115,9 @@ test('COD only, rollback, replay, 5kg contention, cancellation and limits', asyn
   await exec('alter table payments drop constraint inject_failure')
   assert.equal(await stock(), 5000)
   assert.equal((await one('select count(*)::int n from orders')).n, 0)
+  const alternate = (await order(a, 'postal-correction', 1, { delivery_pincode: '654321' })).result.id
+  assert.equal((await one('select delivery_pincode from orders where id=$1', [alternate])).delivery_pincode, '654321')
+  await one("select cancel_checkout('confirmed','pending',$1,$2,'test')", [alternate, a])
   const outcomes = await Promise.allSettled([order(a, 'A'), order(b, 'B')])
   if (outcomes[0].status === 'rejected') throw outcomes[0].reason
   assert.match(outcomes[1].reason.message, /Insufficient inventory/)

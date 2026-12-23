@@ -1,9 +1,43 @@
 import { loadDeliveryDataset } from '../../../../lib/storefront-data'
 import { NextResponse } from 'next/server'
 import { createSupabaseAdmin } from '../../../../lib/supabase-server'
-import { isPointInGeoJsonPolygon, isValidCoordinates } from '../../../../lib/map-config'
+import { matchingDeliveryZones, isValidCoordinates, isValidPolygon } from '../../../../lib/map-config'
+import { supportedPins } from '@/lib/address-resolution'
 
 const isPin = (pin: string) => /^[0-9]{6}$/.test(pin.trim())
+export const dynamic = 'force-dynamic'
+const headers = { 'Cache-Control': 'no-store' }
+
+function databaseFailure(error: unknown) {
+  const code = typeof error === 'object' && error !== null && 'code' in error ? String(error.code) : ''
+  if (code === '42501' || code === 'PGRST301') {
+    return { status: 403, reason: 'Permission denied while loading delivery zones.' }
+  }
+  if (['42703', '42P01', 'PGRST204', 'PGRST205'].includes(code)) {
+    return { status: 503, reason: 'Delivery database schema is incomplete. Please contact support.' }
+  }
+  return { status: 503, reason: 'Unable to connect to the delivery database. Please try again.' }
+}
+
+function failure(error: unknown, isPost: boolean) {
+  const { status, reason } = databaseFailure(error)
+  console.error('Delivery database request failed', {
+    code: typeof error === 'object' && error !== null && 'code' in error ? error.code : 'unavailable',
+  })
+  const code = status === 403 ? 'PERMISSION_DENIED' : 'DATABASE_ERROR'
+  return NextResponse.json(isPost ? { eligible: false, code, reason } : { code, error: reason }, { status, headers })
+}
+
+export async function GET() {
+  try {
+    const db = createSupabaseAdmin()
+    if (!db) throw Error('Database unavailable')
+    const { zones, localities } = await loadDeliveryDataset(db, false, undefined, true)
+    return NextResponse.json({ zones, localities }, { headers })
+  } catch (error) {
+    return failure(error, false)
+  }
+}
 
 export async function POST(request: Request) {
   try {
@@ -16,7 +50,7 @@ export async function POST(request: Request) {
     }
 
     const pin = String(body.pin ?? '').trim()
-    if (!isPin(pin)) {
+    if (pin && !isPin(pin)) {
       return NextResponse.json(
         { eligible: false, reason: 'Invalid 6-digit PIN code.' },
         { status: 400 }
@@ -24,34 +58,31 @@ export async function POST(request: Request) {
     }
 
     if (!isValidCoordinates(body.latitude, body.longitude)) {
-      return NextResponse.json({eligible: false, reason: 'Select your exact doorstep on the map.'}, {status: 400})
+      return NextResponse.json({eligible: false, code: 'INVALID_COORDINATES', reason: 'Select your exact doorstep on the map.'}, {status: 400})
     }
     const supabase = createSupabaseAdmin()
     if (!supabase) {
-      return NextResponse.json({ eligible: false, reason: 'Database unavailable.' }, { status: 500 })
+      return failure(null, true)
     }
-    const {zones, localities} = await loadDeliveryDataset(supabase)
-    const zone = zones.find(z => z.id === body.zoneId && z.pin === pin)
+    const {zones, localities} = await loadDeliveryDataset(supabase, false, undefined, true)
+    if (!zones.some(z => isValidPolygon(z.boundaryGeometry))) {
+      return NextResponse.json({ eligible: false, code: 'DELIVERY_ZONES_NOT_CONFIGURED', reason: 'Delivery boundaries are not configured.' }, { headers })
+    }
+    const matches = matchingDeliveryZones(body.latitude, body.longitude!, zones)
+    const zone = matches.find(z => z.id === body.zoneId) ?? (!body.zoneId && matches.length === 1 ? matches[0] : undefined)
     const locality = localities.find(l => l.zoneId === zone?.id && l.id === body.localityId)
+    if (zone && pin && !supportedPins(zone).includes(pin)) {
+      return NextResponse.json({ eligible: false, code: 'UNSUPPORTED_PIN', reason: 'This PIN is not approved for the selected delivery area.' }, { status: 400 })
+    }
+    if (zone && !pin && supportedPins(zone).length > 1) {
+      return NextResponse.json({ eligible: false, code: 'PIN_CONFIRMATION_REQUIRED', reason: 'Confirm your postal PIN code.' }, { status: 400 })
+    }
     if (!zone || ((zone.coverage === 'localities' || body.localityId) && !locality)) {
       return NextResponse.json(
         {
           eligible: false,
-          reason:
-            "We're not in your area yet! We currently deliver to selected locations in Sodepur, Agarpara, Kamarhati, and Belgharia.",
-        },
-        { status: 200 }
-      )
-    }
-
-    const boundary = zone.boundaryGeometry
-    if (
-      !boundary || !isPointInGeoJsonPolygon(body.latitude, body.longitude!, boundary)
-    ) {
-      return NextResponse.json(
-        {
-          eligible: false,
-          reason: 'Selected map pin is outside the approved delivery boundary for this area.',
+          code: matches.length ? 'DELIVERY_SELECTION_REQUIRED' : 'OUTSIDE_DELIVERY_AREA',
+          reason: matches.length ? 'Select the matching delivery area and locality.' : 'Selected map pin is outside the approved delivery boundaries.',
         },
         { status: 200 }
       )
@@ -59,14 +90,12 @@ export async function POST(request: Request) {
 
     return NextResponse.json({
       eligible: true,
+      code: 'DELIVERY_AVAILABLE',
       zoneId: zone.id,
       zoneName: zone.name,
-      pin: zone.pin,
+      pin: pin || zone.pin,
     })
-  } catch {
-    return NextResponse.json(
-      { eligible: false, reason: 'Unable to validate delivery location.' },
-      { status: 500 }
-    )
+  } catch (error) {
+    return failure(error, true)
   }
 }

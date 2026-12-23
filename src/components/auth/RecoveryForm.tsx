@@ -1,4 +1,5 @@
 'use client'
+import { Text as LocalizedText } from '@/lib/i18n'
 
 import { BusyLabel } from '@/components/loading'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
@@ -110,7 +111,7 @@ export default function RecoveryForm() {
       {(stage === 'sent' || stage === 'invalid') &&
         <button className="btn primary" onClick={() => setStage('request')}>Request New Link</button>}
       {(stage === 'ready' || stage === 'request') && <form className="grid gap-4" onSubmit={submit}>
-        {stage === 'request' ? <label className="field">Email address<input required name="email" type="email" autoComplete="email" /></label> : <>
+        {stage === 'request' ? <label className="field">{<LocalizedText>{"Email address"}</LocalizedText>}<input required name="email" type="email" autoComplete="email" /></label> : <>
           <label className="field">New password
             <input required minLength={8} type={visible ? 'text' : 'password'} autoComplete="new-password"
               value={password} onChange={e => setPassword(e.target.value)} />

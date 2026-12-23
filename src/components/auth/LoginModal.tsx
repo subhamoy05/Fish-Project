@@ -1,4 +1,5 @@
 'use client'
+import { Text as LocalizedText } from '@/lib/i18n'
 
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
@@ -493,12 +494,7 @@ export function LoginModal({
             {/* Brand header */}
             <div className="rf-login-brand">
               <div className="rf-login-logo-badge">
-                <StoreImage
-                  src="/rojfresh.svg"
-                  width={120}
-                  height={32}
-                  alt="RojFresh"
-                />
+                <svg role="img" aria-label="RojFresh" style={{display: "block", width: 160, height: 33, opacity: 1, visibility: "visible"}} viewBox="0 0 258 52"><g transform="translate(0 3.904761904761905) scale(0.09523809523809523)" fillRule="evenodd"><path fill="#08377F" d="M1 2L246 2L269 6L287 12L316 28L336 45L336 47L347 58L359 76L363 86L366 89L375 113L381 146L381 173L377 199L364 235L362 236L355 251L345 263L345 265L341 268L341 270L323 288L321 288L309 299L289 310L288 312L266 321L266 323L326 384L326 386L345 404L345 406L373 433L373 435L397 458L400 463L247 463L244 458L236 451L236 449L229 443L229 441L215 427L215 425L200 410L200 408L185 393L185 391L178 385L172 376L165 370L159 361L152 355L152 353L150 353L148 357L112 461L1 461L10 434L31 394L45 374L48 372L48 370L53 366L53 364L76 341L78 341L82 336L104 321L127 310L155 302L194 298L221 293L238 287L260 275L281 257L281 255L288 249L298 234L309 209L314 180L311 153L302 133L286 116L266 105L246 100L87 100L87 230L64 262L38 309L38 312L32 322L18 357L1 413L1 2Z"/><path fill="#009FF3" d="M453 0L672 0L672 3L661 29L657 43L649 59L643 68L639 71L639 73L629 83L613 94L597 100L583 102L462 103L452 106L437 114L425 125L425 127L417 136L411 149L407 166L613 165L614 167L584 233L576 242L576 244L566 254L557 260L536 267L439 267L402 389L394 421L391 429L389 429L374 413L374 411L350 387L350 385L338 374L338 372L326 361L326 359L312 346L312 344L296 328L296 326L325 308L336 297L338 297L359 274L379 241L392 204L397 172L397 151L392 119L378 84L376 83L367 66L357 55L356 50L371 32L373 32L379 25L391 17L419 5L453 0ZM1 1L236 2L1 1ZM0 3L1 406L0 3ZM87 100L88 230L86 231L87 100ZM264 157L270 158L257 163L206 190L182 206L171 216L165 219L160 225L158 225L152 232L150 232L105 279L105 281L92 295L92 297L77 315L75 320L66 330L57 345L54 346L66 313L89 267L115 230L137 208L139 208L142 204L164 189L193 175L219 166L264 157ZM336 274L337 275L327 284L336 274ZM266 321L273 329L266 323L266 321ZM283 340L291 348L283 340ZM63 353L64 354L56 361L63 353ZM305 363L314 372L305 363ZM326 385L335 394L326 385ZM345 405L356 416L345 405ZM397 459L401 462L401 464L383 464L400 463L397 459ZM20 461L112 462L20 461ZM248 463L264 464L248 463Z"/></g><g fontFamily="Arial,Helvetica,sans-serif" fontWeight="700" fontSize="42" letterSpacing="-2.5"><text x="72" y="41" fill="#082F63">Roj<tspan fill="#008FE5">Fresh</tspan></text></g></svg>
               </div>
               <h2 id="rf-login-title">
                 {step === 'success'
@@ -608,7 +604,7 @@ export function LoginModal({
                         setNotice('')
                       }}
                     >
-                      Sign In
+                      {<LocalizedText>{"Sign In"}</LocalizedText>}
                     </button>
                     <button
                       type="button"
@@ -621,7 +617,7 @@ export function LoginModal({
                         setNotice('')
                       }}
                     >
-                      Register
+                      {<LocalizedText>{"Register"}</LocalizedText>}
                     </button>
                   </div>
 
@@ -629,7 +625,7 @@ export function LoginModal({
                     {emailMode === 'signup' && (
                       <>
                         <label className="rf-login-field">
-                          <span>Full Name</span>
+                          <span>{<LocalizedText>{"Full Name"}</LocalizedText>}</span>
                           <input
                             required
                             autoComplete="name"
@@ -639,7 +635,7 @@ export function LoginModal({
                           />
                         </label>
                         <label className="rf-login-field">
-                          <span>Mobile Number</span>
+                          <span>{<LocalizedText>{"Mobile Number"}</LocalizedText>}</span>
                           <div className="rf-login-phone-wrap">
                             <span className="rf-login-phone-prefix">+91</span>
                             <input
@@ -657,7 +653,7 @@ export function LoginModal({
                     )}
 
                     <label className="rf-login-field">
-                      <span>Email Address</span>
+                      <span>{<LocalizedText>{"Email Address"}</LocalizedText>}</span>
                       <input
                         required
                         type="email"
@@ -669,7 +665,7 @@ export function LoginModal({
                     </label>
 
                     <label className="rf-login-field">
-                      <span>Password</span>
+                      <span>{<LocalizedText>{"Password"}</LocalizedText>}</span>
                       <div className="rf-login-password-wrap">
                         <input
                           required
@@ -701,11 +697,11 @@ export function LoginModal({
                         <span>
                           I agree to the{' '}
                           <a href="/policies/terms" target="_blank" rel="noopener noreferrer">
-                            Terms of Service
+                            {<LocalizedText>{"Terms of Service"}</LocalizedText>}
                           </a>{' '}
                           and{' '}
                           <a href="/policies/privacy" target="_blank" rel="noopener noreferrer">
-                            Privacy Policy
+                            {<LocalizedText>{"Privacy Policy"}</LocalizedText>}
                           </a>
                           .
                         </span>
@@ -723,7 +719,7 @@ export function LoginModal({
                             setNotice('')
                           }}
                         >
-                          Forgot password?
+                          {<LocalizedText>{"Forgot password?"}</LocalizedText>}
                         </button>
                       </div>
                     )}
@@ -745,7 +741,7 @@ export function LoginModal({
                         disabled={busy}
                         onClick={handleResendVerification}
                       >
-                        <RefreshCw size={15} /> Resend Verification Email
+                        <RefreshCw size={15} /> {<LocalizedText>{"Resend Verification Email"}</LocalizedText>}
                       </button>
                     )}
                   </form>
@@ -761,7 +757,7 @@ export function LoginModal({
                     </a>
                   </p>
                   <p className="rf-login-security-note">
-                    <ShieldCheck size={14} /> Secured by Supabase Auth
+                    <ShieldCheck size={14} /> {<LocalizedText>{"Secured by Supabase Auth"}</LocalizedText>}
                   </p>
                 </motion.div>
               )}
@@ -777,7 +773,7 @@ export function LoginModal({
                   transition={transition}
                 >
                   <label className="rf-login-field">
-                    <span>Registered Email Address</span>
+                    <span>{<LocalizedText>{"Registered Email Address"}</LocalizedText>}</span>
                     <input
                       required
                       type="email"
@@ -788,7 +784,7 @@ export function LoginModal({
                     />
                   </label>
                   <button type="submit" className="rf-login-submit-btn" disabled={busy}>
-                    <BusyLabel busy={busy}>Send Reset Link</BusyLabel>
+                    <BusyLabel busy={busy}>{<LocalizedText>{"Send Reset Link"}</LocalizedText>}</BusyLabel>
                   </button>
                   <button
                     type="button"
@@ -800,7 +796,7 @@ export function LoginModal({
                       setNotice('')
                     }}
                   >
-                    <Mail size={14} /> Back to Sign In
+                    <Mail size={14} /> {<LocalizedText>{"Back to Sign In"}</LocalizedText>}
                   </button>
                 </motion.form>
               )}
@@ -840,7 +836,7 @@ export function LoginModal({
                   </div>
 
                   <label className="rf-login-field">
-                    <span>Full Name *</span>
+                    <span>{<LocalizedText>{"Full Name *"}</LocalizedText>}</span>
                     <input
                       required
                       autoComplete="name"
@@ -851,7 +847,7 @@ export function LoginModal({
                   </label>
 
                   <label className="rf-login-field">
-                    <span>Mobile Number (+91) *</span>
+                    <span>{<LocalizedText>{"Mobile Number (+91) *"}</LocalizedText>}</span>
                     <div className="rf-login-phone-wrap">
                       <span className="rf-login-phone-prefix">+91</span>
                       <input
@@ -867,7 +863,7 @@ export function LoginModal({
                   </label>
 
                   <label className="rf-login-field">
-                    <span>Email Address</span>
+                    <span>{<LocalizedText>{"Email Address"}</LocalizedText>}</span>
                     <input
                       type="email"
                       autoComplete="email"
@@ -887,11 +883,11 @@ export function LoginModal({
                     <span>
                       I accept the{' '}
                       <a href="/policies/terms" target="_blank" rel="noopener noreferrer">
-                        Terms of Service
+                        {<LocalizedText>{"Terms of Service"}</LocalizedText>}
                       </a>{' '}
                       and{' '}
                       <a href="/policies/privacy" target="_blank" rel="noopener noreferrer">
-                        Privacy Policy
+                        {<LocalizedText>{"Privacy Policy"}</LocalizedText>}
                       </a>
                       .
                     </span>
@@ -902,7 +898,7 @@ export function LoginModal({
                     className="rf-login-submit-btn"
                     disabled={busy || avatarUploading}
                   >
-                    <Sparkles size={16} /> <BusyLabel busy={busy}>Save &amp; Continue</BusyLabel>
+                    <Sparkles size={16} /> <BusyLabel busy={busy}>{<LocalizedText>{"Save & Continue"}</LocalizedText>}</BusyLabel>
                   </button>
                 </motion.form>
               )}

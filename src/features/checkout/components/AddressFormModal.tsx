@@ -1,4 +1,5 @@
 'use client'
+import { Text as LocalizedText } from '@/lib/i18n'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import dynamic from 'next/dynamic'
@@ -16,6 +17,7 @@ import {
 import type { DeliveryLocalityRecord, ServiceAreaRecord } from '@/lib/platform-types'
 import type { CustomerAddressRow } from '@/components/account/CustomerAccountDashboard'
 import { isPointInGeoJsonPolygon, isValidCoordinates } from '@/lib/map-config'
+import { supportedPins } from '@/lib/address-resolution'
 import { timedFetch } from '@/lib/timed-fetch'
 
 const CustomerLocationMap = dynamic(() => import('@/components/map/CustomerLocationMap'), {
@@ -56,6 +58,9 @@ export default function AddressFormModal({
 }: AddressFormModalProps) {
   const activeZones = useMemo(() => zones.filter(z => z.active && !z.archived), [zones])
   const [areaId, setAreaId] = useState(editingAddress?.service_area_id ?? '')
+  const [approvedLocalityId, setApprovedLocalityId] = useState(() => String(
+    (editingAddress as Record<string, unknown> | null)?.confirmed_locality_key || ''
+  ))
   const defaultZone = activeZones[0]
 
   const [label, setLabel] = useState<string>(() => editingAddress?.label || 'Home')
@@ -64,10 +69,10 @@ export default function AddressFormModal({
   const [building, setBuilding] = useState(() => editingAddress?.building || '')
   const [street, setStreet] = useState(() => editingAddress?.street || '')
   const [landmark, setLandmark] = useState(() => editingAddress?.landmark || '')
-  const [locality, setLocality] = useState(() => editingAddress?.locality || defaultZone?.name || '')
+  const [locality, setLocality] = useState(() => editingAddress?.locality || '')
   const [city, setCity] = useState(() => ((editingAddress as Record<string, unknown> | null)?.city as string) || defaultZone?.city || 'Kolkata')
   const [stateName, setStateName] = useState(() => ((editingAddress as Record<string, unknown> | null)?.state as string) || defaultZone?.state || 'West Bengal')
-  const [pin, setPin] = useState(() => editingAddress?.pin || defaultZone?.pin || '')
+  const [pin, setPin] = useState(() => editingAddress?.pin || '')
   const [receiverName, setReceiverName] = useState(() => ((editingAddress as Record<string, unknown> | null)?.receiver_name as string) || customerProfile.fullName || '')
   const [receiverPhone, setReceiverPhone] = useState(() => ((editingAddress as Record<string, unknown> | null)?.receiver_phone as string) || customerProfile.mobile.replace(/^\+91/, '') || '')
   const [instructions, setInstructions] = useState(() => editingAddress?.instructions || '')
@@ -81,6 +86,7 @@ export default function AddressFormModal({
   const [formError, setFormError] = useState('')
 
   const gpsRequest = useRef(0)
+  const suggested = useRef<{ street?: string; locality?: string }>({})
   const modalRef = useRef<HTMLDivElement>(null)
 
   // Escape key handler
@@ -117,9 +123,14 @@ export default function AddressFormModal({
     }
     return false
   }, [matchedZone, latitude, longitude])
+  const approvedLocalities = localities.filter(l => l.zoneId === matchedZone?.id && l.active && !l.archived)
 
   const handleMapSelect = (lat: number, lng: number) => {
     gpsRequest.current++
+    const previous = suggested.current
+    setStreet(value => value === previous.street ? '' : value)
+    setLocality(value => value === previous.locality ? '' : value)
+    suggested.current = {}
     setGpsStatus('idle')
     setGpsError('')
     setLatitude(lat)
@@ -127,9 +138,10 @@ export default function AddressFormModal({
     const matches = activeZones.filter(z => isPointInGeoJsonPolygon(lat, lng, z.boundaryGeometry))
     const zone = matches.find(z => z.id === areaId) ?? (matches.length === 1 ? matches[0] : undefined)
     if (zone) {
+      if (zone.id !== areaId) setApprovedLocalityId('')
       setAreaId(zone.id)
-      setPin(zone.pin)
-      setLocality(zone.name)
+      const pins = supportedPins(zone)
+      setPin(previous => pins.includes(previous) ? previous : pins.length === 1 ? pins[0] : '')
     }
   }
 
@@ -185,9 +197,8 @@ export default function AddressFormModal({
 
     setSaving(true)
     try {
-      const matchedLoc = localities.find(
-        l => l.zoneId === matchedZone?.id && l.name.toLowerCase() === locality.trim().toLowerCase()
-      )
+      const matchedLoc = approvedLocalities.find(l => l.id === approvedLocalityId) ??
+        (approvedLocalities.length === 1 ? approvedLocalities[0] : undefined)
       const payload = {
         id: editingAddress?.id,
         label,
@@ -257,6 +268,15 @@ export default function AddressFormModal({
                 selectedLat={latitude}
                 selectedLng={longitude}
                 onSelectLocation={handleMapSelect}
+                onPostalAddress={address => {
+                  const previous = suggested.current
+                  if (address.road) setStreet(value => !value || value === previous.street ? address.road! : value)
+                  if (address.locality) setLocality(value => !value || value === previous.locality ? address.locality! : value)
+                  if (address.municipality) setCity(value => value || address.municipality!)
+                  if (address.state) setStateName(value => value || address.state!)
+                  if (address.landmark) setLandmark(value => value || address.landmark!)
+                  suggested.current = { street: address.road, locality: address.locality }
+                }}
                 boundaries={
                   matchedZone?.boundaryGeometry
                     ? [{ id: matchedZone.id, name: matchedZone.name, polygon: matchedZone.boundaryGeometry, active: matchedZone.active }]
@@ -300,7 +320,7 @@ export default function AddressFormModal({
                 </div>
                 {isServiceable ? (
                   <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
-                    <CheckCircle2 className="h-3 w-3" /> Serviceable
+                    <CheckCircle2 className="h-3 w-3" /> {<LocalizedText>{"Serviceable"}</LocalizedText>}
                   </span>
                 ) : (
                   <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-rose-50 px-2 py-0.5 text-[11px] font-semibold text-rose-700">
@@ -440,17 +460,19 @@ export default function AddressFormModal({
                     const zone = activeZones.find(z => z.id === event.target.value)
                     if (!zone) return
                     setAreaId(zone.id)
-                    setPin(zone.pin)
-                    setLocality(zone.name)
                   }}>
                   <option value="" disabled>Select area</option>
                   {activeZones.map(zone => <option value={zone.id} key={zone.id}>{zone.name} · {zone.pin}</option>)}
                 </select>
               </label>
-              {matchedZone && <label className="block text-xs">Locality
-                <select className="block w-full rounded border p-2" value={locality} onChange={e => setLocality(e.target.value)}>
-                  <option value={matchedZone.name}>{matchedZone.name}</option>
-                  {localities.filter(l => l.active && !l.archived && l.zoneId === matchedZone.id).map(l => <option key={l.id}>{l.name}</option>)}
+              <label className="block text-xs">Postal locality
+                <input className="block w-full rounded border p-2" value={locality} onChange={e => setLocality(e.target.value)} />
+              </label>
+              {matchedZone?.coverage === 'localities' && approvedLocalities.length > 1 && <label className="block text-xs">
+                Approved delivery locality
+                <select className="block w-full rounded border p-2" value={approvedLocalityId} onChange={e => setApprovedLocalityId(e.target.value)}>
+                  <option value="">Select locality</option>
+                  {approvedLocalities.map(l => <option key={l.id} value={l.id}>{l.name}</option>)}
                 </select>
               </label>}
 
@@ -509,7 +531,7 @@ export default function AddressFormModal({
                 </div>
                 <div>
                   <label htmlFor="addr-receiver-phone" className="mb-0.5 block text-[11px] font-medium text-slate-600">
-                    Phone number
+                    {<LocalizedText>{"Phone number"}</LocalizedText>}
                   </label>
                   <input
                     id="addr-receiver-phone"

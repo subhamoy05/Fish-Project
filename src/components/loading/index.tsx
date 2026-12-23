@@ -1,6 +1,9 @@
+'use client'
+
 import Image from 'next/image'
 import { MapPin, Package, ShieldCheck, ShoppingBasket } from 'lucide-react'
 import type { ReactNode } from 'react'
+import { Text, useLanguage } from '@/lib/i18n'
 
 function Tide({ value }: { value?: number }) {
   return (
@@ -19,69 +22,28 @@ function Tide({ value }: { value?: number }) {
 export function BrandLoader() {
   return (
     <div className="rf-brand" role="status">
-      <svg viewBox="0 0 160 160" aria-hidden="true">
-        <g fill="none" stroke="currentColor" strokeWidth="1.5">
-          {[0, 1, 2].map((i) => (
-            <circle
-              className="rf-ring"
-              key={i}
-              cx="80"
-              cy="80"
-              r="69"
-              style={{ animationDelay: -i * 0.94 + 's' }}
-            />
-          ))}
-          {[116, 127, 111, 121].map((x, i) => (
-            <circle
-              className="rf-bubble"
-              key={i}
-              cx={x}
-              cy="74"
-              r={2 + (i % 3)}
-              style={{ animationDelay: -i * 0.54 + 's' }}
-            />
-          ))}
-        </g>
-        <g className="rf-fish" fill="currentColor">
-          <path
-            fill="#52b7e9"
-            d="M66 68Q70 54 87 54L93 66M79 94L72 107Q88 105 92 93"
-          />
-          <path
-            className="rf-tail"
-            d="M57 80Q46 67 30 65Q41 80 30 96Q48 92 57 80"
-          />
-          <path d="M49 80Q83 40 121 79Q88 119 49 80" />
-          <path fill="#92dbfb" d="M55 84Q87 98 117 83Q88 112 55 84" />
-          <path fill="#003b73" d="M86 81Q79 82 71 76Q73 87 86 81" />
-          <path
-            d="M97 70Q89 80 97 89"
-            stroke="white"
-            strokeWidth="2"
-            fill="none"
-            strokeLinecap="round"
-          />
-          <circle cx="106" cy="76" r="4" fill="white" />
-          <circle cx="107" cy="76" r="2" fill="#003b73" />
-        </g>
-      </svg>
-      <Image unoptimized src="/rojfresh.svg" width={180} height={48} alt="RojFresh" />
-      <span>Bringing freshness to your doorstep.</span>
+      <div className="rf-brand-mark">
+        <Image unoptimized src="/rojfresh.svg" width={180} height={48} alt="RojFresh" />
+        <span className="rf-ripple" aria-hidden="true" />
+      </div>
+      <span><Text>Freshness is on its way.</Text></span>
       <Tide />
     </div>
   )
 }
 
 export function PageLoader() {
+  const { t } = useLanguage()
   return (
-    <span role="status" aria-label="Loading RojFresh page" className="rf-page">
+    <span role="status" aria-label={t('Loading RojFresh page')} className="rf-page">
       <Tide />
     </span>
   )
 }
 export function ButtonLoader({ label = 'Working' }: { label?: string }) {
+  const { t } = useLanguage()
   return (
-    <span className="rf-dots" role="status" aria-label={label}>
+    <span className="rf-dots" role="status" aria-label={t(label)}>
       <i />
       <i />
       <i />
@@ -125,7 +87,7 @@ export function CartLoader() {
   return (
     <div role="status" className="rf-state">
       <ShoppingBasket className="rf-basket" />
-      Checking your cart
+      <Text>Checking your cart</Text>
     </div>
   )
 }
@@ -133,7 +95,7 @@ export function CheckoutLoader() {
   return (
     <div role="status" className="rf-state">
       <Package className="rf-box" />
-      Preparing checkout
+      <Text>Preparing checkout</Text>
     </div>
   )
 }
@@ -147,7 +109,7 @@ export function LocationLoader() {
 export function AuthLoader() {
   return (
     <span className="rf-auth" role="status">
-      Connecting to Google
+      <Text>Connecting to Google</Text>
       <Tide />
     </span>
   )
@@ -156,7 +118,7 @@ export function PaymentLoader() {
   return (
     <span className="rf-payment" role="status">
       <ShieldCheck size={18} />
-      Submitting payment details
+      <Text>Submitting payment details</Text>
       <Tide />
     </span>
   )
@@ -180,7 +142,7 @@ export function DeliveryLoader({ placing = false }: { placing?: boolean }) {
         <rect x="5" y="4" width="12" height="10" rx="2" />
         <path d="M11 4V8" />
       </svg>
-      {placing ? 'Placing order' : 'Checking delivery status'}
+      <Text>{placing ? 'Placing order' : 'Checking delivery status'}</Text>
     </span>
   )
 }
@@ -188,38 +150,44 @@ function bars(count: number) {
   return Array.from({ length: count }, (_, i) => <i key={i} />)
 }
 export function ProductSkeleton({ count = 4 }: { count?: number }) {
+  const { t } = useLanguage()
   return (
     <>
       {Array.from({ length: count }, (_, i) => (
         <div
           key={i}
-          className="rf-card"
+          className="rf-product-placeholder"
           role={i === 0 ? 'status' : undefined}
-          aria-label={i === 0 ? 'Loading products' : undefined}
+          aria-label={i === 0 ? t('Loading products') : undefined}
         >
-          {bars(4)}
+          <div className="rf-product-image" />
+          <div className="rf-product-copy">
+            <i /><i /><div><i /><i /></div><i />
+          </div>
         </div>
       ))}
     </>
   )
 }
 export function CategorySkeleton() {
+  const { t } = useLanguage()
   return (
     <div
       className="rf-categories"
       role="status"
-      aria-label="Loading categories"
+      aria-label={t('Loading categories')}
     >
-      {bars(8)}
+      {Array.from({ length: 7 }, (_, i) => <span key={i}><i /><i /></span>)}
     </div>
   )
 }
 export function DashboardSkeleton({ orders = false }: { orders?: boolean }) {
+  const { t } = useLanguage()
   return (
     <div
       className="rf-dashboard"
       role="status"
-      aria-label={orders ? 'Loading orders' : 'Loading dashboard'}
+      aria-label={t(orders ? 'Loading orders' : 'Loading dashboard')}
     >
       {orders ? (
         Array.from({ length: 3 }, (_, i) => (

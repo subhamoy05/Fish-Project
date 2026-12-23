@@ -1,4 +1,5 @@
 'use client'
+import { Text as LocalizedText } from '@/lib/i18n'
 
 import { timedFetch } from '@/lib/timed-fetch'
 import { BusyLabel } from '@/components/loading'
@@ -226,7 +227,7 @@ export function CancelOrderModal({
                     className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#0D6EFD] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#0B5ED7]"
                   >
                     <ShoppingBag className="h-4 w-4" />
-                    Continue Shopping
+                    {<LocalizedText>{"Continue Shopping"}</LocalizedText>}
                   </Link>
                 </div>
               </div>

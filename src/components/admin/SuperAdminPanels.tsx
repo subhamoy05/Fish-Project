@@ -1,4 +1,5 @@
 'use client'
+import { Text as LocalizedText } from '@/lib/i18n'
 
 import { BusyLabel, DashboardSkeleton } from '@/components/loading'
 import { useCallback, useEffect, useState } from 'react'
@@ -116,7 +117,7 @@ export function StaffPanel({
             <h3>Create Staff Account</h3>
             <div className="ops-form-grid">
               <label className="field">
-                Full Name *
+                {<LocalizedText>{"Full Name *"}</LocalizedText>}
                 <input required value={fullName} onChange={e => setFullName(e.target.value)} />
               </label>
               <label className="field">
@@ -140,10 +141,10 @@ export function StaffPanel({
             </div>
             <div className="form-actions">
               <button type="button" className="btn secondary" onClick={() => setCreating(false)}>
-                Cancel
+                {<LocalizedText>{"Cancel"}</LocalizedText>}
               </button>
               <button type="submit" disabled={!!changing} className="btn primary">
-                <Plus size={15} /> <BusyLabel busy={changing === "create"}>Create Account</BusyLabel>
+                <Plus size={15} /> <BusyLabel busy={changing === "create"}>{<LocalizedText>{"Create Account"}</LocalizedText>}</BusyLabel>
               </button>
             </div>
           </form>
@@ -477,7 +478,7 @@ export function SystemHealthPanel({ supabase }: { supabase: SupabaseClient }) {
               <thead>
                 <tr>
                   <th>Table</th>
-                  <th>Status</th>
+                  <th>{<LocalizedText>{"Status"}</LocalizedText>}</th>
                   <th>Row Count</th>
                   <th>Notes</th>
                 </tr>
@@ -564,7 +565,7 @@ export function AnalyticsSuppliersPanel({
           {error}
         </p>
       )}
-      {!data && (!error ? <DashboardSkeleton /> : <button onClick={() => void load()}>Retry</button>)}
+      {!data && (!error ? <DashboardSkeleton /> : <button onClick={() => void load()}>{<LocalizedText>{"Retry"}</LocalizedText>}</button>)}
       {data?.customerAnalytics && (
         <section className="form-card">
           <h2>Customer Retention &amp; Growth Analytics</h2>

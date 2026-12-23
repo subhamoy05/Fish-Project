@@ -1,4 +1,5 @@
 'use client'
+import { Text as LocalizedText } from '@/lib/i18n'
 
 import { BusyLabel, ButtonLoader, DashboardSkeleton } from '@/components/loading'
 import { useCallback, useEffect, useState } from 'react'
@@ -196,7 +197,7 @@ export function ComboPacksPanel({
                     setEditing({ ...editing, items: editing.items.filter((_, i) => i !== idx) })
                   }
                 >
-                  Remove
+                  {<LocalizedText>{"Remove"}</LocalizedText>}
                 </button>
               </div>
             ))}
@@ -227,7 +228,7 @@ export function ComboPacksPanel({
           </label>
           <div className="form-actions">
             <button type="button" className="btn secondary" onClick={() => setEditing(null)}>
-              Cancel
+              {<LocalizedText>{"Cancel"}</LocalizedText>}
             </button>
             <button type="submit" className="btn primary" disabled={saving}>
               <BusyLabel busy={saving}>Save Combo</BusyLabel>
@@ -245,7 +246,7 @@ export function ComboPacksPanel({
                 <th>Combo Name</th>
                 <th>Items</th>
                 <th>Price</th>
-                <th>Status</th>
+                <th>{<LocalizedText>{"Status"}</LocalizedText>}</th>
                 <th>Actions</th>
               </tr>
             </thead>

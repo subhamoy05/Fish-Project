@@ -1,4 +1,5 @@
 'use client'
+import { Text as LocalizedText } from '@/lib/i18n'
 
 import Image from 'next/image'
 
@@ -272,13 +273,13 @@ export function AdminDashboard({ supabase, section, role, onLogout }: DashboardP
 
         {data?.pendingMigrations?.length ? (
           <div className="notice" role="status" style={{ marginBottom: 16 }}>
-            <strong>Pending Database Migration:</strong> Apply{' '}
+            <strong>Pending Database Migration:</strong> {<LocalizedText>{"Apply"}</LocalizedText>}{' '}
             <code>{data.pendingMigrations.join(', ')}</code> in Supabase SQL Editor to enable coupons, reviews, refunds, and notifications tables.
           </div>
         ) : null}
 
         {!loading && !data ? (
-          <button className="btn secondary" onClick={() => void load()}>Retry</button>
+          <button className="btn secondary" onClick={() => void load()}>{<LocalizedText>{"Retry"}</LocalizedText>}</button>
         ) : !data ? (
           <DashboardSkeleton />
         ) : section === 'overview' ? (
@@ -328,10 +329,10 @@ export function AdminDashboard({ supabase, section, role, onLogout }: DashboardP
                     <thead>
                       <tr>
                         <th>Reference</th>
-                        <th>Delivery</th>
-                        <th>Status</th>
-                        <th>Payment</th>
-                        <th>Total</th>
+                        <th>{<LocalizedText>{"Delivery"}</LocalizedText>}</th>
+                        <th>{<LocalizedText>{"Status"}</LocalizedText>}</th>
+                        <th>{<LocalizedText>{"Payment"}</LocalizedText>}</th>
+                        <th>{<LocalizedText>{"Total"}</LocalizedText>}</th>
                       </tr>
                     </thead>
                     <tbody>

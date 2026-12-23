@@ -1,4 +1,5 @@
 'use client'
+import { Text as LocalizedText } from '@/lib/i18n'
 
 import { StoreImage } from '@/components/shared/StoreImage'
 import { timedFetch } from '@/lib/timed-fetch'
@@ -484,7 +485,7 @@ export function CustomerAuthFlow({
                     setError('')
                   }}
                 >
-                  Sign In
+                  {<LocalizedText>{"Sign In"}</LocalizedText>}
                 </button>
                 <button
                   type="button"
@@ -494,14 +495,14 @@ export function CustomerAuthFlow({
                     setError('')
                   }}
                 >
-                  Register
+                  {<LocalizedText>{"Register"}</LocalizedText>}
                 </button>
               </div>
 
               {emailMode === 'signup' && (
                 <>
                   <label className="field">
-                    Full Name *
+                    {<LocalizedText>{"Full Name *"}</LocalizedText>}
                     <input
                       required
                       autoComplete="name"
@@ -570,7 +571,7 @@ export function CustomerAuthFlow({
                     onChange={e => setTermsAccepted(e.target.checked)}
                   />
                   <span>
-                    I agree to the RojFresh <a className="underline" href="/policies/terms" target="_blank" rel="noopener noreferrer">Terms and Conditions</a> and <a className="underline" href="/policies/privacy" target="_blank" rel="noopener noreferrer">Privacy Policy</a>.
+                    I agree to the RojFresh <a className="underline" href="/policies/terms" target="_blank" rel="noopener noreferrer">{<LocalizedText>{"Terms and Conditions"}</LocalizedText>}</a> and <a className="underline" href="/policies/privacy" target="_blank" rel="noopener noreferrer">{<LocalizedText>{"Privacy Policy"}</LocalizedText>}</a>.
                   </span>
                 </label>
               )}
@@ -586,7 +587,7 @@ export function CustomerAuthFlow({
                       setNotice('')
                     }}
                   >
-                    Forgot password?
+                    {<LocalizedText>{"Forgot password?"}</LocalizedText>}
                   </button>
                 </div>
               )}
@@ -607,7 +608,7 @@ export function CustomerAuthFlow({
                   disabled={busy}
                   onClick={handleResendVerification}
                 >
-                  <RefreshCw size={15} /> Resend Verification Email
+                  <RefreshCw size={15} /> {<LocalizedText>{"Resend Verification Email"}</LocalizedText>}
                 </button>
               )}
             </form>
@@ -629,7 +630,7 @@ export function CustomerAuthFlow({
             transition={transition}
           >
             <label className="field">
-              Registered Email Address
+              {<LocalizedText>{"Registered Email Address"}</LocalizedText>}
               <input
                 required
                 type="email"
@@ -687,7 +688,7 @@ export function CustomerAuthFlow({
             </div>
 
             <label className="field">
-              Full Name *
+              {<LocalizedText>{"Full Name *"}</LocalizedText>}
               <input
                 required
                 autoComplete="name"
@@ -772,12 +773,12 @@ export function CustomerAuthFlow({
                 onChange={e => setTermsAccepted(e.target.checked)}
               />
               <span>
-                I accept the RojFresh <a className="underline" href="/policies/terms" target="_blank" rel="noopener noreferrer">Terms and Conditions</a> and <a className="underline" href="/policies/privacy" target="_blank" rel="noopener noreferrer">Privacy Policy</a>.
+                I accept the RojFresh <a className="underline" href="/policies/terms" target="_blank" rel="noopener noreferrer">{<LocalizedText>{"Terms and Conditions"}</LocalizedText>}</a> and <a className="underline" href="/policies/privacy" target="_blank" rel="noopener noreferrer">{<LocalizedText>{"Privacy Policy"}</LocalizedText>}</a>.
               </span>
             </label>
 
             <button className="btn primary full auth-submit" disabled={busy || avatarUploading}>
-              <Sparkles size={16} /> <BusyLabel busy={busy}>Save & Continue</BusyLabel>
+              <Sparkles size={16} /> <BusyLabel busy={busy}>{<LocalizedText>{"Save & Continue"}</LocalizedText>}</BusyLabel>
             </button>
           </motion.form>
         )}

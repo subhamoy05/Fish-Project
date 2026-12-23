@@ -6,6 +6,7 @@ import type {
   WebsiteContentConfig,
 } from './platform-types'
 import { BRAND } from './brand'
+import { matchingFishImage } from './fish-images'
 
 export const defaultWebsiteContent: WebsiteContentConfig = {
   announcementPrefix: 'Order Today',
@@ -164,6 +165,11 @@ export function computeEffectivePricePaise(
 
 export function resolveProductImageSrc(imagePath?: string | null, slug?: string) {
   const trimmed = imagePath?.trim()
+  // The launch catalog used a shared pending-photo upload until photos were ready.
+  if (!trimmed || /(?:launch-photo-pending|photo-pending)(?:\.|[/?#]|$)/i.test(trimmed)) {
+    const localPhoto = matchingFishImage(slug)
+    if (localPhoto) return localPhoto
+  }
   if (trimmed) {
     if (trimmed.startsWith('http://') || trimmed.startsWith('https://') || trimmed.startsWith('/')) {
       return trimmed

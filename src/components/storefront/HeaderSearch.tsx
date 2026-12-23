@@ -5,7 +5,7 @@ import type { StorefrontProduct } from '@/features/products/hooks/useStorefrontD
 import { portions } from '@/features/storefront/product-options'
 import { FishSearch } from './FishSearch'
 
-type Category = { id: string; slug: string; nameEn: string }
+type Category = { id: string; slug: string; nameEn: string; nameBn?: string; nameHi?: string }
 
 export function belongsTo(product: StorefrontProduct, category: Category) {
   return product.categoryId === category.id || product.categorySlug === category.slug ||

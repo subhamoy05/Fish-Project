@@ -8,6 +8,7 @@ import { portions } from '@/features/storefront/product-options'
 import { StoreImage } from '@/components/shared/StoreImage'
 import { money } from '@/store'
 import { AnimatedSearchPlaceholder } from './AnimatedSearchPlaceholder'
+import { localized, useLanguage } from '@/lib/i18n'
 
 type Props = {
   value: string
@@ -17,13 +18,14 @@ type Props = {
   onBack?: () => void
   loading: boolean
   owner?: string
-  categories?: {slug: string; nameEn: string}[]
+  categories?: {slug: string; nameEn: string; nameBn?: string; nameHi?: string}[]
   category?: string
   onCategory?: (slug: string) => void
   placeholderItems?: string[]
 }
 
 export function FishSearch({ value, onChange, suggestions, onSubmit, onBack, loading, owner, categories, category, onCategory, placeholderItems }: Props) {
+  const { t, language } = useLanguage()
   const router = useRouter()
   const field = useRef<HTMLInputElement>(null)
   const list = useId()
@@ -34,6 +36,18 @@ export function FishSearch({ value, onChange, suggestions, onSubmit, onBack, loa
   const options = value.trim() ? suggestions.slice(0, 5) : recent
   const expanded = open && !loading && options.length > 0
   const selected = expanded ? options[index] : undefined
+
+  useEffect(() => {
+    if (onBack) return
+    function shortcut(event: KeyboardEvent) {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault()
+        field.current?.focus()
+      }
+    }
+    window.addEventListener('keydown', shortcut)
+    return () => window.removeEventListener('keydown', shortcut)
+  }, [onBack])
 
   useEffect(() => {
     if (selected) document.getElementById(list + '-' + index)?.scrollIntoView({ block: 'nearest' })
@@ -69,7 +83,7 @@ export function FishSearch({ value, onChange, suggestions, onSubmit, onBack, loa
           <AnimatedSearchPlaceholder active={!value} items={placeholderItems} />
           <input className="fish-search-input" id="fish-query" ref={field} type="search"
             autoFocus={!!onBack} autoComplete="off" enterKeyHint="search"
-            aria-label="Search fish by name" placeholder="" value={value}
+            aria-label={t('Search fish by name')} placeholder="" value={value}
             role="combobox" aria-autocomplete="list" aria-expanded={expanded}
             aria-controls={expanded ? list : undefined}
             aria-activedescendant={selected ? list + '-' + index : undefined}
@@ -105,17 +119,18 @@ export function FishSearch({ value, onChange, suggestions, onSubmit, onBack, loa
             onClick={() => { onChange(''); field.current?.focus(); setOpen(false) }}>
             <X size={18} aria-hidden="true" />
           </button>}
+          {!value && !onBack && <kbd className="header-search-shortcut" aria-hidden="true">Ctrl + K</kbd>}
         </div>
         {categories && <select aria-label="Search category" value={category} onChange={event => {
           onCategory?.(event.target.value)
           setIndex(-1)
         }}>
           <option value="">All</option>
-          {categories.map(c => <option key={c.slug} value={c.slug}>{c.nameEn}</option>)}
+          {categories.map(c => <option key={c.slug} value={c.slug}>{localized(language, { en: c.nameEn, hi: c.nameHi, bn: c.nameBn })}</option>)}
         </select>}
       </div>
       {open && !!value.trim() && !expanded && (
-        <div className="fish-options" role="status">{loading ? 'Loading fish…' : 'No matches. Try another English or Bengali name or clear filters.'}</div>
+        <div className="fish-options" role="status">{loading ? t('Loading fish…') : t('No matches. Try another name or clear filters.')}</div>
       )}
       {expanded && (
         <ul className="fish-options" role="listbox" aria-label={value.trim() ? 'Matching fish' : 'Recent searches'} id={list}>
@@ -124,7 +139,7 @@ export function FishSearch({ value, onChange, suggestions, onSubmit, onBack, loa
               onMouseDown={event => event.preventDefault()} onClick={() => submit(option)}>
               {typeof option === 'string' ? <>Recent · {option}</> : <>
                 {option.imagePath && <StoreImage src={option.imagePath} alt="" width={44} height={44}/>}
-                <div>{option.name} {option.bn && <span lang="bn">{option.bn}</span>}
+                <div>{localized(language, { en: option.name, hi: option.hi, bn: option.bn })}
                   <small>{option.price > 0 && money(option.price) + '/kg · '}{portions(option).length ? 'In stock' : 'Unavailable'}</small>
                 </div>
               </>}

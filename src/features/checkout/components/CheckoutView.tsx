@@ -1,3 +1,4 @@
+import { Text as LocalizedText } from '@/lib/i18n'
 import { StoreImage } from '@/components/shared/StoreImage'
 import { timedFetch } from '@/lib/timed-fetch'
 import { BusyLabel, DeliveryLoader } from '@/components/loading'
@@ -109,6 +110,7 @@ export function Checkout({
     house: '',
     building: '',
     street: '',
+    locality: '',
     landmark: '',
     instructions: '',
   })
@@ -156,9 +158,9 @@ export function Checkout({
   const resolved = resolveLiveDestination(deliveryCtx, destination)
   const scheduleResult = computeLiveSchedule(deliveryCtx, time, resolved)
   const day = preferred || scheduleResult.dates[0] || ''
-  const savedPin = savedAddresses.find(a=>a.id===selectedAddressId && a.pin===resolved?.zone.pin)
+  const savedPin = savedAddresses.find(a=>a.id===selectedAddressId && a.service_area_id===resolved?.zone.id)
   const pin = savedPin && isValidCoordinates(savedPin.latitude,savedPin.longitude) ? {...savedPin,gpsAccuracy:null} : destination && 'confirmed' in destination ? destination : null
-  const addressKey = [resolved?.zone.id, resolved?.locality?.id, resolved?.zone.pin, pin?.latitude, pin?.longitude].join('/')
+  const addressKey = [resolved?.zone.id, resolved?.locality?.id, pin?.pin, pin?.latitude, pin?.longitude].join('/')
 
   const rawSubtotal = lines.reduce((sum, l) => sum + lineTotal(l), 0)
   const discountRupees = appliedCoupon ? appliedCoupon.discountPaise / 100 : 0
@@ -170,11 +172,11 @@ export function Checkout({
     address.house,
     address.building,
     address.street,
-    resolved?.area,
+    address.locality || resolved?.area,
     address.landmark,
     resolved?.zone.city,
     resolved?.zone.state,
-    resolved?.zone.pin,
+    pin?.pin,
   ]
     .filter(Boolean)
     .join(', ')
@@ -225,15 +227,15 @@ export function Checkout({
   return (
     <section ref={checkoutTopRef} className="wrap page checkout-page">
       <div className="checkout-intro">
-        <h1>Checkout</h1>
-        <p>Verified order &amp; morning delivery scheduling</p>
+        <h1>{<LocalizedText>{"Checkout"}</LocalizedText>}</h1>
+        <p>{<LocalizedText>{"Verified order & morning delivery scheduling"}</LocalizedText>}</p>
       </div>
       {!lines.length ? (
         <div className="empty">
           <ShoppingBag />
-          <h2>Your cart is empty</h2>
+          <h2>{<LocalizedText>{"Your cart is empty"}</LocalizedText>}</h2>
           <Link to="/shop" className="btn primary">
-            Shop the catch
+            {<LocalizedText>{"Shop the catch"}</LocalizedText>}
           </Link>
         </div>
       ) : (
@@ -241,12 +243,12 @@ export function Checkout({
           <div>
             {!customerUser && (
               <div className="notice" style={{ marginBottom: 14 }}>
-                <strong>Sign in required to place your order</strong>
+                <strong>{<LocalizedText>{"Sign in required to place your order"}</LocalizedText>}</strong>
                 <p style={{ margin: '6px 0 10px' }}>
                   Sign in or create a customer account so your order, invoice, and live delivery updates are saved securely.
                 </p>
                 <button type="button" className="btn primary" onClick={openAuth}>
-                  Sign In / Create Account
+                  {<LocalizedText>{"Sign In / Create Account"}</LocalizedText>}
                 </button>
               </div>
             )}
@@ -385,7 +387,7 @@ export function Checkout({
                       phone: effectiveData.phone.trim(),
                       addressId: selectedAddressId || undefined,
                       address,
-                      latitude: pin?.latitude, longitude: pin?.longitude, gpsAccuracy: pin?.gpsAccuracy, pin: resolved?.zone.pin,
+                      latitude: pin?.latitude, longitude: pin?.longitude, gpsAccuracy: pin?.gpsAccuracy, pin: pin?.pin,
                       serviceAreaId: resolved?.zone.id,
                       localityId: resolved?.locality?.id,
                       localityName: resolved?.area,
@@ -428,9 +430,9 @@ export function Checkout({
                 >
               {step === 0 && (
                 <>
-                  <h2>Customer Details</h2>
+                  <h2>{<LocalizedText>{"Customer Details"}</LocalizedText>}</h2>
                   <label className="field">
-                    <span>Full name <abbr title="required">*</abbr></span>
+                    <span>{<LocalizedText>{"Full name"}</LocalizedText>} <abbr title="required">*</abbr></span>
                     <input
                       name="customer"
                       required
@@ -446,7 +448,7 @@ export function Checkout({
                     {fieldErrors.customer && <span className="field-error" role="alert">{fieldErrors.customer}</span>}
                   </label>
                   <label className="field">
-                    <span>Mobile number <abbr title="required">*</abbr></span>
+                    <span>{<LocalizedText>{"Mobile number"}</LocalizedText>} <abbr title="required">*</abbr></span>
                     <div className={`phone-input-wrap ${fieldErrors.phone ? 'has-error' : ''}`}>
                       <span className="phone-prefix" aria-hidden="true">+91</span>
                       <input
@@ -468,7 +470,7 @@ export function Checkout({
                     {fieldErrors.phone && <span className="field-error" role="alert">{fieldErrors.phone}</span>}
                   </label>
                   <label className="field">
-                    <span>Email address</span>
+                    <span>{<LocalizedText>{"Email address"}</LocalizedText>}</span>
                     <input
                       name="email"
                       type="email"
@@ -493,7 +495,7 @@ export function Checkout({
                     <p className="delivery-destination">
                       <MapPin size={18} />
                       <span>
-                        {resolved.area} · {resolved.zone.pin}
+                        {resolved.area} · {pin?.pin}
                         <small>
                           {resolved.zone.city}, {resolved.zone.state}, {resolved.zone.country}
                         </small>
@@ -514,12 +516,12 @@ export function Checkout({
                   {!available && <p className="notice">{scheduleResult.reason}</p>}
                   {available && (
                     <label className="field">
-                      Delivery date
+                      {<LocalizedText>{"Delivery date"}</LocalizedText>}
                       <select
                         value={scheduleResult.dates.includes(day) ? day : ''}
                         onChange={e => setPreferred(e.target.value)}
                       >
-                        {!scheduleResult.dates.includes(day) && <option value="">Select an available date</option>}
+                        {!scheduleResult.dates.includes(day) && <option value="">{<LocalizedText>{"Select an available date"}</LocalizedText>}</option>}
                         {scheduleResult.dates.map(date => (
                           <option key={date} value={date}>
                             {dateLabel(date)}
@@ -532,10 +534,10 @@ export function Checkout({
               )}
               {step === 1 && (
                 <>
-                      {savedAddresses.filter(a => !resolved || a.pin === resolved.zone.pin).length > 0 && (
+                      {savedAddresses.filter(a => !resolved || a.service_area_id === resolved.zone.id).length > 0 && (
                     <div className="saved-address-picker">
                       <div className="saved-address-header">
-                        <strong>Use a Saved Delivery Address</strong>
+                        <strong>{<LocalizedText>{"Use a Saved Delivery Address"}</LocalizedText>}</strong>
                         {selectedAddressId && (
                           <button
                             type="button"
@@ -546,13 +548,13 @@ export function Checkout({
                               setFieldErrors({})
                             }}
                           >
-                            <Plus size={15} /> Add new address
+                            <Plus size={15} /> {<LocalizedText>{"Add new address"}</LocalizedText>}
                           </button>
                         )}
                       </div>
                       <div className="saved-address-options">
                         {savedAddresses
-                          .filter(a => !resolved || a.pin === resolved.zone.pin)
+                          .filter(a => !resolved || a.service_area_id === resolved.zone.id)
                           .map(addr => (
                             <button
                               key={addr.id}
@@ -583,6 +585,7 @@ export function Checkout({
                         ['house', 'House or flat number *'],
                         ['building', 'Building name (optional)'],
                         ['street', 'Street or road *'],
+                        ['locality', 'Postal locality (optional)'],
                         ['landmark', 'Landmark (optional)'],
                       ] as const
                     ).map(([key, label]) => (
@@ -606,7 +609,7 @@ export function Checkout({
                   )}
                   {!selectedAddressId && (
                   <label className="field">
-                    Delivery instructions (optional)
+                    {<LocalizedText>{"Delivery instructions (optional)"}</LocalizedText>}
                     <textarea
                       rows={2}
                       maxLength={300}
@@ -626,7 +629,7 @@ export function Checkout({
                   {address.instructions && <p>{address.instructions}</p>}
                   {couponsEnabled && (
                     <div className="field" style={{ marginBlock: 12 }}>
-                      <span>Promo / Coupon Code</span>
+                      <span>{<LocalizedText>{"Promo / Coupon Code"}</LocalizedText>}</span>
                       <div style={{ display: 'flex', gap: 8 }}>
                         <input
                           placeholder="Enter coupon code"
@@ -634,14 +637,14 @@ export function Checkout({
                           onChange={e => setCouponInput(e.target.value)}
                         />
                         <button type="button" className="btn secondary" disabled={applying} onClick={() => void applyCoupon()}>
-                          <Tag size={16} /> <BusyLabel busy={applying}>Apply</BusyLabel>
+                          <Tag size={16} /> <BusyLabel busy={applying}>{<LocalizedText>{"Apply"}</LocalizedText>}</BusyLabel>
                         </button>
                       </div>
                       {couponMessage && <small>{couponMessage}</small>}
                     </div>
                   )}
                   <fieldset>
-                    <legend>Payment method</legend>
+                    <legend>{<LocalizedText>{"Payment method"}</LocalizedText>}</legend>
                     {paymentSettings.codEnabled && (
                       <label className="payment-option">
                         <input
@@ -658,7 +661,7 @@ export function Checkout({
                         </span>
                       </label>
                     )}
-                    {!paymentSettings.codEnabled && <p role="alert">Payments are currently unavailable.</p>}
+                    {!paymentSettings.codEnabled && <p role="alert">{<LocalizedText>{"Payments are currently unavailable."}</LocalizedText>}</p>}
                   </fieldset>
                 </>
               )}
@@ -680,7 +683,7 @@ export function Checkout({
                     disabled={pending}
                     onClick={() => goToStep(step - 1)}
                   >
-                    <ArrowLeft size={17} /> Back
+                    <ArrowLeft size={17} /> {<LocalizedText>{"Back"}</LocalizedText>}
                   </button>
                 )}
                 <button
@@ -713,7 +716,7 @@ export function Checkout({
               <span className="summary-accordion-left">
                 <ShoppingBag size={18} aria-hidden="true" />
                 <span>
-                  <strong>Order Summary</strong>
+                  <strong>{<LocalizedText>{"Order Summary"}</LocalizedText>}</strong>
                   <small>{totalItems} {totalItems === 1 ? 'item' : 'items'}</small>
                 </span>
               </span>
@@ -724,12 +727,12 @@ export function Checkout({
             </button>
             <div className={`summary-collapsible ${summaryOpen ? 'is-open' : ''}`}>
               <div className="summary-collapsible-inner">
-                <h2 className="summary-desktop-title">Order Summary</h2>
+                <h2 className="summary-desktop-title">{<LocalizedText>{"Order Summary"}</LocalizedText>}</h2>
                 {available && scheduleResult.dates.includes(day) && <Arrival date={day} window={scheduleResult.window} />}
                 <Items lines={lines} />
                 <dl>
                   <div>
-                    <dt>Subtotal</dt>
+                    <dt>{<LocalizedText>{"Subtotal"}</LocalizedText>}</dt>
                     <dd>{money(rawSubtotal)}</dd>
                   </div>
                   {discountRupees > 0 && (
@@ -739,12 +742,12 @@ export function Checkout({
                     </div>
                   )}
                   <div>
-                    <dt>Delivery</dt>
+                    <dt>{<LocalizedText>{"Delivery"}</LocalizedText>}</dt>
                     <dd>{!resolved ? 'Select location' : fee ? money(fee) : 'Free'}</dd>
                   </div>
                   {savings > 0 && (
                     <div>
-                      <dt>Free delivery savings</dt>
+                      <dt>{<LocalizedText>{"Free delivery savings"}</LocalizedText>}</dt>
                       <dd>{money(savings)}</dd>
                     </div>
                   )}
@@ -909,7 +912,7 @@ export function Confirmation({
         <h1>Sign in to view order {ref}</h1>
         <p>Please sign in with the account that placed this order.</p>
         <button className="btn primary" onClick={openAuth}>
-          Sign In
+          {<LocalizedText>{"Sign In"}</LocalizedText>}
         </button>
       </section>
     )
@@ -926,15 +929,15 @@ export function Confirmation({
   if (error || !order) {
     return (
       <section className="wrap page">
-        <h1>Unable to load order</h1>
-        <button className="btn secondary" onClick={() => void loadOrder()}>Retry</button>
+        <h1>{<LocalizedText>{"Unable to load order"}</LocalizedText>}</h1>
+        <button className="btn secondary" onClick={() => void loadOrder()}>{<LocalizedText>{"Retry"}</LocalizedText>}</button>
         {error && (
           <p className="notice" role="alert">
             {error}
           </p>
         )}
         <Link className="btn primary" to="/shop">
-          Continue shopping
+          {<LocalizedText>{"Continue shopping"}</LocalizedText>}
         </Link>
       </section>
     )
@@ -964,11 +967,11 @@ export function Confirmation({
         <span className="eyebrow">ORDER {effectiveStatus.replaceAll('_', ' ').toUpperCase()}</span>
         <h1>Thanks, {order.customer?.full_name || 'Customer'}!</h1>
         <p>
-          Order reference <strong>{order.reference}</strong>
+          {<LocalizedText>{"Order reference"}</LocalizedText>} <strong>{order.reference}</strong>
         </p>
       </div>
       <div className="summary">
-        <h2>Your Catch</h2>
+        <h2>{<LocalizedText>{"Your Catch"}</LocalizedText>}</h2>
         <Arrival date={order.deliveryDate} />
         <p className="confirmation-address">
           {[
@@ -982,7 +985,7 @@ export function Confirmation({
             .join(' · ') || 'Delivery address unavailable'}
         </p>
         <div className="order-items">
-          {!order.items?.length && <p>Item details unavailable.</p>}
+          {!order.items?.length && <p>{<LocalizedText>{"Item details unavailable."}</LocalizedText>}</p>}
           {(order.items ?? []).map(item => (
             <div key={item.id}>
               <OrderItemImage product={item.product} />
@@ -999,23 +1002,23 @@ export function Confirmation({
         </div>
         <dl>
           <div>
-            <dt>Payment status</dt>
+            <dt>{<LocalizedText>{"Payment status"}</LocalizedText>}</dt>
             <dd>
               {order.payments?.[0]?.provider?.toUpperCase() ?? 'Payment method unavailable'} · {order.paymentStatus}
             </dd>
           </div>
           {order.discountPaise > 0 && (
             <div>
-              <dt>Discount</dt>
+              <dt>{<LocalizedText>{"Discount"}</LocalizedText>}</dt>
               <dd>-{money(order.discountPaise / 100)}</dd>
             </div>
           )}
           <div>
-            <dt>Delivery</dt>
+            <dt>{<LocalizedText>{"Delivery"}</LocalizedText>}</dt>
             <dd>{order.deliveryFeePaise ? money(order.deliveryFeePaise / 100) : 'Free'}</dd>
           </div>
           <div className="grand">
-            <dt>Total</dt>
+            <dt>{<LocalizedText>{"Total"}</LocalizedText>}</dt>
             <dd>{money(order.totalPaise / 100)}</dd>
           </div>
         </dl>
@@ -1028,7 +1031,7 @@ export function Confirmation({
         {effectiveStatus === 'delivered' && <OrderReviews order={order.id} />}
         {tracking && (
           <section className="tracking" aria-label="Order tracking">
-            <h3>Order Status</h3>{effectiveStatus==='out_for_delivery'&&<DeliveryCode reference={order.reference}/>}
+            <h3>{<LocalizedText>{"Order Status"}</LocalizedText>}</h3>{effectiveStatus==='out_for_delivery'&&<DeliveryCode reference={order.reference}/>}
             <OrderTrackingTimeline
               status={effectiveStatus}
               paymentStatus={order.paymentStatus}
@@ -1042,10 +1045,10 @@ export function Confirmation({
             <Truck size={18} /> {tracking ? 'Hide tracking' : 'Track Order'}
           </button>
           <Link className="btn secondary" to="/orders">
-            All My Orders
+            {<LocalizedText>{"All My Orders"}</LocalizedText>}
           </Link>
           <Link className="btn secondary" to="/shop">
-            Continue Shopping
+            {<LocalizedText>{"Continue Shopping"}</LocalizedText>}
           </Link>
           {cancelEligibility.eligible && (
             <button
@@ -1053,7 +1056,7 @@ export function Confirmation({
               onClick={() => setCancelOpen(true)}
               className="btn rounded-xl border border-red-300 bg-white px-4 py-2.5 text-sm font-semibold text-red-600 transition hover:bg-red-50"
             >
-              Cancel Order
+              {<LocalizedText>{"Cancel Order"}</LocalizedText>}
             </button>
           )}
         </div>

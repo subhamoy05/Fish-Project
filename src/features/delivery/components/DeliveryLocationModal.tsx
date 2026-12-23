@@ -7,6 +7,8 @@ import type {
   ServiceAreaRecord,
 } from '@/lib/platform-types'
 import { shiftDate } from '@/delivery'
+import { isValidCoordinates, isPointInGeoJsonPolygon } from '@/lib/map-config'
+import { isPostalPin } from '@/lib/address-resolution'
 
 export type LiveDestination = {
   zoneId: string
@@ -36,6 +38,7 @@ export type ResolvedArea = {
   zone: ServiceAreaRecord
   locality?: DeliveryLocalityRecord
   area: string
+  pin: string
 }
 
 export function resolveLiveDestination(
@@ -43,14 +46,15 @@ export function resolveLiveDestination(
   selection: LocationChoice
 ): ResolvedArea | undefined {
   if (!selection || !('confirmed' in selection) || !selection.confirmed) return undefined
-  const zone = ctx.zones.find(z => z.id === selection.zoneId && z.pin === selection.pin && z.active && !z.archived)
-  if (!zone) return undefined
+  const zone = ctx.zones.find(z => z.id === selection.zoneId && z.active && !z.archived)
+  if (!zone || !isPostalPin(selection.pin) || !isValidCoordinates(selection.latitude, selection.longitude) ||
+    !isPointInGeoJsonPolygon(selection.latitude, selection.longitude!, zone.boundaryGeometry)) return undefined
   const activeLocalities = ctx.localities.filter(l => l.zoneId === zone.id && l.active && !l.archived)
   const locality = selection.localityId
     ? activeLocalities.find(l => l.id === selection.localityId)
     : undefined
   if (zone.coverage === 'localities' && !locality) return undefined
-  return { zone, locality, area: locality?.name ?? zone.name }
+  return { zone, locality, area: zone.name, pin: selection.pin }
 }
 
 export function formatWindowLabel(start = '07:00', end = '11:00') {
@@ -163,7 +167,7 @@ export function HeaderLocationSelector({
       className="location-control delivery-header"
       aria-label={
         resolved
-          ? `Delivering to ${resolved.area} · ${resolved.zone.pin} · Change location`
+          ? `Delivering to ${resolved.area} · ${resolved.pin} · Change location`
           : selection
           ? 'Delivery unavailable · Change location'
           : 'Select Delivery Location'
@@ -178,7 +182,7 @@ export function HeaderLocationSelector({
         <strong className="compact-location">
           {resolved ? resolved.area : selection ? 'Unavailable' : 'Select location'}
         </strong>
-        <small>{resolved ? `${resolved.zone.pin} · Change` : selection ? 'Change location' : ''}</small>
+        <small>{resolved ? `${resolved.pin} · Change` : selection ? 'Change location' : ''}</small>
       </span>
       <ChevronDown size={14} />
     </button>

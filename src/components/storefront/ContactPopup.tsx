@@ -1,4 +1,5 @@
 'use client'
+import { Text as LocalizedText } from '@/lib/i18n'
 
 import { useRef, useState, type RefObject, type FormEvent } from 'react'
 import { Phone, Mail, MessageCircle, MapPin, Headset } from 'lucide-react'
@@ -92,7 +93,7 @@ export default function ContactPopup({ close, trigger, phone, email, whatsapp, l
           {location && <div><MapPin /> <span>Location<small>{location}</small></span></div>}
         </div>
         <form onSubmit={submit} className="contact-form">
-          <label>Full Name<input required maxLength={100} autoComplete="name" value={name} onChange={e => setName(e.target.value)} /></label>
+          <label>{<LocalizedText>{"Full Name"}</LocalizedText>}<input required maxLength={100} autoComplete="name" value={name} onChange={e => setName(e.target.value)} /></label>
           <label>Phone Number<input required type="tel" autoComplete="tel" maxLength={20} value={number} onChange={e => setNumber(e.target.value)} /></label>
           <label>Email Address (optional)<input type="email" autoComplete="email" maxLength={254} value={mail} onChange={e => setMail(e.target.value)} /></label>
           <label>Select Subject<select required value={subject} onChange={e => setSubject(e.target.value)}>

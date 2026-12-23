@@ -1,4 +1,5 @@
 'use client'
+import { Text as LocalizedText } from '@/lib/i18n'
 import { StoreImage } from '@/components/shared/StoreImage'
 import { useState, useEffect, useRef, type FormEvent } from 'react'
 import { Star } from 'lucide-react'
@@ -91,7 +92,7 @@ function Stars({ name, label, value = 0 }: { name: string; label: string; value?
         ))}
         {score > 0 && name !== 'rating' && (
           <button type="button" onClick={() => set(0)}>
-            Clear
+            {<LocalizedText>{"Clear"}</LocalizedText>}
           </button>
         )}
       </div>
@@ -236,7 +237,7 @@ function Purchase({ item, r, done }: { item: Item; r?: Review; done: Done }) {
         <div className="rf-row">
           <h2>{mode}</h2>
           <button disabled={busy} onClick={() => modal.current?.close()}>
-            Close
+            {<LocalizedText>{"Close"}</LocalizedText>}
           </button>
         </div>
         <div className="rf-row">
@@ -314,7 +315,7 @@ function Purchase({ item, r, done }: { item: Item; r?: Review; done: Done }) {
                         warn('')
                       }}
                     >
-                      Remove
+                      {<LocalizedText>{"Remove"}</LocalizedText>}
                     </button>
                   </div>
                 ))}
@@ -524,7 +525,7 @@ function Feed({
       {message && <p role="status">{message}</p>}
       {error ? (
         <p role="alert">
-          {error} <button onClick={() => done('')}>Retry</button>
+          {error} <button onClick={() => done('')}>{<LocalizedText>{"Retry"}</LocalizedText>}</button>
         </p>
       ) : busy && !data ? (
         <div role="status" className="rf-skeleton">
@@ -619,7 +620,7 @@ function Browser({ product }: { product?: string }) {
           <>
             <input type="search" name="q" aria-label="Search reviews" placeholder="Product or review text" />
             <select aria-label="Status" name="status">
-              <option value="">All statuses</option>
+              <option value="">{<LocalizedText>{"All statuses"}</LocalizedText>}</option>
               {['pending', 'published', 'rejected', 'reported'].map((s) => (
                 <option key={s}>{s}</option>
               ))}
@@ -644,7 +645,7 @@ function Browser({ product }: { product?: string }) {
             <input type="checkbox" name="photos" value="yes" /> With photos
           </label>
         ) : (
-          <button>Search</button>
+          <button>{<LocalizedText>{"Search"}</LocalizedText>}</button>
         )}
       </form>
       <Feed key={query} query={query} admin={!product} />

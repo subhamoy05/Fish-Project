@@ -22,10 +22,11 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
   }
 
   const baseUpdates: Record<string, unknown> = {}
-  if (typeof body.nameEn === 'string' || typeof body.nameBn === 'string') {
+  if (typeof body.nameEn === 'string' || typeof body.nameBn === 'string' || typeof body.nameHi === 'string') {
     baseUpdates.name = {
       en: typeof body.nameEn === 'string' ? body.nameEn.trim() : existing.name?.en ?? '',
       bn: typeof body.nameBn === 'string' ? body.nameBn.trim() : existing.name?.bn ?? '',
+      hi: typeof body.nameHi === 'string' ? body.nameHi.trim() : (existing.name as { hi?: string } | null)?.hi ?? '',
     }
   }
   if (typeof body.slug === 'string' && body.slug.trim()) {

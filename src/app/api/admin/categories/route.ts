@@ -16,6 +16,7 @@ export async function POST(request: Request) {
   const body = (await request.json().catch(() => ({}))) as {
     nameEn?: string
     nameBn?: string
+    nameHi?: string
     slug?: string
     description?: string
     imagePath?: string
@@ -37,7 +38,7 @@ export async function POST(request: Request) {
   let insertRes = await auth.admin
     .from('categories')
     .insert({
-      name: { en: nameEn, bn: String(body.nameBn ?? '').trim() },
+      name: { en: nameEn, bn: String(body.nameBn ?? '').trim(), hi: String(body.nameHi ?? '').trim() },
       slug,
       active: body.active !== false,
       description: { en: String(body.description ?? '').trim() },
@@ -51,7 +52,7 @@ export async function POST(request: Request) {
     insertRes = await auth.admin
       .from('categories')
       .insert({
-        name: { en: nameEn, bn: String(body.nameBn ?? '').trim() },
+        name: { en: nameEn, bn: String(body.nameBn ?? '').trim(), hi: String(body.nameHi ?? '').trim() },
         slug,
         active: body.active !== false,
       })

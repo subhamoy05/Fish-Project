@@ -1,8 +1,13 @@
 import type { Metadata } from 'next'
 import { BRAND } from '@/lib/brand'
+import '@fontsource/noto-sans-bengali/bengali-400.css'
+import '@fontsource/noto-sans-bengali/bengali-600.css'
+import '@fontsource/noto-sans-bengali/bengali-700.css'
+import '@fontsource/noto-sans-devanagari/devanagari-400.css'
+import '@fontsource/noto-sans-devanagari/devanagari-600.css'
+import '@fontsource/noto-sans-devanagari/devanagari-700.css'
 import '@/styles/globals.css'
 import '@/styles/loading.css'
-import { GlobalLoader } from '@/components/loading/GlobalLoader'
 import { homeTitle, homeDescription, isPreview, JsonLd, siteUrl } from '@/lib/seo'
 
 const origin = siteUrl()
@@ -41,6 +46,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
     <html lang="en" suppressHydrationWarning>
       <head>
         <meta name="theme-color" content="#F5FAFC" />
+        <script dangerouslySetInnerHTML={{ __html: `(function(){try{var q=new URLSearchParams(location.search).get('lang');var l=q||localStorage.getItem('rojfresh-language');if(l==='en'||l==='hi'||l==='bn')document.documentElement.lang=l}catch(e){}})();` }} />
         <script dangerouslySetInnerHTML={{ __html: `(function(){try{var p=localStorage.getItem('rojfresh-appearance');var d=p==='dark'||(p==='system'&&matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.dataset.appearance=d?'dark':'light';var m=document.querySelector('meta[name="theme-color"]');if(m)m.content=d?'#081D29':'#F5FAFC'}catch(e){}})();` }} />
       </head>
       <body className="antialiased">
@@ -48,7 +54,6 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
           { '@context': 'https://schema.org', '@type': 'Organization', name: BRAND.name, url: origin, logo: new URL('/logo.svg', origin).href },
           { '@context': 'https://schema.org', '@type': 'WebSite', name: BRAND.name, url: origin },
         ]} />}
-        <GlobalLoader />
         {children}
       </body>
     </html>

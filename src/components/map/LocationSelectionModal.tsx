@@ -1,28 +1,18 @@
 'use client'
+import { Text as LocalizedText } from '@/lib/i18n'
 
-import { timedFetch } from '@/lib/timed-fetch'
-import { LocationLoader, BusyLabel } from '@/components/loading'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import dynamic from 'next/dynamic'
-import {
-  AlertCircle,
-  CheckCircle2,
-  LocateFixed,
-  MapPin,
-  Navigation,
-  X,
-} from 'lucide-react'
-import type { DeliveryLocalityRecord, ServiceAreaRecord } from '../../lib/platform-types'
-import { isPin } from '../../delivery'
-import { isPointInGeoJsonPolygon, isValidCoordinates, type GeoJsonPolygon } from '../../lib/map-config'
+import { AlertCircle, CheckCircle2, MapPin, Navigation, X } from 'lucide-react'
+import { timedFetch } from '@/lib/timed-fetch'
+import { LocationLoader, BusyLabel } from '@/components/loading'
+import type { DeliveryLocalityRecord, ServiceAreaRecord } from '@/lib/platform-types'
+import { isValidCoordinates, isValidPolygon, nearAreaBoundary, matchingDeliveryZones } from '@/lib/map-config'
+import { isPostalPin, supportedPins } from '@/lib/address-resolution'
 
 const CustomerLocationMap = dynamic(() => import('./CustomerLocationMap'), {
   ssr: false,
-  loading: () => (
-    <div className="flex h-44 sm:h-48 w-full items-center justify-center rounded-xl border border-slate-200 bg-slate-50">
-      <LocationLoader />
-    </div>
-  ),
+  loading: () => <div className="location-map-skeleton"><LocationLoader /></div>,
 })
 
 export type ConfirmedMapLocation = {
@@ -46,440 +36,186 @@ export type LocationSelectionModalProps = {
   onConfirm: (location: ConfirmedMapLocation) => void
 }
 
-type GpsState = {
-  status: 'idle' | 'loading' | 'success' | 'error'
-  error?: string
-  lat?: number
-  lng?: number
-  accuracy?: number
-}
+type GpsState = { status: 'idle' | 'loading' | 'success' | 'error'; lat?: number; lng?: number; accuracy?: number; message?: string }
 
-export default function LocationSelectionModal({
-  open,
-  onClose,
-  zones,
-  localities,
-  initialLocation,
-  onConfirm,
-}: LocationSelectionModalProps) {
-  const activeZones = useMemo(
-    () => zones.filter(z => z.active && !z.archived),
-    [zones]
+export default function LocationSelectionModal({ open, onClose, zones, localities, initialLocation, onConfirm }: LocationSelectionModalProps) {
+  const [point, setPoint] = useState<{ lat: number; lng: number } | null>(
+    isValidCoordinates(initialLocation?.latitude, initialLocation?.longitude)
+      ? { lat: initialLocation!.latitude!, lng: initialLocation!.longitude! } : null
   )
-
-  const [pin, setPin] = useState(initialLocation?.pin || '')
-  const [selectedZoneId, setSelectedZoneId] = useState(initialLocation?.zoneId || '')
-  const [selectedLocalityId, setSelectedLocalityId] = useState(initialLocation?.localityId || '')
-  const [selectedLat, setSelectedLat] = useState<number | null>(initialLocation?.latitude ?? null)
-  const [selectedLng, setSelectedLng] = useState<number | null>(initialLocation?.longitude ?? null)
-  const [mapOpen, setMapOpen] = useState(false)
-  const gpsRequest = useRef(0)
+  const [preferred, setPreferred] = useState(initialLocation?.zoneId || '')
+  const [localityId, setLocalityId] = useState(initialLocation?.localityId || '')
+  const [pinChoice, setPinChoice] = useState({ zoneId: initialLocation?.zoneId || '', pin: initialLocation?.pin || '' })
+  const [address, setAddress] = useState('')
   const [gps, setGps] = useState<GpsState>({ status: 'idle' })
-  const [unsupportedPin, setUnsupportedPin] = useState<string | null>(null)
-  const [showAvailableAreas, setShowAvailableAreas] = useState(false)
   const [checking, setChecking] = useState(false)
-
-  const matchedZone = useMemo(() => {
-    if (selectedZoneId) {
-      return activeZones.find(z => z.id === selectedZoneId)
-    }
-    if (isPin(pin)) {
-      return activeZones.find(z => z.pin === pin.trim())
-    }
-    return undefined
-  }, [activeZones, selectedZoneId, pin])
-
-  const zoneLocalities = useMemo(() => {
-    if (!matchedZone) return []
-    return localities.filter(l => l.zoneId === matchedZone.id && l.active && !l.archived)
-  }, [localities, matchedZone])
-
-  const boundaries = useMemo(() => {
-    return activeZones
-      .filter(z => (z as ServiceAreaRecord & { boundaryGeometry?: GeoJsonPolygon }).boundaryGeometry)
-      .map(z => ({
-        id: z.id,
-        name: z.name,
-        polygon: (z as ServiceAreaRecord & { boundaryGeometry?: GeoJsonPolygon }).boundaryGeometry!,
-        active: z.active,
-      }))
-  }, [activeZones])
-
+  const [moving, setMoving] = useState(false)
+  const [error, setError] = useState('')
+  const [refreshCount, setRefreshCount] = useState(0)
+  const [live, setLive] = useState<{ source: ServiceAreaRecord[]; zones: ServiceAreaRecord[]; localities: DeliveryLocalityRecord[]; failure?: string } | null>(null)
   const dialog = useRef<HTMLDialogElement>(null)
+  const gpsRequest = useRef(0)
+  const submitting = useRef(false)
+  const validation = useRef<AbortController | null>(null)
+  const fresh = live?.source === zones ? live : null
+  const active = useMemo(() => (fresh?.zones ?? []).filter(z => z.active && !z.archived), [fresh])
+  const boundaries = useMemo(() => active.flatMap(z => z.boundaryGeometry
+    ? [{ id: z.id, name: z.name, polygon: z.boundaryGeometry, active: true }] : []), [active])
+  const matches = useMemo(() => point ? matchingDeliveryZones(point.lat, point.lng, active) : [], [active, point])
+  const zone = matches.find(z => z.id === preferred) ?? (matches.length === 1 ? matches[0] : undefined)
+  const pins = zone ? supportedPins(zone) : []
+  const pin = pinChoice.zoneId === zone?.id ? pinChoice.pin : pins.length === 1 ? pins[0] : ''
+  const options = (fresh?.localities ?? localities).filter(l => l.zoneId === zone?.id && l.active && !l.archived)
+  const locality = options.find(l => l.id === localityId) ?? (options.length === 1 ? options[0] : undefined)
+  const configurationMissing = !!fresh && !fresh.failure && !active.some(z => isValidPolygon(z.boundaryGeometry))
+  const reason = !fresh ? 'Loading delivery areas…' : fresh.failure ? fresh.failure
+    : !active.some(z => isValidPolygon(z.boundaryGeometry)) ? 'Delivery boundaries are not configured. Please contact support.'
+    : gps.status === 'loading' ? 'Waiting for your current location.'
+    : moving ? 'Wait for the map to stop moving.' : !point ? 'Move the map or use your current location first.'
+    : !matches.length ? 'Outside the configured delivery area.'
+    : !zone ? 'Choose the delivery area for this boundary.'
+    : zone.coverage === 'localities' && !locality ? 'Choose your locality to continue.' : ''
+  const confirmationReason = reason || (zone && !isPostalPin(pin) ? 'Confirm your six-digit postal PIN code.' : '')
+  const nearBoundary = !!point && active.some(z => isValidPolygon(z.boundaryGeometry) &&
+    nearAreaBoundary(point.lat, point.lng, z.boundaryGeometry, Math.min(200, Math.max(30, gps.accuracy ?? 0))))
+
   useEffect(() => {
-    const element=dialog.current
-    if(open) element?.showModal()
-    return ()=>element?.close()
-  },[open])
+    if (!open) return
+    let request: AbortController | undefined
+    function refresh() {
+      request?.abort()
+      const controller = new AbortController()
+      request = controller
+      void fetch('/api/delivery/validate', { cache: 'no-store', signal: controller.signal })
+        .then(async res => {
+          const data = await res.json()
+          if (!res.ok) {
+            if (!controller.signal.aborted) setLive({ source: zones, zones: [], localities: [], failure: data.error || 'Delivery areas are unavailable. Please try again.' })
+            return
+          }
+          if (!Array.isArray(data.zones) || !Array.isArray(data.localities)) throw Error()
+          if (!controller.signal.aborted) setLive({ source: zones, zones: data.zones, localities: data.localities })
+        }).catch(() => {
+          if (!controller.signal.aborted) setLive({ source: zones, zones: [], localities: [], failure: 'Unable to load delivery areas. Please check your connection and try again.' })
+        })
+    }
+    refresh()
+    window.addEventListener('focus', refresh)
+    return () => { request?.abort(); window.removeEventListener('focus', refresh) }
+  }, [open, zones, refreshCount])
+
+  useEffect(() => {
+    const el = dialog.current
+    const requests = gpsRequest
+    if (open && el && !el.open) el.showModal()
+    return () => { el?.close(); requests.current++; validation.current?.abort() }
+  }, [open])
 
   if (!open) return null
 
-  const handleQuickSelectZone = (zone: ServiceAreaRecord) => {
-    setUnsupportedPin(null)
-    setSelectedZoneId(zone.id)
-    setPin(zone.pin)
-    const locs = localities.filter(l => l.zoneId === zone.id && l.active && !l.archived)
-    setSelectedLocalityId(locs.length === 1 ? locs[0].id : '')
-
+  function select(lat: number, lng: number) {
+    gpsRequest.current++
+    setPoint(previous => previous?.lat === lat && previous.lng === lng ? previous : { lat, lng })
+    setAddress('')
+    setError('')
+    if (gps.status === 'loading') setGps({ status: 'idle' })
   }
-
-  const selectPoint = (lat: number, lng: number) => {
-    setSelectedLat(lat)
-    setSelectedLng(lng)
-    const matches = activeZones.filter(z => isPointInGeoJsonPolygon(lat, lng, z.boundaryGeometry))
-    const zone = matches.find(z => z.id === selectedZoneId) ?? (matches.length === 1 ? matches[0] : undefined)
-    if (zone) {
-      setSelectedZoneId(zone.id)
-      setPin(zone.pin)
-      const locs = localities.filter(l => l.zoneId === zone.id && l.active && !l.archived)
-      setSelectedLocalityId(locs.length === 1 ? locs[0].id : '')
-      setUnsupportedPin(null)
-    }
-  }
-
-  const handlePinChange = (value: string) => {
-    const cleaned = value.replace(/\D/g, '').slice(0, 6)
-    setPin(cleaned)
-    setUnsupportedPin(null)
-
-    if (cleaned.length === 6) {
-      const found = activeZones.find(z => z.pin === cleaned)
-      if (found) {
-        setSelectedZoneId(found.id)
-        const locs = localities.filter(l => l.zoneId === found.id && l.active && !l.archived)
-        setSelectedLocalityId(locs.length === 1 ? locs[0].id : '')
-
-      } else {
-        setSelectedZoneId('')
-        setSelectedLocalityId('')
-        setUnsupportedPin(cleaned)
-
-      }
-    } else {
-      setSelectedZoneId('')
-      setSelectedLocalityId('')
-    }
-  }
-
-  const handleUseCurrentLocation = () => {
-    if (typeof window === 'undefined' || !('geolocation' in navigator)) {
-      setGps({
-        status: 'error',
-        error: 'Geolocation is not supported by your browser. Please select your pin on the map.',
-      })
+  function locate() {
+    if (!navigator.geolocation || !window.isSecureContext) {
+      setGps({ status: 'error', message: 'GPS requires a supported browser and secure connection. Move the map manually.' })
       return
     }
-
-    if (!window.isSecureContext) {
-      setGps({
-        status: 'error',
-        error: 'GPS location requires a secure HTTPS connection. Please place the pin manually on the map.',
-      })
-      return
-    }
-
-    setGps({ status: 'loading' })
-
     const request = ++gpsRequest.current
-    navigator.geolocation.getCurrentPosition(
-      position => {
-        if (request !== gpsRequest.current) return
-        setMapOpen(true)
-        const lat = Number(position.coords.latitude.toFixed(6))
-        const lng = Number(position.coords.longitude.toFixed(6))
-        const accuracy = Math.round(position.coords.accuracy || 0)
-
-        setGps({
-          status: 'success',
-          lat,
-          lng,
-          accuracy,
-          error:
-            accuracy > 500
-              ? `Low GPS accuracy (~${accuracy}m). Please drag the pin to your exact doorstep.`
-              : undefined,
-        })
-        selectPoint(lat, lng)
-      },
-      err => {
-        if (request !== gpsRequest.current) return
-        let message = 'Unable to retrieve your GPS location. Please place the pin manually.'
-        if (err.code === err.PERMISSION_DENIED) {
-          message =
-            'Location permission was denied. Enable location access in your browser settings or place the pin manually on the map.'
-        } else if (err.code === err.POSITION_UNAVAILABLE) {
-          message = 'GPS signal is unavailable. Please select your location manually on the map.'
-        } else if (err.code === err.TIMEOUT) {
-          message = 'Location request timed out. Please try again or place the pin manually.'
-        }
-        setGps({ status: 'error', error: message })
-      },
-      {
-        enableHighAccuracy: true,
-        timeout: 12000,
-        maximumAge: 0,
-      }
-    )
+    setGps({ status: 'loading' })
+    navigator.geolocation.getCurrentPosition(p => {
+      if (request !== gpsRequest.current) return
+      const lat = +p.coords.latitude.toFixed(6), lng = +p.coords.longitude.toFixed(6)
+      const accuracy = Math.round(p.coords.accuracy)
+      setGps({ status: 'success', lat, lng, accuracy, message: accuracy > 500 ? 'Low GPS accuracy. Adjust the map to your doorstep.' : undefined })
+      setPoint({ lat, lng }); setAddress(''); setError('')
+    }, e => {
+      if (request !== gpsRequest.current) return
+      setGps({ status: 'error', message: e.code === e.PERMISSION_DENIED
+        ? 'Location permission denied. Move the map manually.'
+        : e.code === e.TIMEOUT ? 'Location request timed out. Try again or move the map.'
+        : 'GPS unavailable. Move the map manually.' })
+    }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 })
   }
-
-  const handleConfirm = async () => {
-    if (!matchedZone) {
-      if (isPin(pin)) {
-        setUnsupportedPin(pin)
-      }
-      return
-    }
-
-    const locality = zoneLocalities.find(l => l.id === selectedLocalityId)
-    if (matchedZone.coverage === 'localities' && !locality) {
-      return
-    }
-
-    if (!isValidCoordinates(selectedLat, selectedLng)) return
-    setChecking(true)
+  async function confirm() {
+    if (submitting.current || confirmationReason || !point || !zone) return
+    submitting.current = true
+    setChecking(true); setError('')
+    const controller = new AbortController()
+    validation.current = controller
     try {
-      const response = await timedFetch('/api/delivery/validate', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ zoneId: matchedZone.id, pin, localityId: selectedLocalityId, latitude: selectedLat, longitude: selectedLng }),
+      const res = await timedFetch('/api/delivery/validate', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: controller.signal,
+        body: JSON.stringify({ zoneId: zone.id, pin, localityId: locality?.id, latitude: point.lat, longitude: point.lng }),
       })
-      const result = await response.json()
-      if (response.ok && result.eligible === false) {
-        setUnsupportedPin(pin)
-        return
-      }
-      if (!response.ok || !result.eligible) throw new Error(result.reason || 'Unable to confirm location.')
-    } catch (error) {
-      setGps({status: 'error', error: error instanceof Error ? error.message : 'Unable to confirm location.'})
-      return
-    } finally {
-      setChecking(false)
-    }
-    onConfirm({
-      zoneId: matchedZone.id,
-      localityId: locality?.id,
-      pin: matchedZone.pin,
-      area: locality?.name ?? matchedZone.name,
-      latitude: selectedLat,
-      longitude: selectedLng,
-      gpsAccuracy: gps.accuracy ?? null,
-      confirmed: true,
-      validatedAt: new Date().toISOString(),
-    })
+      const result = await res.json()
+      if (controller.signal.aborted) return
+      if (!res.ok || !result.eligible) { setError(result.reason || 'This location could not be confirmed.'); return }
+      if (result.zoneId && result.zoneId !== zone.id) { setError('Delivery boundaries changed. Reopen the selector to confirm the updated area.'); return }
+      onConfirm({ zoneId: zone.id, localityId: locality?.id, pin, area: zone.name,
+        latitude: point.lat, longitude: point.lng, gpsAccuracy: gps.accuracy ?? null,
+        confirmed: true, validatedAt: new Date().toISOString() })
+      onClose()
+    } catch {
+      if (!controller.signal.aborted) setError('Unable to confirm location. Check your connection and try again.')
+    } finally { submitting.current = false; setChecking(false) }
   }
-
-  return (
-    <dialog ref={dialog} onCancel={onClose}
-      className="delivery-map-dialog m-0 h-dvh max-h-none w-screen max-w-none border-0 fixed inset-0 z-50 flex items-center justify-center bg-slate-950/45 backdrop-blur-sm p-3 sm:p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="location-modal-title"
-    >
-      <div className="relative flex max-h-[90dvh] w-full max-w-[470px] flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-2xl shadow-slate-950/20">
-        {/* Header */}
-        <div className="shrink-0 flex items-start justify-between gap-3 border-b border-slate-100 px-4 py-3.5 sm:px-5">
-          <div className="min-w-0">
-            <div className="flex items-center gap-1.5 text-teal-700">
-              <MapPin className="h-4 w-4 shrink-0" />
-              <h2 id="location-modal-title" className="text-[15px] font-bold tracking-tight text-slate-900">
-                Select Delivery Location
-              </h2>
-            </div>
-            <p className="mt-0.5 text-xs text-slate-500">
-              Pin your doorstep to confirm fresh fish delivery coverage.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close location selector"
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-
-        {/* Body */}
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3.5 sm:px-5 space-y-3">
-          {unsupportedPin ? (
-            <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-4 text-center space-y-2.5">
-              <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-full bg-amber-100 text-amber-700">
-                <MapPin className="h-5 w-5" />
-              </div>
-              <h3 className="text-sm font-bold text-slate-900">
-                We’re not delivering to your location yet. RojFresh is expanding soon!
-              </h3>
-              <p className="text-xs text-slate-600">
-                Try another address or check the available delivery areas.
-              </p>
-
-              {showAvailableAreas && (
-                <div className="flex flex-wrap justify-center gap-1.5 pt-1">
-                  {activeZones.map(z => (
-                    <button
-                      key={z.id}
-                      type="button"
-                      onClick={() => handleQuickSelectZone(z)}
-                      className="rounded-full border border-teal-200 bg-white px-2.5 py-1 text-xs font-semibold text-teal-800 hover:bg-teal-50"
-                    >
-                      {z.name} — {z.pin}
-                    </button>
-                  ))}
-                </div>
-              )}
-
-              <div className="flex flex-wrap items-center justify-center gap-2 pt-1.5">
-                <button
-                  type="button"
-                  onClick={() => handlePinChange('')}
-                  className="rounded-lg bg-teal-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-teal-800"
-                >
-                  Change Location
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setShowAvailableAreas(prev => !prev)}
-                  className="rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-                >
-                  View Available Areas
-                </button>
-                <button
-                  type="button"
-                  onClick={onClose}
-                  className="rounded-lg px-3 py-2 text-xs font-medium text-slate-600 hover:bg-slate-100"
-                >
-                  Continue Browsing
-                </button>
-              </div>
-            </div>
-          ) : (
-            <>
-              {/* Use Current Location */}
-              <button
-                type="button"
-                onClick={handleUseCurrentLocation}
-                disabled={gps.status === 'loading'}
-                className="flex w-full items-center justify-center gap-2 rounded-xl border border-teal-200 bg-teal-50/80 px-3.5 py-2.5 text-xs font-semibold text-teal-800 transition hover:bg-teal-100/80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700 disabled:opacity-60"
-              >
-                {gps.status === 'loading' ? (
-                  <LocationLoader />
-                ) : (
-                  <LocateFixed className="h-4 w-4 text-teal-700" />
-                )}
-                <span>Use My Current Location</span>
-              </button>
-
-              {/* GPS status feedback */}
-              {gps.status === 'error' && gps.error && (
-                <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
-                  <AlertCircle className="h-3.5 w-3.5 shrink-0 mt-0.5" />
-                  <span>{gps.error}</span>
-                </div>
-              )}
-
-              {gps.status === 'success' && (
-                <div className="flex items-start gap-2 rounded-lg border border-teal-200 bg-teal-50 px-3 py-2 text-xs text-teal-800">
-                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0 mt-0.5" />
-                  <span>
-                    GPS detected{gps.accuracy ? ` (±${gps.accuracy}m)` : ''}.{' '}
-                    {gps.error || 'Drag the pin to your exact doorstep.'}
-                  </span>
-                </div>
-              )}
-
-              {/* Compact Interactive Map */}
-              {mapOpen ? <CustomerLocationMap
-                heightClassName="h-44 sm:h-48"
-                selectedLat={selectedLat}
-                selectedLng={selectedLng}
-                gpsLat={gps.lat ?? null}
-                gpsLng={gps.lng ?? null}
-                gpsAccuracy={gps.accuracy ?? null}
-                boundaries={boundaries}
-                onSelectLocation={(lat, lng) => {
-                  gpsRequest.current++
-                  if (gps.status === 'loading') setGps({ status: 'idle' })
-                  selectPoint(lat, lng)
-                }}
-                onRecenterGps={gps.lat !== undefined && gps.lng !== undefined ? () => {
-                  selectPoint(gps.lat!, gps.lng!)
-                } : undefined}
-              /> : (
-                <button type="button" className="btn secondary full" onClick={() => setMapOpen(true)}>
-                  Select Location on Map
-                </button>
-              )}
-
-              {/* Quick-select delivery areas */}
-              <div>
-                <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                  Delivery Areas
-                </span>
-                <div className="flex flex-wrap gap-1.5">
-                  {activeZones.map(zone => {
-                    const selected = matchedZone?.id === zone.id
-                    return (
-                      <button
-                        key={zone.id}
-                        type="button"
-                        onClick={() => handleQuickSelectZone(zone)}
-                        className={`rounded-full px-3 py-1.5 text-xs font-semibold transition ${
-                          selected
-                            ? 'bg-teal-700 text-white shadow-xs'
-                            : 'bg-slate-100 text-slate-700 hover:bg-teal-50 hover:text-teal-800'
-                        }`}
-                      >
-                        {zone.name}
-                      </button>
-                    )
-                  })}
-                </div>
-              </div>
-
-              {/* Selected delivery area summary */}
-              {matchedZone && (
-                <div className="flex items-start gap-2.5 rounded-xl border border-teal-100 bg-teal-50/60 px-3 py-2.5">
-                  <div className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-teal-700 text-white">
-                    <MapPin className="h-3.5 w-3.5" />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <p className="text-xs font-bold text-slate-900">
-                      {matchedZone.name}
-                      <span className="ml-1.5 font-medium text-teal-700">{matchedZone.pin}</span>
-                    </p>
-                    <p className="mt-0.5 text-[11px] text-slate-600">
-                      Delivery ₹{matchedZone.deliveryFeePaise / 100}
-                      {matchedZone.freeDeliveryAbovePaise != null && ` · Free above ₹${matchedZone.freeDeliveryAbovePaise / 100}`}
-                      {matchedZone.minimumOrderPaise > 0 && ` · Min order ₹${matchedZone.minimumOrderPaise / 100}`}
-                    </p>
-                  </div>
-                </div>
-              )}
-            </>
-          )}
-        </div>
-
-        {/* Footer */}
-        {!unsupportedPin && (
-          <div className="delivery-map-footer shrink-0 flex items-center justify-between gap-2.5 border-t border-slate-100 bg-slate-50/80 px-4 py-3 sm:px-5">
-            <button
-              type="button"
-              onClick={onClose}
-              className="rounded-xl px-3.5 py-2 text-xs font-semibold text-slate-600 transition hover:bg-slate-200/70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700"
-            >
-              Continue Browsing
-            </button>
-            <button
-              type="button"
-              onClick={handleConfirm}
-              disabled={checking || !isValidCoordinates(selectedLat, selectedLng) || !matchedZone || (matchedZone.coverage === 'localities' && !selectedLocalityId)}
-              className="inline-flex flex-1 sm:flex-initial items-center justify-center gap-1.5 rounded-xl bg-teal-700 px-5 py-2.5 text-xs font-semibold text-white shadow-sm shadow-teal-900/15 transition hover:bg-teal-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              <Navigation className="h-3.5 w-3.5" />
-              <span><BusyLabel busy={checking}>Confirm Location</BusyLabel></span>
-            </button>
-          </div>
-        )}
+  return <dialog ref={dialog} className="delivery-map-dialog" aria-labelledby="location-modal-title"
+    onCancel={e => { e.preventDefault(); onClose() }}
+    onClick={e => { if (e.target === e.currentTarget) onClose() }}>
+    <div className="delivery-location-panel">
+      <header className="delivery-location-header">
+        <div><h2 id="location-modal-title"><MapPin size={17} /> {<LocalizedText>{"Select Delivery Location"}</LocalizedText>}</h2>
+          <p>Choose your doorstep for delivery.</p></div>
+        <button type="button" aria-label="Close location selector" onClick={onClose}><X size={19} /></button>
+      </header>
+      <div className="delivery-location-body" inert={checking}>
+        <CustomerLocationMap selectedLat={point?.lat ?? null} selectedLng={point?.lng ?? null}
+          gpsLat={gps.lat} gpsLng={gps.lng} gpsAccuracy={gps.accuracy} boundaries={boundaries}
+          onSelectLocation={select} onAddress={setAddress} onMoving={value => {
+            setMoving(value)
+            if (value && gps.status === 'loading') { gpsRequest.current++; setGps({ status: 'idle' }) }
+          }} onRecenterGps={locate} locating={gps.status === 'loading'} heightClassName="location-map-sized" />
+        {gps.status === 'loading' && <p role="status">Detecting your location…</p>}
+        {gps.message && <p role="status" className="location-notice"><AlertCircle size={15} />{gps.message}</p>}
+        {matches.length > 1 && <label className="location-field">Delivery area
+          <select value={zone?.id || ''} onChange={e => setPreferred(e.target.value)}>
+            <option value="">Choose area</option>{matches.map(z => <option key={z.id} value={z.id}>{z.name}</option>)}
+          </select></label>}
+        {zone?.coverage === 'localities' && options.length > 1 && <label className="location-field">Locality
+          <select value={locality?.id || ''} onChange={e => setLocalityId(e.target.value)}>
+            <option value="">Choose locality</option>{options.map(l => <option key={l.id} value={l.id}>{l.name}</option>)}
+          </select></label>}
+        {zone && <label className="location-field">Confirm postal PIN
+          <input value={pin} inputMode="numeric" maxLength={6} list="zone-postal-pins"
+            onChange={e => setPinChoice({ zoneId: zone.id, pin: e.target.value.replace(/\D/g, '').slice(0, 6) })} />
+          <datalist id="zone-postal-pins">{pins.map(p => <option key={p} value={p} />)}</datalist>
+          {pins.length > 1 && <small>Confirm the PIN for your postal address.</small>}
+        </label>}
+        <section className="location-summary" aria-live="polite" data-status={!point ? 'adjust' : !matches.length ? 'outside' : confirmationReason ? 'adjust' : 'available'}>
+          <div className="location-summary-title">{!reason ? <CheckCircle2 size={17} /> : <AlertCircle size={17} />}
+            <strong>{!reason ? 'Delivery available in your area' : !fresh ? 'Loading delivery areas' : fresh.failure ? 'Delivery areas unavailable' : configurationMissing ? 'Delivery areas not configured' : point && !matches.length ? 'Outside delivery area' : 'Adjust your location'}</strong></div>
+          {zone && <p><strong>Delivery area: {zone.name}</strong>{pin && ` · PIN ${pin}`}</p>}
+          {address && <p>Postal lookup: {address}</p>}
+          {(configurationMissing || fresh?.failure) && <button type="button" className="underline" onClick={() => {
+            setLive(null); setRefreshCount(n => n + 1)
+          }}>Reload delivery areas</button>}
+          {gps.accuracy != null && <p>GPS accuracy ±{gps.accuracy} m</p>}
+        </section>
+        {nearBoundary && <p role="status" className="location-notice">Near a delivery boundary. Adjust the pin to your exact doorstep.</p>}
+        {error && <p role="alert" className="location-notice">{error}</p>}
       </div>
-    </dialog>
-  )
+      <footer className="delivery-map-footer">
+        {confirmationReason && <p id="location-confirm-reason">{confirmationReason}</p>}
+        <button type="button" onClick={() => void confirm()} disabled={checking || !!confirmationReason}
+          aria-describedby={confirmationReason ? 'location-confirm-reason' : undefined}>
+          <Navigation size={16} /><BusyLabel busy={checking}>{<LocalizedText>{"Confirm Location"}</LocalizedText>}</BusyLabel>
+        </button>
+      </footer>
+    </div>
+  </dialog>
 }

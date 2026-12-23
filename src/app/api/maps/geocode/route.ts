@@ -1,49 +1,49 @@
-import { createSupabaseAdmin } from '@/lib/supabase-server'
+import { requireStaffRole, STAFF_ROLES } from '@/lib/supabase-server'
 import { isValidCoordinates } from '@/lib/map-config'
+import { geoapifyJson } from '@/lib/geoapify-server'
+import { geoapifyPlace } from '@/lib/address-resolution'
 
-const cache = new Map<string, { expires: number; places: { name: string; lat: number; lng: number }[] }>()
+export const runtime = 'nodejs'
+const json = (body: unknown, status = 200) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } })
 export async function POST(req: Request) {
-  if (req.headers.get('sec-fetch-site') === 'cross-site') return Response.json({}, { status: 403 })
-  const length = Number(req.headers.get('content-length') || 0)
-  if (length > 1024) return Response.json({}, { status: 413 })
-  const body = await req.json().catch(() => null)
+  if (req.headers.get('sec-fetch-site') === 'cross-site') return json({ code: 'FORBIDDEN' }, 403)
+  if (Number(req.headers.get('content-length') || 0) > 1024) return json({ code: 'INVALID_REQUEST' }, 413)
+  const raw = await req.text().catch(() => '')
+  if (raw.length > 1024) return json({ code: 'INVALID_REQUEST' }, 413)
+  let body
+  try { body = JSON.parse(raw) } catch { return json({ code: 'INVALID_REQUEST' }, 400) }
   const query = typeof body?.query === 'string' ? body.query.trim() : ''
   const reverse = isValidCoordinates(body?.lat, body?.lng)
-  if ((!reverse && (query.length < 3 || query.length > 160)) || (reverse && query)) return Response.json({}, { status: 400 })
-  const base = process.env.NOMINATIM_URL?.trim() || 'https://nominatim.openstreetmap.org'
-  const contact = process.env.MAP_PROVIDER_CONTACT?.trim() || process.env.NEXT_PUBLIC_SITE_URL?.trim()
-  if (!contact) return Response.json({ error: 'Geocoding is not configured.' }, { status: 503 })
-  const key = JSON.stringify([base, query.toLowerCase(), reverse ? [body.lat, body.lng] : null])
-  const saved = cache.get(key)
-  if (saved && saved.expires > Date.now()) return Response.json({ places: saved.places })
-  const db = createSupabaseAdmin()
-  if (!db) return Response.json({}, { status: 503 })
-  const slot = await db.rpc('reserve_map_request')
-  if (slot.error || !slot.data) return Response.json({ error: 'Please try again shortly.' }, { status: 429 })
-  try {
-    const url = new URL(reverse ? 'reverse' : 'search', base.replace(/\/$/, '') + '/')
-    url.searchParams.set('format', 'jsonv2')
-    if (reverse) {
-      url.searchParams.set('lat', String(body.lat))
-      url.searchParams.set('lon', String(body.lng))
-    } else {
-      url.searchParams.set('q', query)
-      url.searchParams.set('limit', '5')
-    }
-    const res = await fetch(url, { headers: { 'User-Agent': `RojFresh/1.0 (${contact})`, 'Accept-Language': 'en' },
-      signal: AbortSignal.any([req.signal, AbortSignal.timeout(8000)]), cache: 'no-store' })
-    if (!res.ok) throw Error()
-    const data = await res.json()
-    const places = (Array.isArray(data) ? data : [data]).flatMap(item => {
-      const lat = Number(item?.lat), lng = Number(item?.lon)
-      return typeof item?.display_name === 'string' && isValidCoordinates(lat, lng)
-        ? [{ name: item.display_name, lat, lng }] : []
-    })
-    // Bound memory and avoid retaining precise customer coordinates indefinitely.
-    if (cache.size >= 500) cache.delete(cache.keys().next().value!)
-    cache.set(key, { expires: Date.now() + 300000, places })
-    return Response.json({ places })
-  } catch {
-    return Response.json({ error: 'Geocoding unavailable.' }, { status: 503 })
+  if (reverse ? !!query : body?.lat != null || body?.lng != null || query.length < 3 || query.length > 160)
+    return json({ code: 'INVALID_REQUEST' }, 400)
+  if (body?.inspect === true && !reverse) return json({ code: 'INVALID_REQUEST' }, 400)
+  let priority = false
+  if (body?.inspect === true) {
+    const auth = await requireStaffRole(req, STAFF_ROLES)
+    if (!auth.ok) return auth.response
+    priority = true
   }
+  const autocomplete = !reverse && body?.mode === 'autocomplete'
+  const url = new URL('https://api.geoapify.com/v1/geocode/' + (reverse ? 'reverse' : autocomplete ? 'autocomplete' : 'search'))
+  url.searchParams.set('format', 'geojson')
+  url.searchParams.set('limit', reverse ? '1' : '5')
+  url.searchParams.set('lang', /[\u0980-\u09ff]/.test(query) ? 'bn' : 'en')
+  if (reverse) {
+    url.searchParams.set('lat', String(body.lat))
+    url.searchParams.set('lon', String(body.lng))
+  } else {
+    url.searchParams.set('text', query)
+    url.searchParams.set('filter', 'countrycode:in')
+    // Proximity is a ranking bias only. The delivery polygon remains authoritative.
+    url.searchParams.set('bias', 'proximity:88.378,22.685')
+  }
+  const { status, data } = await geoapifyJson(url, priority, !reverse && body?.inspect !== true)
+  if (status !== 200) return json({ code: status === 429 ? 'MAP_QUOTA_OR_RATE_LIMIT' : 'GEOCODING_UNAVAILABLE' }, status)
+  const features = (data as { features?: unknown[] } | null)?.features
+  const pin = /^\d{6}$/.test(query) ? query : null
+  const places = (Array.isArray(features) ? features : []).flatMap(f => {
+    const place = geoapifyPlace(f, reverse ? { lat: body.lat, lng: body.lng } : undefined)
+    return place && (!pin || place.address.pin === pin) ? [place] : []
+  })
+  return json(body?.inspect === true ? { places, raw: data } : { places })
 }

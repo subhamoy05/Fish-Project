@@ -1,4 +1,5 @@
 'use client'
+import { Text as LocalizedText } from '@/lib/i18n'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
@@ -124,22 +125,22 @@ function EmptyCart({ browse, popular }: { browse: () => void; popular?: () => vo
     <section className={styles.empty} aria-label="Empty cart">
       <div className={styles.emptyContent}>
         <BasketIllustration />
-        <h3 className={styles.emptyTitle}>Your cart is <span>empty</span></h3>
+        <h3 className={styles.emptyTitle}>{<LocalizedText>{"Your cart is"}</LocalizedText>} <span>{<LocalizedText>{"empty"}</LocalizedText>}</span></h3>
         <p className={styles.description}>
           Looks like you haven&apos;t added any fresh fish yet. Add your favorites for tomorrow morning&apos;s delivery.
         </p>
         <div className={styles.actions}>
           <button type="button" className={styles.primary} onClick={browse}>
-            <Fish size={20} aria-hidden="true" /> Browse Fresh Fish <ArrowRight className={styles.arrow} size={19} aria-hidden="true" />
+            <Fish size={20} aria-hidden="true" /> {<LocalizedText>{"Browse Fresh Fish"}</LocalizedText>} <ArrowRight className={styles.arrow} size={19} aria-hidden="true" />
           </button>
           {popular && <button type="button" className={styles.secondary} onClick={popular}>
-            <Heart size={19} aria-hidden="true" /> View Popular Picks
+            <Heart size={19} aria-hidden="true" /> {<LocalizedText>{"View Popular Picks"}</LocalizedText>}
           </button>}
         </div>
         <div className={styles.benefits}>
           <div><Leaf aria-hidden="true" /><span>Fresh &amp; Clean</span></div>
-          <div><Truck aria-hidden="true" /><span>Morning Delivery</span></div>
-          <div><Scissors aria-hidden="true" /><span>Prepared to Order</span></div>
+          <div><Truck aria-hidden="true" /><span>{<LocalizedText>{"Morning Delivery"}</LocalizedText>}</span></div>
+          <div><Scissors aria-hidden="true" /><span>{<LocalizedText>{"Prepared to Order"}</LocalizedText>}</span></div>
         </div>
       </div>
       <svg className={styles.waves} viewBox="0 0 440 36" preserveAspectRatio="none" aria-hidden="true">
@@ -248,26 +249,19 @@ export default function CartCheckoutDrawer({
 
   const currentZone = useMemo(() => {
     if (!destination) return undefined
-    if ('zoneId' in destination && destination.zoneId) {
-      return activeZones.find(z => z.id === destination.zoneId)
-    }
-    if ('pin' in destination && destination.pin) {
-      return activeZones.find(z => z.pin === destination.pin)
+    if ('zoneId' in destination && isValidCoordinates(destination.latitude, destination.longitude)) {
+      return activeZones.find(z => z.id === destination.zoneId &&
+        isPointInGeoJsonPolygon(destination.latitude!, destination.longitude!, z.boundaryGeometry))
     }
     return undefined
   }, [activeZones, destination])
 
   const isAddressServiceable = useCallback(
     (addr: CustomerAddressRow) => {
-      const zone = activeZones.find(
-        z => z.id === addr.service_area_id || z.pin === addr.pin
-      )
+      const zone = activeZones.find(z => z.id === addr.service_area_id)
       if (!zone) return false
       if (!isValidCoordinates(addr.latitude, addr.longitude)) return false
-      if (zone.boundaryGeometry) {
-        return isPointInGeoJsonPolygon(addr.latitude!, addr.longitude!, zone.boundaryGeometry)
-      }
-      return true
+      return isPointInGeoJsonPolygon(addr.latitude!, addr.longitude!, zone.boundaryGeometry)
     },
     [activeZones]
   )
@@ -308,9 +302,10 @@ export default function CartCheckoutDrawer({
 
   const effectiveZone = useMemo(() => {
     if (selectedAddress) {
-      return activeZones.find(
-        z => z.id === selectedAddress.service_area_id || z.pin === selectedAddress.pin
-      ) ?? currentZone
+      return isValidCoordinates(selectedAddress.latitude, selectedAddress.longitude)
+        ? activeZones.find(z => z.id === selectedAddress.service_area_id &&
+          isPointInGeoJsonPolygon(selectedAddress.latitude!, selectedAddress.longitude!, z.boundaryGeometry))
+        : undefined
     }
     return currentZone
   }, [selectedAddress, activeZones, currentZone])
@@ -581,7 +576,7 @@ export default function CartCheckoutDrawer({
                         {/* Blinkit-style Total Savings Banner */}
                         {totalSavings > 0 && (
                           <div className="flex items-center justify-between bg-[#eef4ff] px-4 py-2 text-[12px] font-semibold text-blue-700">
-                            <span>Your total savings</span>
+                            <span>{<LocalizedText>{"Your total savings"}</LocalizedText>}</span>
                             <span>{money(totalSavings)}</span>
                           </div>
                         )}
@@ -661,7 +656,7 @@ export default function CartCheckoutDrawer({
                                       </p>
                                       {isUnavailable && (
                                         <p className="mt-1 text-[11px] font-medium text-rose-600">
-                                          Unavailable — remove to continue
+                                          {<LocalizedText>{"Unavailable — remove to continue"}</LocalizedText>}
                                         </p>
                                       )}
                                       <div className="mt-2 flex items-center justify-between">
@@ -720,7 +715,7 @@ export default function CartCheckoutDrawer({
                                     }}
                                     className="text-[12px] font-semibold text-rose-600 hover:underline"
                                   >
-                                    Remove
+                                    {<LocalizedText>{"Remove"}</LocalizedText>}
                                   </button>
                                 ) : (
                                   <button
@@ -747,27 +742,27 @@ export default function CartCheckoutDrawer({
 
                           {/* Bill Details */}
                           <div className="rounded-2xl border border-slate-100 bg-white p-3.5 shadow-[0_1px_4px_rgba(0,0,0,0.04)]">
-                            <h3 className="!mb-2.5 !mt-0 !text-[14px] !font-bold text-slate-900">Bill details</h3>
+                            <h3 className="!mb-2.5 !mt-0 !text-[14px] !font-bold text-slate-900">{<LocalizedText>{"Bill details"}</LocalizedText>}</h3>
                             <dl className="space-y-2 text-[12px] text-slate-600">
                               <div className="flex items-center justify-between">
                                 <dt className="flex items-center gap-1.5">
                                   <Receipt className="h-3.5 w-3.5 text-slate-400" />
-                                  <span>Items total</span>
+                                  <span>{<LocalizedText>{"Items total"}</LocalizedText>}</span>
                                 </dt>
                                 <dd className="font-semibold text-slate-900">{money(amount)}</dd>
                               </div>
                               <div className="flex items-center justify-between">
                                 <dt className="flex items-center gap-1.5">
                                   <Truck className="h-3.5 w-3.5 text-slate-400" />
-                                  <span>Delivery charge</span>
+                                  <span>{<LocalizedText>{"Delivery charge"}</LocalizedText>}</span>
                                 </dt>
                                 <dd className="font-semibold text-slate-900">
-                                  {effectiveZone ? (fee > 0 ? money(fee) : <span className="text-[#0c831f]">FREE</span>) : 'Select location'}
+                                  {effectiveZone ? (fee > 0 ? money(fee) : <span className="text-[#0c831f]">{<LocalizedText>{"FREE"}</LocalizedText>}</span>) : 'Select location'}
                                 </dd>
                               </div>
                               {savings > 0 && (
                                 <div className="flex items-center justify-between text-[#0c831f]">
-                                  <dt>Free delivery savings</dt>
+                                  <dt>{<LocalizedText>{"Free delivery savings"}</LocalizedText>}</dt>
                                   <dd className="font-semibold">-{money(savings)}</dd>
                                 </div>
                               )}
@@ -778,7 +773,7 @@ export default function CartCheckoutDrawer({
                                 </div>
                               )}
                               <div className="flex items-center justify-between border-t border-slate-100 pt-2.5 text-[14px] font-bold text-slate-900">
-                                <dt>Total Payable</dt>
+                                <dt>{<LocalizedText>{"Total Payable"}</LocalizedText>}</dt>
                                 <dd>{money(payableTotal)}</dd>
                               </div>
                             </dl>
@@ -786,7 +781,7 @@ export default function CartCheckoutDrawer({
 
                           {/* Cancellation Policy */}
                           <div className="rounded-2xl border border-slate-100 bg-white p-3.5 text-[11px] text-slate-500 shadow-[0_1px_4px_rgba(0,0,0,0.04)]">
-                            <p className="text-[12px] font-bold text-slate-800">Cancellation Policy</p>
+                            <p className="text-[12px] font-bold text-slate-800">{<LocalizedText>{"Cancellation Policy"}</LocalizedText>}</p>
                             <p className="mt-1 leading-relaxed">
                               Orders can be cancelled before 9:00 PM IST the evening prior to your scheduled morning delivery.{' '}
                               <Link
@@ -794,7 +789,7 @@ export default function CartCheckoutDrawer({
                                 onClick={onClose}
                                 className="font-semibold text-blue-600 hover:underline"
                               >
-                                Read full policy
+                                {<LocalizedText>{"Read full policy"}</LocalizedText>}
                               </Link>
                             </p>
                           </div>
@@ -815,10 +810,10 @@ export default function CartCheckoutDrawer({
                       className="flex w-full items-center gap-2.5 rounded-2xl border border-slate-200 bg-white px-4 py-3.5 text-[13px] font-bold text-[#0c831f] shadow-[0_1px_4px_rgba(0,0,0,0.04)] transition hover:border-[#0c831f]/40 hover:bg-emerald-50/30"
                     >
                       <Plus className="h-4 w-4" />
-                      Add a New Address
+                      {<LocalizedText>{"Add a New Address"}</LocalizedText>}
                     </button>
 
-                    <p className="px-1 text-[12px] font-medium text-slate-500">Your saved addresses</p>
+                    <p className="px-1 text-[12px] font-medium text-slate-500">{<LocalizedText>{"Your saved addresses"}</LocalizedText>}</p>
 
                     {loadingAddresses ? (
                       <div className="space-y-2.5">
@@ -829,9 +824,9 @@ export default function CartCheckoutDrawer({
                     ) : addresses.length === 0 ? (
                       <div className="rounded-2xl border border-slate-100 bg-white p-6 text-center shadow-sm">
                         <MapPin className="mx-auto mb-2 h-7 w-7 text-slate-400" />
-                        <p className="text-[13px] font-semibold text-slate-900">No saved addresses yet</p>
+                        <p className="text-[13px] font-semibold text-slate-900">{<LocalizedText>{"No saved addresses yet"}</LocalizedText>}</p>
                         <p className="mt-1 text-[12px] text-slate-500">
-                          Add your delivery address to continue with morning delivery.
+                          {<LocalizedText>{"Add your delivery address to continue with morning delivery."}</LocalizedText>}
                         </p>
                       </div>
                     ) : (
@@ -865,16 +860,16 @@ export default function CartCheckoutDrawer({
                                     </span>
                                     {addr.is_default && (
                                       <span className="rounded-full bg-blue-50 px-2 py-0.5 text-[10px] font-semibold text-blue-700">
-                                        Default
+                                        {<LocalizedText>{"Default"}</LocalizedText>}
                                       </span>
                                     )}
                                     {serviceable ? (
                                       <span className="inline-flex items-center gap-0.5 text-[11px] font-medium text-[#0c831f]">
-                                        <CheckCircle2 className="h-3 w-3" /> Serviceable
+                                        <CheckCircle2 className="h-3 w-3" /> {<LocalizedText>{"Serviceable"}</LocalizedText>}
                                       </span>
                                     ) : (
                                       <span className="inline-flex items-center gap-0.5 text-[11px] font-medium text-rose-600">
-                                        <AlertCircle className="h-3 w-3" /> Not serviceable
+                                        <AlertCircle className="h-3 w-3" /> {<LocalizedText>{"Not serviceable"}</LocalizedText>}
                                       </span>
                                     )}
                                   </div>
@@ -901,7 +896,7 @@ export default function CartCheckoutDrawer({
                                   }}
                                   className="inline-flex items-center gap-1 transition hover:text-blue-600"
                                 >
-                                  <Pencil className="h-3 w-3" /> Edit
+                                  <Pencil className="h-3 w-3" /> {<LocalizedText>{"Edit"}</LocalizedText>}
                                 </button>
                                 {!addr.is_default && (
                                   <button
@@ -912,7 +907,7 @@ export default function CartCheckoutDrawer({
                                     }}
                                     className="inline-flex items-center gap-1 transition hover:text-blue-600"
                                   >
-                                    <Star className="h-3 w-3" /> Set Default
+                                    <Star className="h-3 w-3" /> {<LocalizedText>{"Set Default"}</LocalizedText>}
                                   </button>
                                 )}
                                 <button
@@ -923,7 +918,7 @@ export default function CartCheckoutDrawer({
                                   }}
                                   className="ml-auto inline-flex items-center gap-1 text-rose-600 transition hover:text-rose-700"
                                 >
-                                  <Trash2 className="h-3 w-3" /> Delete
+                                  <Trash2 className="h-3 w-3" /> {<LocalizedText>{"Delete"}</LocalizedText>}
                                 </button>
                               </div>
                             </div>
@@ -947,14 +942,14 @@ export default function CartCheckoutDrawer({
                     <div className="rounded-2xl border border-slate-100 bg-white p-3.5 shadow-[0_1px_4px_rgba(0,0,0,0.04)]">
                       <div className="flex items-center justify-between">
                         <span className="text-[13px] font-bold text-slate-900">
-                          Delivering to {selectedAddress.label || 'Home'}
+                          {<LocalizedText>{"Delivering to"}</LocalizedText>} {selectedAddress.label || 'Home'}
                         </span>
                         <button
                           type="button"
                           onClick={() => setStep('address')}
                           className="text-[12px] font-semibold text-[#0c831f] hover:underline"
                         >
-                          Change
+                          {<LocalizedText>{"Change"}</LocalizedText>}
                         </button>
                       </div>
                       <p className="mt-1 text-[12px] leading-relaxed text-slate-500">
@@ -964,7 +959,7 @@ export default function CartCheckoutDrawer({
 
                     {/* Delivery Schedule */}
                     <div className="rounded-2xl border border-slate-100 bg-white p-3.5 shadow-[0_1px_4px_rgba(0,0,0,0.04)]">
-                      <h3 className="!m-0 !text-[13px] !font-bold text-slate-900">Delivery Schedule</h3>
+                      <h3 className="!m-0 !text-[13px] !font-bold text-slate-900">{<LocalizedText>{"Delivery Schedule"}</LocalizedText>}</h3>
                       <div className="mt-2.5 grid grid-cols-2 gap-2">
                         {deliverySlots.map((slot, idx) => {
                           const isSelected = selectedSlotIndex === idx
@@ -992,7 +987,7 @@ export default function CartCheckoutDrawer({
 
                     {/* Payment Method */}
                     <div className="rounded-2xl border border-slate-100 bg-white p-3.5 shadow-[0_1px_4px_rgba(0,0,0,0.04)]">
-                      <h3 className="!m-0 !text-[13px] !font-bold text-slate-900">Payment Method</h3>
+                      <h3 className="!m-0 !text-[13px] !font-bold text-slate-900">{<LocalizedText>{"Payment Method"}</LocalizedText>}</h3>
                       <div className="mt-2.5 space-y-2">
                         {[
                           {
@@ -1075,7 +1070,7 @@ export default function CartCheckoutDrawer({
                           }}
                           className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#0c831f] px-4 py-3 text-[14px] font-bold text-white shadow-sm transition hover:bg-[#0a6d19]"
                         >
-                          Select Delivery Address
+                          {<LocalizedText>{"Select Delivery Address"}</LocalizedText>}
                         </button>
                       ) : (
                         <button
@@ -1089,7 +1084,7 @@ export default function CartCheckoutDrawer({
                             <div className="text-[10px] font-medium tracking-wider text-white/85 uppercase">TOTAL</div>
                           </div>
                           <span className="inline-flex items-center gap-1 text-[14px] font-bold">
-                            Proceed <ChevronRight className="h-4 w-4" />
+                            {<LocalizedText>{"Proceed"}</LocalizedText>} <ChevronRight className="h-4 w-4" />
                           </span>
                         </button>
                       )}
@@ -1103,7 +1098,7 @@ export default function CartCheckoutDrawer({
                       onClick={() => setStep('payment')}
                       className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#0c831f] px-4 py-3 text-[14px] font-bold text-white shadow-sm transition hover:bg-[#0a6d19] disabled:cursor-not-allowed disabled:opacity-50"
                     >
-                      Continue to Delivery & Payment
+                      {<LocalizedText>{"Continue to Delivery & Payment"}</LocalizedText>}
                       <ArrowRight className="h-4 w-4" />
                     </button>
                   )}

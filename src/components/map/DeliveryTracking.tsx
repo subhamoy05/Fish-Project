@@ -1,4 +1,5 @@
 'use client'
+import { Text as LocalizedText } from '@/lib/i18n'
 
 import dynamic from 'next/dynamic'
 import { useEffect, useRef, useState } from 'react'
@@ -88,6 +89,6 @@ export function CustomerDeliveryTracking({ order }: { order: string }) {
   const stale = now > 0 && now - Date.parse(location.updated_at) > 90000
   return <div>
     <MapPreview latitude={location.latitude} longitude={location.longitude} partner={[location.latitude, location.longitude]} />
-    <p role="status">{stale ? 'Location is stale. ' : ''}Last updated {new Date(location.updated_at).toLocaleTimeString()}.</p>
+    <p role="status">{stale ? 'Location is stale. ' : ''}{<LocalizedText>{"Last updated"}</LocalizedText>} {new Date(location.updated_at).toLocaleTimeString()}.</p>
   </div>
 }

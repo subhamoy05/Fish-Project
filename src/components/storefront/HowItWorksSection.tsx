@@ -1,4 +1,5 @@
 'use client'
+import { Text as LocalizedText, useLanguage } from '@/lib/i18n'
 
 import { StoreImage } from '@/components/shared/StoreImage'
 import { Leaf, Scissors, Truck } from 'lucide-react'
@@ -58,13 +59,14 @@ const descriptions = [
 ]
 
 export function HowItWorksSection() {
+  const { t } = useLanguage()
   const { ref, isPaused } = useAnimationVisibility<HTMLElement>()
   useSectionReveals(ref)
   return (
     <section ref={ref} id="how" className={styles.intro} data-paused={isPaused}>
       <div className={styles.introInner}>
         <div className={styles.introCopy} data-reveal>
-          <span className={styles.eyebrow}>The RojFresh Journey</span>
+          <span className={styles.eyebrow}>{t('The RojFresh Journey')}</span>
           <h2>From market to <em>kitchen.</em></h2>
           <p>RojFresh brings the Bengali fish market to your kitchen. Order the amount you need, pick your preparation, and see your expected delivery window.</p>
         </div>
@@ -85,8 +87,8 @@ export function HowItWorksSection() {
               </div>
               <div className={styles.journeyBadge}><JourneyIcon step={index} /></div>
               <span className={styles.journeyNumber}>Step 0{index + 1}</span>
-              <h3>{step}</h3>
-              <p>{descriptions[index]}</p>
+              <h3>{t(step)}</h3>
+              <p>{t(descriptions[index])}</p>
             </li>
           ))}
         </ol>
@@ -94,7 +96,7 @@ export function HowItWorksSection() {
         <p className={styles.journeyTagline}>Freshly sourced. Prepared for you.</p>
         <div className={styles.benefits}>
           <div><Leaf size={20} aria-hidden="true" /> Daily Market Sourcing</div>
-          <div><Scissors size={20} aria-hidden="true" /> Prepared to Order</div>
+          <div><Scissors size={20} aria-hidden="true" /> {<LocalizedText>{"Prepared to Order"}</LocalizedText>}</div>
           <div><Truck size={20} aria-hidden="true" /> Clear Delivery Windows</div>
         </div>
       </div>

@@ -1,4 +1,5 @@
 'use client'
+import { Text as LocalizedText } from '@/lib/i18n'
 
 
 import { StoreImage } from '@/components/shared/StoreImage'
@@ -199,7 +200,7 @@ function ProcessDetails({ close }: { close: () => void }) {
     <div className="process-hero">
       <StoreImage src="/fish/editorial-hero.webp" width={760} height={260} alt="" />
       <StoreImage src="/rojfresh.svg" width={105} height={32} alt="RojFresh" />
-      <div aria-hidden="true">Our Process</div>
+      <div aria-hidden="true">{<LocalizedText>{"Our Process"}</LocalizedText>}</div>
       <p>From the market to your kitchen — fresh, safe, and delivered with care.</p>
     </div>
     <ol>
@@ -219,7 +220,7 @@ function ProcessDetails({ close }: { close: () => void }) {
       {[TRUST_ITEMS[0], TRUST_ITEMS[2], TRUST_ITEMS[1]].map(({ label, Icon }) =>
         <span key={label}><Icon size={19} aria-hidden="true" />{label}</span>)}
     </div>
-    <Link className="process-shop" to="/#catch" onClick={close}>Shop Fresh Fish <ArrowRight size={18} /></Link>
+    <Link className="process-shop" to="/#catch" onClick={close}>{<LocalizedText>{"Shop Fresh Fish"}</LocalizedText>} <ArrowRight size={18} /></Link>
   </div>
 }
 
@@ -233,7 +234,7 @@ function AreaList({ areas, loading, error, check }: {
   return <div className="areas-scroll">
     <div className="areas-banner">
       <StoreImage src="/rojfresh.svg" width={112} height={36} alt="RojFresh" />
-      <div aria-hidden="true">Delivery Areas</div>
+      <div aria-hidden="true">{<LocalizedText>{"Delivery Areas"}</LocalizedText>}</div>
       <p>Fresh fish delivered to your neighbourhood.</p>
       <svg aria-hidden="true" viewBox="0 0 150 102" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round">
         <circle cx="79" cy="50" r="46" fill="white" stroke="none" />
@@ -258,7 +259,7 @@ function AreaList({ areas, loading, error, check }: {
     </ul> : <p role="status">{loading ? 'Loading delivery areas…' : error
       ? 'Delivery areas couldn’t be loaded. Please try again later.'
       : 'No delivery areas are available right now.'}</p>}
-    <button type="button" onClick={check}>Check Your Delivery Address <ArrowRight size={18} aria-hidden="true" /></button>
+    <button type="button" onClick={check}>{<LocalizedText>{"Check Your Delivery Address"}</LocalizedText>} <ArrowRight size={18} aria-hidden="true" /></button>
   </div>
 }
 
@@ -405,7 +406,7 @@ export function OceanFreshFooter({
         <div><Link to="/" className="orders-footer-brand"><StoreImage src="/logo-white.svg" width={174} height={35} alt="RojFresh" /></Link>
           <p>{businessName === 'RojFresh' ? 'From fresh waters to your kitchen.' : tagline}</p></div>
         <nav aria-label="Footer support and policies">
-          <button type="button" onClick={event => openPopup(event.currentTarget, 'support')}>Help &amp; Support</button>
+          <button type="button" onClick={event => openPopup(event.currentTarget, 'support')}>{<LocalizedText>{"Help & Support"}</LocalizedText>}</button>
           {LEGAL_LINKS.map(item => <span key={item.label}>{legalLink(item)}</span>)}
         </nav>
       </div>}
@@ -457,7 +458,7 @@ export function OceanFreshFooter({
 
           {/* Column 2 — Shop Fish */}
           <div>
-            <h3 className="text-sm font-bold uppercase tracking-wider text-white">Shop Fish</h3>
+            <h3 className="text-sm font-bold uppercase tracking-wider text-white">{<LocalizedText>{"Shop Fish"}</LocalizedText>}</h3>
             <ul className="mt-3 space-y-2 text-sm">
               {SHOP_LINKS.map(item => (
                 <li key={item.label}>
@@ -474,7 +475,7 @@ export function OceanFreshFooter({
 
           {/* Column 3 — Useful Links */}
           <div>
-            <h3 className="text-sm font-bold uppercase tracking-wider text-white">Useful Links</h3>
+            <h3 className="text-sm font-bold uppercase tracking-wider text-white">{<LocalizedText>{"Useful Links"}</LocalizedText>}</h3>
             <ul className="mt-3 space-y-2 text-sm">
               {usefulLinks('inline-block text-[#BFD9F0] underline-offset-4 transition duration-150 hover:text-white hover:underline')}
             </ul>
@@ -483,7 +484,7 @@ export function OceanFreshFooter({
           {/* Column 4 — Customer Support */}
           <div>
             <h3 className="text-sm font-bold uppercase tracking-wider text-white">
-              Customer Support
+              {<LocalizedText>{"Customer Support"}</LocalizedText>}
             </h3>
             <ul className="mt-3 space-y-2 text-sm">
               {SUPPORT_LINKS.map(item => (
@@ -497,7 +498,7 @@ export function OceanFreshFooter({
           {/* Column 5 — Company Information */}
           <div>
             <h3 className="text-sm font-bold uppercase tracking-wider text-white">
-              Company Information
+              {<LocalizedText>{"Company Information"}</LocalizedText>}
             </h3>
             <div className="mt-3 space-y-2.5 text-sm text-[#BFD9F0]">
               <p className="m-0 font-semibold text-white">{businessName}</p>
@@ -586,7 +587,7 @@ export function OceanFreshFooter({
         <button type="button" aria-haspopup="dialog" onClick={event => openPopup(event.currentTarget, 'areas')}
           className="mt-8 hidden w-full flex-wrap items-center justify-between gap-3 border-t border-[#38638D] pt-6 lg:flex">
               <span className="text-xs font-semibold uppercase tracking-wider text-[#BFD9F0]">
-                Delivery Areas
+                {<LocalizedText>{"Delivery Areas"}</LocalizedText>}
               </span>
               <span className="flex flex-wrap gap-2">
                 {deliveryAreas.map(area => (

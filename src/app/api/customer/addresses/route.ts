@@ -1,5 +1,6 @@
 import {loadDeliveryDataset} from '../../../../lib/storefront-data'
 import {isValidCoordinates,isPointInGeoJsonPolygon} from '../../../../lib/map-config'
+import { isPostalPin } from '@/lib/address-resolution'
 import { NextResponse } from 'next/server'
 import { isMissingColumnError, requireAuthUser } from '../../../../lib/supabase-server'
 
@@ -32,7 +33,9 @@ async function validateDeliveryZone(
   pin: string,
   localityName: string,
   serviceAreaId?: string | null,
-  localityId?: string | null
+  localityId?: string | null,
+  latitude?: number | null,
+  longitude?: number | null
 ) {
   const cleanPin = pin.trim()
   if (!/^\d{6}$/.test(cleanPin)) {
@@ -40,9 +43,14 @@ async function validateDeliveryZone(
   }
 
   const {zones,localities} = await loadDeliveryDataset(admin)
-  const area = zones.find(z=>z.pin===cleanPin && (!serviceAreaId || z.id===serviceAreaId))
+  if (!isValidCoordinates(latitude, longitude)) return { ok: false as const, error: 'Confirm your doorstep on the map.' }
+  const matches = zones.filter(z => isPointInGeoJsonPolygon(latitude, longitude!, z.boundaryGeometry))
+  const area = serviceAreaId ? matches.find(z => z.id === serviceAreaId) : matches.length === 1 ? matches[0] : undefined
   if(!area) return {ok:false as const,error:'Delivery area unavailable.'}
-  const matchedLocality = localities.find(l=>l.zoneId===area.id && (localityId ? l.id===localityId : l.name===localityName.trim()))
+  if (!isPostalPin(cleanPin)) return {ok:false as const,error:'Confirm a six-digit postal PIN code.'}
+  const candidates = localities.filter(l => l.zoneId === area.id)
+  const matchedLocality = localityId ? candidates.find(l => l.id === localityId) :
+    candidates.length === 1 ? candidates[0] : candidates.find(l => l.name === localityName.trim())
   if ((area.coverage==='localities' || localityId) && !matchedLocality) return {ok:false as const,error:'Select an approved locality.'}
   return {
     ok: true as const,
@@ -92,7 +100,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'House/Flat number and street are required.' }, { status: 400 })
   }
 
-  const zoneCheck = await validateDeliveryZone(auth.admin, pin, locality, body.serviceAreaId, body.localityId)
+  const zoneCheck = await validateDeliveryZone(auth.admin, pin, locality, body.serviceAreaId, body.localityId, body.latitude, body.longitude)
   if (!zoneCheck.ok) {
     return NextResponse.json({ error: zoneCheck.error }, { status: 400 })
   }
@@ -100,7 +108,7 @@ export async function POST(request: Request) {
   if (!isValidCoordinates(body.latitude, body.longitude) || !isPointInGeoJsonPolygon(body.latitude,body.longitude!,zoneCheck.area.boundaryGeometry)) {
     return NextResponse.json({error:'Confirm a doorstep within this zone.'},{status:400})
   }
-  const resolvedLocality = (zoneCheck.locality?.name ?? locality) || zoneCheck.area.name
+  const resolvedLocality = locality || zoneCheck.locality?.name || zoneCheck.area.name
   const addressLine = [houseNo, floor ? `Floor ${floor}` : '', building, street, landmark].filter(Boolean).join(', ')
 
   const { count } = await auth.admin
@@ -122,7 +130,7 @@ export async function POST(request: Request) {
     label,
     address_line: addressLine,
     locality: resolvedLocality,
-    pin: zoneCheck.area.pin,
+    pin,
     latitude: typeof body.latitude === 'number' ? body.latitude : null,
     longitude: typeof body.longitude === 'number' ? body.longitude : null,
     service_area_id: zoneCheck.area.id,
@@ -151,7 +159,7 @@ export async function POST(request: Request) {
         label,
         address_line: addressLine,
         locality: resolvedLocality,
-        pin: zoneCheck.area.pin,
+        pin,
         latitude: typeof body.latitude === 'number' ? body.latitude : null,
         longitude: typeof body.longitude === 'number' ? body.longitude : null,
         service_area_id: zoneCheck.area.id,
@@ -217,17 +225,18 @@ export async function PATCH(request: Request) {
   if (hasLocationChange) {
     const pin = String(body.pin ?? existing.pin).trim()
     const locality = String(body.locality ?? existing.locality).trim()
+    const lat=body.latitude ?? existing.latitude, lng=body.longitude ?? existing.longitude
     const zoneCheck = await validateDeliveryZone(
       auth.admin,
       pin,
       locality,
       body.serviceAreaId ?? existing.service_area_id,
-      body.localityId ?? existing.locality_id
+      body.localityId ?? existing.confirmed_locality_key ?? existing.locality_id,
+      lat, lng
     )
     if (!zoneCheck.ok) {
       return NextResponse.json({ error: zoneCheck.error }, { status: 400 })
     }
-    const lat=body.latitude ?? existing.latitude, lng=body.longitude ?? existing.longitude
     if (!isValidCoordinates(lat,lng) || !isPointInGeoJsonPolygon(lat,lng,zoneCheck.area.boundaryGeometry)) return NextResponse.json({error:'Confirm a doorstep within this zone.'},{status:400})
     updates.location_confirmed_at=new Date().toISOString()
     const houseNo = String(body.houseNo ?? existing.house_no ?? '').trim()
@@ -236,9 +245,9 @@ export async function PATCH(request: Request) {
     const landmark = String(body.landmark ?? existing.landmark ?? '').trim()
     const instructions = String(body.instructions ?? existing.instructions ?? '').trim()
 
-    updates.pin = zoneCheck.area.pin
+    updates.pin = pin
     updates.service_area_id = zoneCheck.area.id
-    updates.locality = zoneCheck.locality?.name ?? locality
+    updates.locality = locality || zoneCheck.locality?.name || zoneCheck.area.name
     updates.confirmed_locality_key = zoneCheck.locality?.id ?? null
     updates.house_no = houseNo
     updates.building = building

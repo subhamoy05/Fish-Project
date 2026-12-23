@@ -2,7 +2,7 @@
 
 import { createContext, useContext, useEffect, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
-import { Sun, MoonStar, Monitor } from 'lucide-react'
+import { Sun, Moon } from 'lucide-react'
 
 type Preference = 'light' | 'dark' | 'system'
 const key = 'rojfresh-appearance'
@@ -70,10 +70,18 @@ export function StorefrontTheme({ children }: { children: ReactNode }) {
 
 export function AppearanceSelector() {
   const { preference, change } = useContext(ThemeContext)
+  const [systemDark, setSystemDark] = useState(false)
+  useEffect(() => {
+    const media = matchMedia('(prefers-color-scheme: dark)')
+    const sync = () => setSystemDark(media.matches)
+    sync()
+    media.addEventListener('change', sync)
+    return () => media.removeEventListener('change', sync)
+  }, [])
+  const active = preference === 'system' ? (systemDark ? 'dark' : 'light') : preference
   const options = [
     { value: 'light', label: 'Light', Icon: Sun },
-    { value: 'dark', label: 'Dark', Icon: MoonStar },
-    { value: 'system', label: 'System', Icon: Monitor },
+    { value: 'dark', label: 'Dark', Icon: Moon },
   ] as const
   function select(value: Preference, button: HTMLButtonElement) {
     if (value === preference) return
@@ -82,10 +90,10 @@ export function AppearanceSelector() {
   }
   function navigate(event: KeyboardEvent<HTMLButtonElement>, index: number) {
     let next: number
-    if (event.key === 'ArrowRight' || event.key === 'ArrowDown') next = (index + 1) % 3
-    else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') next = (index + 2) % 3
+    if (event.key === 'ArrowRight' || event.key === 'ArrowDown') next = (index + 1) % 2
+    else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') next = (index + 1) % 2
     else if (event.key === 'Home') next = 0
-    else if (event.key === 'End') next = 2
+    else if (event.key === 'End') next = 1
     else return
     event.preventDefault()
     const button = event.currentTarget.parentElement!.querySelectorAll('button')[next]
@@ -93,11 +101,10 @@ export function AppearanceSelector() {
     select(options[next].value, button)
   }
   return <div className="appearance-selector">
-    <span className="appearance-label">Appearance</span>
-    <div className="appearance-track" role="radiogroup" aria-label="Appearance" data-active={preference}>
+    <div className="appearance-track" role="radiogroup" aria-label="Appearance" data-active={active}>
       <span className="appearance-indicator" aria-hidden="true" />
       {options.map(({ value, label, Icon }, index) => <button key={value} type="button" role="radio"
-        aria-label={label} aria-checked={preference === value} tabIndex={preference === value ? 0 : -1}
+        aria-label={label} aria-checked={active === value} tabIndex={active === value ? 0 : -1}
         className={`appearance-option appearance-${value}`} onClick={event => select(value, event.currentTarget)}
         onKeyDown={event => navigate(event, index)}>
         <Icon size={20} strokeWidth={1.8} aria-hidden="true" />

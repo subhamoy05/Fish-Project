@@ -1,4 +1,5 @@
 'use client'
+import { Text as LocalizedText } from '@/lib/i18n'
 
 import type { RefObject } from 'react'
 import {
@@ -89,7 +90,7 @@ export default function AboutPopup({ open, close, returnFocus, onAfterClose, ope
         </section>
         <div className="about-actions">
           <Link to="/shop" onClick={close}><Fish size={18} aria-hidden="true" />Explore Fresh Fish</Link>
-          <button type="button" onClick={() => openPopup('process')}><ClipboardList size={18} aria-hidden="true" />Our Process</button>
+          <button type="button" onClick={() => openPopup('process')}><ClipboardList size={18} aria-hidden="true" />{<LocalizedText>{"Our Process"}</LocalizedText>}</button>
           <button type="button" onClick={() => openPopup('contact')}><Headset size={18} aria-hidden="true" />Contact Us</button>
         </div>
       </div>

@@ -1,8 +1,10 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useLanguage } from '@/lib/i18n'
 
 export function AnimatedSearchPlaceholder({ active, items }: { active: boolean; items?: string[] }) {
+  const { t } = useLanguage()
   const phrases = useMemo(() => {
     const available = Array.from(new Set((items ?? []).map(name => name.trim()).filter(Boolean)))
     const names = ['Pabda', 'Rohu', 'Katla', 'Tangra', 'Hilsa']
@@ -65,5 +67,8 @@ export function AnimatedSearchPlaceholder({ active, items }: { active: boolean; 
     }
   }, [active, focused, inView, phrases])
   if (!active) return null
-  return <span ref={placeholder} className="search-placeholder" aria-hidden="true">{focused ? 'Search fish in English or Bengali' : text || phrases[0]}</span>
+  const display = text || phrases[0]
+  return <span ref={placeholder} className="search-placeholder" aria-hidden="true">{focused
+    ? t('Search fish in English, Hindi or Bengali')
+    : display.replace('Search for', t('Search for'))}</span>
 }

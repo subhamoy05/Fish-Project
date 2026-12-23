@@ -1,4 +1,5 @@
 'use client'
+import { Text as LocalizedText } from '@/lib/i18n'
 
 import { BusyLabel } from '@/components/loading'
 import {useOrderBin} from './OrderBin'
@@ -167,22 +168,22 @@ export function OrderPanel({
 
   const partnerForm = (
       <details open={partnersOnly}>
-        <summary>Delivery partners</summary>
+        <summary>{<LocalizedText>{"Delivery partners"}</LocalizedText>}</summary>
         <label>Partner <select disabled={savingPartner} value={editingPartner} onChange={e=>{setEditingPartner(e.target.value);setExistingId("");setError("");setPartnerMessage("")}}>
           <option value="">Create delivery account</option>
           {partners.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
         </select></label>
         {partner && <p>{orders.filter(o=>o.deliveryPartnerId===partner.id && o.status==='delivered').length} completed · {orders.filter(o=>o.deliveryPartnerId===partner.id && o.status==='delivery_failed').length} failed among loaded orders</p>}
         <form key={editingPartner} onSubmit={savePartner} className="admin-form-grid">
-          <label>Name<input name="name" required defaultValue={partner?.name}/></label>
-          <label>Mobile<input name="phone" type="tel" required defaultValue={partner?.phone}/></label>
-          {!partner && <><label>Email<input name="email" type="email" required/></label>
+          <label>{<LocalizedText>{"Name"}</LocalizedText>}<input name="name" required defaultValue={partner?.name}/></label>
+          <label>{<LocalizedText>{"Mobile"}</LocalizedText>}<input name="phone" type="tel" required defaultValue={partner?.phone}/></label>
+          {!partner && <><label>{<LocalizedText>{"Email"}</LocalizedText>}<input name="email" type="email" required/></label>
             <label>Existing verified user ID (leave empty to invite)<input name="userId" value={existingId} onChange={e=>setExistingId(e.target.value)}/></label></>}
           <label>Daily capacity (optional)<input name="capacity" min="1" type="number" defaultValue={partner?.capacity??""}/></label>
           <fieldset><legend>Delivery zones (leave empty for all)</legend>
             {zones.filter(z=>z.active && !z.archived).map(z=><label key={z.id}><input type="checkbox" name="zone" value={z.id}
               defaultChecked={partner?.assigned_zone_ids.includes(z.id)}/>{z.name}</label>)}</fieldset>
-          {partner && <label><input name="active" type="checkbox" defaultChecked={partner.is_active}/>Active</label>}
+          {partner && <label><input name="active" type="checkbox" defaultChecked={partner.is_active}/>{<LocalizedText>{"Active"}</LocalizedText>}</label>}
           <button disabled={savingPartner} className="btn primary" type="submit"><BusyLabel busy={savingPartner}>{partner ? 'Save partner' : existingId.trim() ? 'Link existing account' : 'Send invitation'}</BusyLabel></button>
         </form>
         {partnerMessage&&<p role="status" style={{color:'#006e61'}}>{partnerMessage}</p>}
@@ -215,7 +216,7 @@ export function OrderPanel({
 
       <div className="admin-filters delivery-print-hide">
         <label className="field">
-          Search orders
+          {<LocalizedText>{"Search orders"}</LocalizedText>}
           <input
             type="search"
             placeholder="Reference, customer, phone, PIN"
@@ -227,7 +228,7 @@ export function OrderPanel({
           />
         </label>
         <label className="field">
-          Status
+          {<LocalizedText>{"Status"}</LocalizedText>}
           <select
             value={statusFilter}
             onChange={(e) => {
@@ -235,7 +236,7 @@ export function OrderPanel({
               setStatusFilter(e.target.value)
             }}
           >
-            <option value="">All statuses</option>
+            <option value="">{<LocalizedText>{"All statuses"}</LocalizedText>}</option>
             {ORDER_STATUSES.map((s) => (
               <option key={s} value={s}>
                 {s.replaceAll('_', ' ')}
@@ -244,7 +245,7 @@ export function OrderPanel({
           </select>
         </label>
         <label className="field">
-          Delivery date
+          {<LocalizedText>{"Delivery date"}</LocalizedText>}
           <input
             type="date"
             value={dateFilter}
@@ -255,7 +256,7 @@ export function OrderPanel({
           />
         </label>
         <button type="button" className="btn secondary" onClick={() => window.print()}>
-          <Printer size={16} /> Print
+          <Printer size={16} /> {<LocalizedText>{"Print"}</LocalizedText>}
         </button>
         <button type="button" className="btn secondary" onClick={exportCsv}>
           <Download size={16} /> CSV
@@ -282,15 +283,15 @@ export function OrderPanel({
             >
               <div className="order-info">
                 <div className="order-view-head">
-                  <Dialog.Title>Order {details.reference}</Dialog.Title>
+                  <Dialog.Title>{<LocalizedText>{"Order"}</LocalizedText>} {details.reference}</Dialog.Title>
                   {recycle.actions(details, superAdmin, true)}
                   <button type="button" className="btn secondary" onClick={() => setSelected(null)}>
-                    Close
+                    {<LocalizedText>{"Close"}</LocalizedText>}
                   </button>
                 </div>
                 {details.status === 'packed' && (
                   <label>
-                    Assign delivery partner
+                    {<LocalizedText>{"Assign delivery partner"}</LocalizedText>}
                     <select
                       defaultValue=""
                       onChange={async (event) => {
@@ -313,7 +314,7 @@ export function OrderPanel({
                         }
                       }}
                     >
-                      <option value="">Choose a partner</option>
+                      <option value="">{<LocalizedText>{"Choose a partner"}</LocalizedText>}</option>
                       {partners
                         .filter((p) => p.is_active)
                         .map((p) => (
@@ -343,10 +344,10 @@ export function OrderPanel({
                   ))}
                 </ul>
                 <p>
-                  Subtotal {formatInr(details.subtotalPaise)} · Discount -
+                  {<LocalizedText>{"Subtotal"}</LocalizedText>} {formatInr(details.subtotalPaise)} · Discount -
                   {formatInr(details.discountPaise)} · Delivery{' '}
                   {formatInr(details.deliveryFeePaise)} ·{' '}
-                  <strong>Total {formatInr(details.totalPaise)}</strong>
+                  <strong>{<LocalizedText>{"Total"}</LocalizedText>} {formatInr(details.totalPaise)}</strong>
                 </p>
                 <RefundPanel supabase={supabase} order={details.id} reference={details.reference} onSaved={onSaved} />
                 <div className="order-media">
@@ -396,13 +397,13 @@ export function OrderPanel({
             <tr>
               {!!eligible.length && <th aria-label="Selection" />}
               <th>Reference</th>
-              <th>Customer</th>
-              <th>Delivery</th>
-              <th>Total</th>
+              <th>{<LocalizedText>{"Customer"}</LocalizedText>}</th>
+              <th>{<LocalizedText>{"Delivery"}</LocalizedText>}</th>
+              <th>{<LocalizedText>{"Total"}</LocalizedText>}</th>
               {bin && <th>Deleted</th>}
-              <th>Order Status</th>
-              <th>Payment</th>
-              <th>Details</th>
+              <th>{<LocalizedText>{"Order Status"}</LocalizedText>}</th>
+              <th>{<LocalizedText>{"Payment"}</LocalizedText>}</th>
+              <th>{<LocalizedText>{"Details"}</LocalizedText>}</th>
             </tr>
           </thead>
           <tbody>
@@ -482,7 +483,7 @@ export function OrderPanel({
                       className="btn secondary"
                       onClick={() => setSelected(o.id)}
                     >
-                      View Order
+                      {<LocalizedText>{"View Order"}</LocalizedText>}
                     </button>
                     {recycle.actions(o, superAdmin)}
                   </div>
@@ -506,7 +507,7 @@ export function OrderPanel({
             disabled={!current}
             onClick={() => changePage(current - 1)}
           >
-            Previous
+            {<LocalizedText>{"Previous"}</LocalizedText>}
           </button>
           Page {current + 1} of {Math.ceil(visible.length / 25)}
           <button
@@ -514,7 +515,7 @@ export function OrderPanel({
             disabled={(current + 1) * 25 >= visible.length}
             onClick={() => changePage(current + 1)}
           >
-            Next
+            {<LocalizedText>{"Next"}</LocalizedText>}
           </button>
         </div>
       )}
@@ -546,6 +547,16 @@ export function DeliveryPanel({
   const [localityDraft, setLocalityDraft] = useState<Partial<DeliveryLocalityRecord> | null>(null)
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
+  const [usage, setUsage] = useState<{ day: string; estimatedCredits: number; daily: number; reserved: number } | null>(null)
+  const [usageError, setUsageError] = useState('')
+  async function loadUsage() {
+    setUsageError('')
+    try {
+      setUsage(await adminFetch(supabase, '/api/admin/delivery'))
+    } catch {
+      setUsageError('Map usage is unavailable. Check the Geoapify migration.')
+    }
+  }
 
   async function saveZone(e: FormEvent) {
     e.preventDefault()
@@ -613,6 +624,12 @@ export function DeliveryPanel({
         </p>
       )}
 
+      <section className="form-card">
+        <h2>Map API usage</h2>
+        <button type="button" className="btn secondary" onClick={() => void loadUsage()}>Refresh usage</button>
+        {usage && <p>{usage.day} UTC · {usage.estimatedCredits} / {usage.daily} estimated credits · {usage.reserved} reserved for staff</p>}
+        {usageError && <p role="status">{usageError}</p>}
+      </section>
       {tab === 'zones' && (
         <section className="form-card">
           <div className="panel-head">
@@ -641,7 +658,7 @@ export function DeliveryPanel({
           </div>
           {zoneDraft && (
             <form className="form-card" style={{ marginBottom: 14 }} onSubmit={saveZone}>
-              <BoundaryMap key={zoneDraft.id ?? 'new'} zoneName={zoneDraft.name || 'Delivery zone'} initialPolygon={zoneDraft.boundaryGeometry}
+              <BoundaryMap key={zoneDraft.id ?? 'new'} zoneName={zoneDraft.name || 'Delivery zone'} zoneId={zoneDraft.id} zoneActive={zoneDraft.active !== false && !zoneDraft.archived} zones={zones} initialPolygon={zoneDraft.boundaryGeometry}
                 onSavePolygon={boundaryGeometry=>setZoneDraft(previous=>({...previous,boundaryGeometry}))} />
 
               <div className="ops-form-grid">
@@ -661,6 +678,18 @@ export function DeliveryPanel({
                     value={zoneDraft.pin ?? ''}
                     onChange={e => setZoneDraft({ ...zoneDraft, pin: e.target.value })}
                   />
+                </label>
+                <label className="field">
+                  Additional verified PIN codes (comma-separated)
+                  <input defaultValue={(zoneDraft.supportedPins ?? []).filter(p => p !== zoneDraft.pin).join(', ')}
+                    onChange={e => setZoneDraft(previous => previous && ({ ...previous,
+                      supportedPins: e.target.value.split(',').map(p => p.trim()) }))} />
+                </label>
+                <label className="field">
+                  Locality aliases in English or Bengali (comma-separated)
+                  <input defaultValue={(zoneDraft.aliases ?? []).join(', ')}
+                    onChange={e => setZoneDraft(previous => previous && ({ ...previous,
+                      aliases: e.target.value.split(',').map(a => a.trim()) }))} />
                 </label>
                 <label className="field">
                   Delivery Fee (₹)
@@ -732,11 +761,11 @@ export function DeliveryPanel({
                   checked={zoneDraft.active !== false}
                   onChange={e => setZoneDraft({ ...zoneDraft, active: e.target.checked })}
                 />
-                Active
+                {<LocalizedText>{"Active"}</LocalizedText>}
               </label>
               <div className="form-actions">
                 <button type="button" className="btn secondary" onClick={() => setZoneDraft(null)}>
-                  Cancel
+                  {<LocalizedText>{"Cancel"}</LocalizedText>}
                 </button>
                 <button type="submit" className="btn primary" disabled={saving}>
                   <BusyLabel busy={saving}>Save Zone</BusyLabel>
@@ -753,7 +782,7 @@ export function DeliveryPanel({
                   <th>Coverage</th>
                   <th>Fee / Min / Free</th>
                   <th>Capacity</th>
-                  <th>Status</th>
+                  <th>{<LocalizedText>{"Status"}</LocalizedText>}</th>
                   <th>Actions</th>
                 </tr>
               </thead>
@@ -771,7 +800,7 @@ export function DeliveryPanel({
                     <td>{z.active ? 'Active' : 'Inactive'}</td>
                     <td>
                       <button type="button" className="btn secondary" onClick={() => setZoneDraft(z)}>
-                        Edit
+                        {<LocalizedText>{"Edit"}</LocalizedText>}
                       </button>
                     </td>
                   </tr>
@@ -848,11 +877,11 @@ export function DeliveryPanel({
                   checked={localityDraft.active !== false}
                   onChange={e => setLocalityDraft({ ...localityDraft, active: e.target.checked })}
                 />
-                Active
+                {<LocalizedText>{"Active"}</LocalizedText>}
               </label>
               <div className="form-actions">
                 <button type="button" className="btn secondary" onClick={() => setLocalityDraft(null)}>
-                  Cancel
+                  {<LocalizedText>{"Cancel"}</LocalizedText>}
                 </button>
                 <button type="submit" className="btn primary" disabled={saving}>
                   Save Locality
@@ -867,7 +896,7 @@ export function DeliveryPanel({
                   <th>Locality</th>
                   <th>Zone</th>
                   <th>Aliases</th>
-                  <th>Status</th>
+                  <th>{<LocalizedText>{"Status"}</LocalizedText>}</th>
                   <th>Action</th>
                 </tr>
               </thead>
@@ -880,7 +909,7 @@ export function DeliveryPanel({
                     <td>{l.active ? 'Active' : 'Inactive'}</td>
                     <td>
                       <button type="button" className="btn secondary" onClick={() => setLocalityDraft(l)}>
-                        Edit
+                        {<LocalizedText>{"Edit"}</LocalizedText>}
                       </button>
                     </td>
                   </tr>
@@ -1110,7 +1139,7 @@ export function DeliveryPanel({
                     await onSaved()
                   }}
                 >
-                  Remove
+                  {<LocalizedText>{"Remove"}</LocalizedText>}
                 </button>
               </li>
             ))}

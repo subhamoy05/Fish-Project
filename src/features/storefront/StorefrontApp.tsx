@@ -1,10 +1,11 @@
+import { Text as LocalizedText } from '@/lib/i18n'
 import { StoreImage } from '@/components/shared/StoreImage'
 import { accountSection, accountTitles } from '@/components/account/routes'
 import { timedFetch } from '@/lib/timed-fetch'
 import { BusyLabel, CartLoader, CategorySkeleton, CheckoutLoader, DashboardSkeleton, PageLoader, ProductSkeleton } from '@/components/loading'
 import { HeaderSearch, belongsTo } from '@/components/storefront/HeaderSearch'
 import { FishSearch } from '@/components/storefront/FishSearch'
-import { ProductReviews, RatingBadge } from '@/components/Reviews'
+import { ProductReviews } from '@/components/Reviews'
 import dynamic from 'next/dynamic'
 import {AnnouncementMarquee, DeliveryNote, Counter} from './StorefrontControls'
 import {productWeights,productCuts,formatOfferBadge,portions,type Portion} from './product-options'
@@ -18,13 +19,14 @@ import {
   type LocationChoice,
   type ResolvedArea,
 } from '@/features/delivery/components/DeliveryLocationModal'
+import * as Dialog from '@radix-ui/react-dialog'
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useStorefrontData, type StorefrontProduct } from '@/features/products/hooks/useStorefrontData'
 import { supabaseBrowser } from '@/lib/supabase-browser'
 import type { HomepageBanner, WebsiteContentConfig } from '@/lib/platform-types'
 import { Link, NavLink } from '@/components/shared/Link'
 import { useParams, usePathname, useRouter, useSearchParams } from 'next/navigation'
-import { motion } from 'framer-motion'
+import { motion, useReducedMotion } from 'framer-motion'
 import {
   House, LayoutGrid, CircleHelp, Info, LogIn, UserPlus,
   ArrowDown,
@@ -46,6 +48,8 @@ import {
   PackageCheck,
   Phone,
   Plus,
+  Minus,
+  Check,
   RefreshCw,
   Search,
   Scissors,
@@ -56,16 +60,18 @@ import {
   Trash2,
   Truck,
   UserRound,
+  X,
   Waves,
 } from 'lucide-react'
 import { money, weight, lineTotal, dateLabel, useStored } from '@/store'
 import type { Line } from '@/store'
 import { Overlay } from '@/components/ui/Overlay'
-import { CutArt, FishImage, OrderHistory, type CustomerOrderSummary } from '@/features/home/components/StorefrontExperience'
+import { CutArt, DeliveryStatusBar, FishImage, OrderHistory, type CustomerOrderSummary } from '@/features/home/components/StorefrontExperience'
 import { HowItWorksSection } from '@/components/storefront/HowItWorksSection'
 import { FAQAccordion } from '@/components/storefront/FAQAccordion'
 import { LoginModal } from '@/components/auth/LoginModal'
 import { matchesFish } from '@/lib/fish-search'
+import { LanguageSelector, localized, useLanguage } from '@/lib/i18n'
 import { MobileRouteHeader, ShoppingScrollBar } from '@/components/layout/MobileHeader'
 import { StorefrontBrand as Brand } from '@/components/layout/StorefrontBrand'
 import { AppearanceSelector } from '@/components/layout/StorefrontTheme'
@@ -105,6 +111,38 @@ type Commerce = {
 
 const ALL_WEIGHT_OPTIONS = [250, 500, 750, 1000, 1500, 2000, 2500, 3000, 5000]
 
+function flyProduct(card: HTMLElement) {
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  const image = card.querySelector('img')
+  const target = Array.from(document.querySelectorAll<HTMLElement>(
+    window.matchMedia('(max-width: 768px)').matches ? '[data-mobile-cart]' : '.market-cart'
+  )).find(el => el.getBoundingClientRect().width > 0)
+  if (!image || !target) return
+  const from = image.getBoundingClientRect()
+  const to = target.getBoundingClientRect()
+  const thumb = document.createElement('img')
+  thumb.src = image.currentSrc || image.src
+  thumb.className = 'cart-flight'
+  thumb.alt = ''
+  thumb.style.left = from.left + from.width / 2 - 22 + 'px'
+  thumb.style.top = from.top + from.height / 2 - 22 + 'px'
+  document.body.appendChild(thumb)
+  const dx = to.left + to.width / 2 - from.left - from.width / 2
+  const dy = to.top + to.height / 2 - from.top - from.height / 2
+  const animation = thumb.animate([
+    { transform: 'translate(0,0) scale(1)', opacity: 1 },
+    { transform: `translate(${dx * .5}px,${dy * .5 - 65}px) scale(.8)`, opacity: 1, offset: .5 },
+    { transform: `translate(${dx}px,${dy}px) scale(.18)`, opacity: .7 },
+  ], { duration: 550, easing: 'cubic-bezier(.2,.65,.3,1)' })
+  animation.onfinish = () => {
+    thumb.remove()
+    target.classList.remove('cart-bounce')
+    void target.offsetWidth
+    target.classList.add('cart-bounce')
+  }
+  animation.oncancel = () => thumb.remove()
+}
+
 function ProductCard({
   product,
   add,
@@ -112,6 +150,8 @@ function ProductCard({
   commerce,
   initialGrams = 500,
   preferredCut = '',
+  option, onChoose, pending = false, onVisit,
+  onOptions, index = 0,
 }: {
   product: StorefrontProduct
   add: Add
@@ -119,12 +159,20 @@ function ProductCard({
   commerce: Commerce
   initialGrams?: number
   preferredCut?: string
+  option?: Portion
+  onChoose?: () => void
+  pending?: boolean
+  onVisit?: () => void
+  onOptions?: () => void
+  index?: number
 }) {
+  const { language, t } = useLanguage()
   const availableWeights = productWeights(product)
   const fallbackGrams = availableWeights.includes(initialGrams) ? initialGrams : availableWeights[0]
-  const grams = fallbackGrams
+  const selectedLine = option && commerce.lines.find(item => item.product.id === product.id && item.product.price === product.price)
+  const grams = selectedLine ? selectedLine.grams : option?.grams ?? fallbackGrams
   const availableCuts = productCuts(product)
-  const cut = availableCuts.includes(preferredCut) ? preferredCut : availableCuts[0]
+  const cut = selectedLine ? selectedLine.cut : option?.cut ?? (availableCuts.includes(preferredCut) ? preferredCut : availableCuts[0])
   const available = product.inStock && product.effectivePricePaise > 0
   const line = commerce.lines.find(
     item => item.product.id === product.id && item.product.price === product.price && item.grams === grams && item.cut === cut
@@ -132,54 +180,91 @@ function ProductCard({
   const customisable = availableWeights.length > 1 || availableCuts.length > 1
   const wished = commerce.saved.includes(product.id)
   const hasDiscount = product.sellingPricePaise > product.effectivePricePaise
+  const cardRef = useRef<HTMLElement>(null)
+  const reducedMotion = useReducedMotion()
+  const hadLine = useRef(!!line)
+  useLayoutEffect(() => {
+    const added = !hadLine.current && !!line
+    const removed = hadLine.current && !line
+    hadLine.current = !!line
+    if (removed && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      cardRef.current?.querySelector('.fresh-add')?.animate(
+        [{ transform: 'scaleX(.85)', opacity: .75 }, { transform: 'scaleX(1)', opacity: 1 }],
+        { duration: 220, easing: 'ease-out' }
+      )
+    }
+    if (!added || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const stepper = cardRef.current?.querySelector('.fresh-stepper')
+    stepper?.animate([{ transform: 'scaleX(.82)', opacity: .75 }, { transform: 'scaleX(1)', opacity: 1 }], { duration: 220, easing: 'ease-out' })
+    stepper?.querySelector('.stepper-confirm')?.animate([
+      { opacity: 1 }, { opacity: 1, offset: .55 }, { opacity: 0 },
+    ], { duration: 600 })
+    stepper?.querySelector('.stepper-number')?.animate([
+      { opacity: 0 }, { opacity: 0, offset: .55 }, { opacity: 1 },
+    ], { duration: 600 })
+  }, [line])
+  async function addOne() {
+    await add(product, grams, cut, 1)
+  }
 
   return (
     <motion.article
-      className="product-card"
-      layout="position"
-      initial={{ opacity: 0, y: 8 }}
+      ref={cardRef}
+      className="product-card fresh-card"
+      data-product-card={product.id}
+      initial={reducedMotion ? false : { opacity: 0, y: 8 }}
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true }}
-      transition={{ duration: 0.22 }}
+      transition={{ duration: 0.2, delay: (index % 4) * 0.01 }}
     >
       <div className="product-photo">
-        <Link to={'/product/' + product.slug} aria-label={product.name + ' details'}>
-          <FishImage id={product.slug} src={product.imagePath} alt={[product.name, product.bn].join(' / ')} />
+        <Link to={'/product/' + product.slug} onClick={onVisit} aria-label={product.name + ' details'}>
+          <FishImage reveal id={product.slug} src={product.imagePath} alt="" />
         </Link>
         {hasDiscount && available && <span className="fresh">{formatOfferBadge(product)}</span>}
         <div className="photo-actions">
           {commerce.wishlistEnabled && (
             <button
-              className="icon quick"
+              type="button"
+              className="fresh-heart"
               aria-pressed={wished}
               onClick={() => commerce.save(product.id)}
               aria-label={'Save ' + product.name}
             >
-              <Heart size={17} fill={wished ? 'currentColor' : 'none'} />
+              <Heart size={19} fill={wished ? 'currentColor' : 'none'} />
+              {wished && <span className="heart-particles" aria-hidden="true"><i/><i/><i/><i/></span>}
             </button>
           )}
         </div>
       </div>
       <div className="product-body">
         <div className="product-name">
-          <Link to={'/product/' + product.slug}>{product.name}</Link>
-          {product.bn && <span lang="bn">{product.bn}</span>}
+          <Link to={'/product/' + product.slug} onClick={onVisit}>{localized(language, { en: product.name, hi: product.hi, bn: product.bn })}</Link>
         </div>
-        <RatingBadge rating={product.averageRating} />
-        <small className="card-portion">{weight(grams)}{cut ? ' · ' + cut : ''}</small>
+        {option && onOptions && portions(product).length > 1
+          ? <button type="button" className="card-portion portion-picker" onClick={onOptions} aria-label={'Choose cut and weight for ' + product.name}>
+              {weight(grams)}{cut ? ' · ' + t(cut) : ''} <ChevronDown size={13} aria-hidden="true"/>
+            </button>
+          : <small className="card-portion">{weight(grams)}{cut ? ' · ' + t(cut) : ''}</small>}
         <div className="card-buy-row">
           <div className="price">
             {money(lineTotal({ id: '', product, grams, cut, qty: 1 }))}
-            <small>{money(product.price)}/kg</small>
           </div>
-          {!available ? <span className="card-unavailable">Out of stock</span>
+          {!available ? <span className="card-unavailable">{<LocalizedText>{"Out of stock"}</LocalizedText>}</span>
             : !commerce.canAdd ? <button className="btn secondary" onClick={commerce.selectLocation}>Location</button>
-            : line ? <Counter value={line.qty} set={n => commerce.change(line.id, n)} name={product.name + ' quantity'} />
-            : <button className="card-add" onClick={() => customisable ? quick() : add(product, grams, cut, 1)} aria-label={(customisable ? 'Choose options for ' : 'Add ') + product.name}>
-                {customisable ? 'Choose options' : <><Plus size={16} /> ADD</>}
-              </button>}
+            : <div className="fresh-action" data-quantity={!!line}>
+                {line ? <div className="fresh-stepper">
+                  <Check className="stepper-confirm" size={16} aria-hidden="true"/>
+                  <button type="button" aria-label={'Decrease ' + product.name} onClick={() => commerce.change(line.id, line.qty - 1)}><Minus size={15}/></button>
+                  <span className="rolling-number stepper-number" key={line.qty} aria-live="polite">{line.qty}</span>
+                  <button type="button" aria-label={'Increase ' + product.name} disabled={pending || line.qty >= 99} onClick={() => void addOne()}><Plus size={15}/></button>
+                </div> : <button type="button" className="fresh-add" disabled={pending} onClick={() => onChoose ? onChoose() : customisable ? quick() : void addOne()} aria-label={'Add ' + product.name}>
+                  <BusyLabel busy={pending}><span className="add-symbol"><Plus size={16}/></span> {t('ADD')}</BusyLabel>
+                </button>}
+              </div>}
         </div>
-        {line && available && commerce.canAdd && customisable &&
+        <small className="card-unit">{money(product.price)}/kg</small>
+        {line && available && commerce.canAdd && customisable && !option &&
           <button className="card-customise" onClick={quick}>Customise cut &amp; weight</button>}
       </div>
     </motion.article>
@@ -199,6 +284,7 @@ function ProductDetail({
   commerce: Commerce
   add: Add
 }) {
+  const { language, t } = useLanguage()
   const availableWeights = initial ? [...new Set(portions(product).map(o=>o.grams))] : productWeights(product)
   const availableCuts = productCuts(product)
   const [grams, setGrams] = useState(initial?.grams ?? (availableWeights.includes(500) ? 500 : availableWeights[0]))
@@ -265,10 +351,10 @@ function ProductDetail({
           {product.newArrival ? ' · New Arrival' : ''}
         </span>
         <h2>
-          {product.name} {product.bn && <small lang="bn">{product.bn}</small>}
+          {localized(language, { en: product.name, hi: product.hi, bn: product.bn })}
         </h2>
         {product.shortDescription && <p><strong>{product.shortDescription}</strong></p>}
-        <p>{product.note}</p>
+        <p>{localized(language, { en: product.note, hi: product.descriptionHi, bn: product.descriptionBn })}</p>
         <div className="price">
           {money(product.price)} <small>/ kg</small>
           {hasDiscount && (
@@ -306,7 +392,7 @@ function ProductDetail({
             {availableCuts.map(c => (
               <button type="button" key={c} aria-pressed={c === cut} onClick={() => { clearFailure?.(); setCut(c) }}>
                 <CutArt cut={c} />
-                {c}
+                {t(c)}
               </button>
             ))}
           </div>
@@ -402,7 +488,7 @@ function ProductPage({
             {error}
           </p>
           <button className="btn secondary" onClick={reload}>
-            <RefreshCw size={16} /> Retry
+            <RefreshCw size={16} /> {<LocalizedText>{"Retry"}</LocalizedText>}
           </button>
         </div>
       ) : product ? (
@@ -502,6 +588,9 @@ function usePurchase(commerce:Commerce, add:Add, refresh:ReturnType<typeof useSt
         return false
       }
       add(product,grams,cut,qty)
+      const card = Array.from(document.querySelectorAll<HTMLElement>('[data-product-card]'))
+        .find(el => el.dataset.productCard === product.id && el.getBoundingClientRect().bottom > 0 && el.getBoundingClientRect().top < window.innerHeight)
+      if (card) requestAnimationFrame(() => requestAnimationFrame(() => flyProduct(card)))
       setChoice(undefined)
       return true
     } catch (error) {
@@ -568,6 +657,7 @@ function Landing({
 
 
 }) {
+  const { t, language } = useLanguage()
   const params = useSearchParams()
   const query = params.get('q') || ''
   const category = params.get('category') || ''
@@ -600,34 +690,38 @@ function Landing({
 
   const zone = commerce.zone
   const categoryButton = (c:typeof categories[number]) => <button key={c.id} aria-pressed={category===c.slug}
-    onClick={()=>{update({category:category===c.slug?'':c.slug});setFilters(false)}}>{c.nameEn}</button>
+    onClick={()=>{update({category:category===c.slug?'':c.slug});setFilters(false)}}>{localized(language, { en: c.nameEn, hi: c.nameHi, bn: c.nameBn })}</button>
   return (<>
     <div className="wrap fish-counter">
-      {!query && <HeroBanner tomorrow={tomorrow} />}
+      {!query && <>
+        <HeroBanner tomorrow={tomorrow} />
+      </>}
+      <h2 className="category-heading">{t('Shop by Category')}</h2>
       <nav id="categories" className="counter-categories" aria-label="Fish categories">
         <button data-category="all" aria-pressed={!category} onClick={()=>update({category:''})}>
           <span className="counter-category-image"><FishImage id="all" src={inventory[0]?.product.imagePath || '/fish/market-basket.webp'} alt="" /></span>
-          <span><Fish size={16} aria-hidden="true"/>All Fish</span>
+          <span>{t('All Fish')}</span>
         </button>
         {loading ? <CategorySkeleton /> : useful.map(c => {
           const photo = inventory.find(({product}) => belongs(product,c.slug))?.product
+          const isPrawnCategory = /prawn|shrimp|chingri/i.test(c.slug + ' ' + c.nameEn)
           return <button key={c.id} data-category={c.slug} aria-pressed={category===c.slug} onClick={()=>update({category:c.slug})}>
-            <span className="counter-category-image"><FishImage id={c.slug} src={c.imagePath || photo?.imagePath} alt="" /></span>
-            <span><Fish size={16} aria-hidden="true"/>{c.nameEn}</span>
+            <span className="counter-category-image"><FishImage id={isPrawnCategory ? 'prawns' : c.slug} src={c.imagePath || (isPrawnCategory ? '/fish/prawns.webp' : photo?.imagePath)} alt="" eager /></span>
+            <span>{localized(language, { en: c.nameEn, bn: c.nameBn, hi: c.nameHi })}</span>
           </button>
         })}
       </nav>
       <div className="counter-filters" aria-label="Quick filters">
-        <button aria-pressed={!category&&!under&&!best} onClick={clear}>All Fish</button>
+        <button aria-pressed={!category&&!under&&!best} onClick={clear}>{t('All Fish')}</button>
         {cheap && <button aria-pressed={under} onClick={()=>update({under200:under?'':'1'})}>Under ₹200</button>}
-        {hasBestsellers && <button aria-pressed={best} onClick={()=>update({bestsellers:best?'':'1'})}><Sparkles size={16}/>Bestsellers</button>}
-        <button onClick={()=>setFilters(true)}><SlidersHorizontal size={17}/>Filters</button>
+        {hasBestsellers && <button aria-pressed={best} onClick={()=>update({bestsellers:best?'':'1'})}><Sparkles size={16}/>{t('Bestsellers')}</button>}
+        <button onClick={()=>setFilters(true)}><SlidersHorizontal size={17}/>{t('Filters')}</button>
       </div>
-      {active && <div className="counter-status"><span role="status">{matches.length} {matches.length===1?'result':'results'} {useful.find(c=>c.slug===category)?.nameEn}</span><button onClick={clear}>Clear</button></div>}
+      {active && <div className="counter-status"><span role="status">{matches.length} {matches.length===1?'result':'results'} {useful.find(c=>c.slug===category)?.nameEn}</span><button onClick={clear}>{<LocalizedText>{"Clear"}</LocalizedText>}</button></div>}
       {filters && <Overlay sheet title="Filters" onClose={()=>setFilters(false)}>
         <div className="counter-filters">{useful.map(categoryButton)}
           {cheap && <button aria-pressed={under} onClick={()=>update({under200:under?'':'1'})}>Under ₹200</button>}
-          <button onClick={()=>{clear();setFilters(false)}}>Clear</button>
+          <button onClick={()=>{clear();setFilters(false)}}>{<LocalizedText>{"Clear"}</LocalizedText>}</button>
           <button onClick={()=>setFilters(false)}>Show {matches.length} results</button>
         </div>
       </Overlay>}
@@ -636,28 +730,14 @@ function Landing({
         <div className="product-grid">
           {loading ? <ProductSkeleton /> : shown.map((o,i)=>{
             const p=o.product
-            const saved=commerce.saved.includes(p.id)
-            return <article className="counter-card product-card" key={p.id}>
-              <div className="counter-photo">
-                <Link to={'/product/'+p.slug} aria-label={p.name+' details'}><FishImage id={p.slug} src={p.imagePath} eager={i<4} alt={p.name}/></Link>
-                {p.bestSeller && <span className="counter-badge">Bestseller</span>}
-                {commerce.wishlistEnabled && <button aria-label={'Save '+p.name} aria-pressed={saved} onClick={()=>commerce.save(p.id)}><Heart size={17} fill={saved?'currentColor':'none'}/></button>}
-              </div>
-              <div className="counter-copy">
-                <Link to={'/product/'+p.slug}>{p.name} {p.bn && <span lang="bn">· {p.bn}</span>}</Link>
-                <RatingBadge rating={p.averageRating} />
-                <div><b>{money(o.price)}</b> for {weight(o.grams)}</div>
-                <small>{money(p.price)}/kg</small>
-                <button disabled={pending} onClick={()=>open(o)}>
-                  <Scissors size={18} aria-hidden="true"/> Choose Cut <ArrowRight size={17} aria-hidden="true"/>
-                </button>
-              </div>
-            </article>
+            return <ProductCard key={p.id} index={i} product={p} commerce={commerce} add={submit} option={o}
+              pending={pendingId === p.id} quick={() => open(o)}
+              onOptions={() => open(o)} onChoose={() => open(o)} />
           })}
         </div>
         {!loading && (error ? <button onClick={reload}>Unable to load fish. Retry</button> : !matches.length ?
           <p role="status">{active?'No matching fish. Try another name or clear filters.':'No portions available right now.'}</p> : null)}
-        {matches.length>shown.length && <Link className="counter-all" to={'/?'+new URLSearchParams([...params.entries(),['all','1']]).toString()+'#catch'}>View all fish →</Link>}
+        {matches.length>shown.length && <Link className="counter-all" to="/shop#categories">View all fish →</Link>}
       </section>
       {premium && <Link className="again" to={'/product/'+premium.product.slug}><FishImage id={premium.product.slug} src={premium.product.imagePath} alt=""/>Premium · {premium.product.name} →</Link>}
       {sheet}
@@ -706,12 +786,12 @@ function Shop({
   add: Add
   commerce: Commerce
 }) {
+  const { t, language } = useLanguage()
   const params = useSearchParams()
   const router = useRouter()
   const searching = params.has('search')
   const [panel, setPanel] = useState<'filter'|'sort'>()
   const [draft,setDraft] = useState(new URLSearchParams())
-  const [variants,setVariants] = useState<StorefrontProduct>()
   const [text,setText] = useState(params.get('q') ?? '')
   const scrollKey = '/shop?'+params.toString()
   useLayoutEffect(() => {
@@ -864,45 +944,17 @@ function Shop({
       if(active)next.delete(key)
       else next.set(key,value)
       setDraft(next)
-    }}>{label}</button>
+    }}>{t(label)}</button>
   }
   const cartQuantity=commerce.lines.reduce((n,line)=>n+line.qty,0)
-  const cartVariants=commerce.lines.filter(l=>l.product.id===variants?.id)
-  function card({p,portion:o,options}:typeof rows[number],i:number) {
-    const saved=commerce.saved.includes(p.id)
-    const lines=commerce.lines.filter(l=>l.product.id===p.id)
-    const count=lines.reduce((n,l)=>n+l.qty,0)
-    const details='/product/'+p.slug
-    return <article key={p.id} className="catch-card">
-      <div className="catch-photo">
-        <Link to={details} aria-label={p.name+' details'} onClick={visitProduct}>
-          <FishImage id={p.slug} src={p.imagePath} alt={p.name} eager={i<4}/>
-        </Link>
-        {o&&discounted(p)&&<small>{Math.floor(100*(p.sellingPricePaise-p.effectivePricePaise)/p.sellingPricePaise)||''}{p.sellingPricePaise-p.effectivePricePaise>=p.sellingPricePaise/100?'% off':'Offer'}</small>}
-        {commerce.wishlistEnabled&&<button aria-label={'Save '+p.name} aria-pressed={saved} onClick={()=>commerce.save(p.id)}><Heart size={18} fill={saved?'currentColor':'none'}/></button>}
-      </div>
-      <div className="catch-info">
-        <Link to={details} onClick={visitProduct}>{p.name}<span lang="bn">{p.bn}</span></Link>
-        <RatingBadge rating={p.averageRating} />
-        {o?<><small>{weight(o.grams)} · {o.cut}</small>
-        <div className="catch-buy">
-          <div><b data-deal={discounted(p)}>{money(o.price)}</b><small>{money(p.price)}/kg</small></div>
-          {count?<div className="catch-quantity" data-many={lines.length>1}>
-            <button aria-label={'Decrease '+p.name} onClick={()=>lines.length>1?setVariants(p):commerce.change(lines[0].id,count-1)}>−</button>
-            <button aria-label={'Manage '+p.name+' quantities'} onClick={()=>setVariants(p)}>{count}</button>
-            <button aria-label={'Increase '+p.name} disabled={pending} onClick={()=>options.length>1||!commerce.canAdd?setVariants(p):void submit(p,o.grams,o.cut,1)}><BusyLabel busy={pendingId === p.id}>+</BusyLabel></button>
-          </div>:
-            <button disabled={pending} aria-label={'Add '+p.name} onClick={()=>{
-              remember(query)
-              if(options.length===1&&commerce.canAdd)void submit(p,o.grams,o.cut,1)
-              else open(o)
-            }}><BusyLabel busy={pendingId === p.id}>ADD</BusyLabel> <Plus size={15}/></button>}
-        </div></>:<strong>Out of stock</strong>}
-      </div>
-    </article>
+  function card({p,portion:o}:typeof rows[number], index:number) {
+    if (!o) return <article key={p.id} className="catch-card"><div className="catch-photo"><FishImage id={p.slug} src={p.imagePath} alt=""/></div><div className="catch-info"><Link to={'/product/'+p.slug} onClick={visitProduct}>{p.name}</Link><strong>{<LocalizedText>{"Out of stock"}</LocalizedText>}</strong></div></article>
+    return <ProductCard key={p.id} index={index} product={p} commerce={commerce} add={submit} option={o}
+      pending={pendingId === p.id} onVisit={visitProduct}
+      quick={() => open(o)} onOptions={() => open(o)}
+      onChoose={() => open(o)} />
   }
   const suggestions=available.slice(0,6)
-  const selectedLines = variants && inventory.find(row=>row.p.id===variants.id)?.options
   return <div className="wrap fish-shop" data-search={searching}>
     {searching?<div className="find-head">
       <button aria-label="Back" onClick={()=>{remember(text);if(window.history.state?.fishSearch)router.back();else router.replace('/shop')}}><ArrowLeft/></button>
@@ -919,13 +971,20 @@ function Shop({
     </div>}
     {!searching && loading && <CategorySkeleton />}
     {!searching&&!loading&&<nav aria-label="Fish categories" className="fish-rail" ref={rail}>
-      <button aria-pressed={!category||category==='All Fish'} onClick={()=>update('category','')}><span><svg viewBox="0 0 48 48" width="42" fill="#0077cc" aria-hidden="true"><path d="M5 8l8 5Q28 0 41 16 28 30 13 19l-8 5 2-8Z"/><path fill="#00a99d" d="M42 25l-7 4Q20 19 9 33q12 12 26 4l7 4-2-8Z"/><circle fill="white" cx="32" cy="14" r="2"/><circle fill="white" cx="17" cy="32" r="2"/></svg></span>All fish</button>
-      {groups.map(c=><button key={c.id} aria-pressed={selected===c} onClick={()=>update('category',c.slug)}><span><FishImage id={c.slug} src={c.imagePath||products.find(p=>belongs(p,c))?.imagePath} alt=""/></span>{c.nameEn}</button>)}
+      <button aria-pressed={!category||category==='All Fish'} onClick={()=>update('category','')}><span><FishImage id="all" src="/fish/market-basket.webp" alt="" eager /></span>{t('All Fish')}</button>
+      {groups.map(c=>{
+        const isPrawnCategory = /prawn|shrimp|chingri/i.test(c.slug + ' ' + c.nameEn)
+        return <button key={c.id} aria-pressed={selected===c} onClick={()=>update('category',c.slug)}>
+          <span><FishImage id={isPrawnCategory ? 'prawns' : c.slug}
+            src={c.imagePath|| (isPrawnCategory ? '/fish/prawns.webp' : products.find(p=>belongs(p,c))?.imagePath)} alt="" eager /></span>
+          {localized(language, { en: c.nameEn, hi: c.nameHi, bn: c.nameBn })}
+        </button>
+      })}
     </nav>}
     {(!searching||query)&&<div className="fish-tools">
       <strong aria-live="polite">{rows.length} {rows.length===1?'variety':'varieties'}</strong>
-      <button onClick={()=>{setDraft(new URLSearchParams(params));setPanel('filter')}}><svg width="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M2 6h4m4 0h8M2 14h8m4 0h4"/><circle cx="8" cy="6" r="2"/><circle cx="12" cy="14" r="2"/></svg>Filters {chips.length>0&&<b>{chips.length}</b>}</button>
-      <button onClick={()=>setPanel('sort')}><ArrowDown size={16}/>Sort</button>
+      <button onClick={()=>{setDraft(new URLSearchParams(params));setPanel('filter')}}><svg width="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="M2 6h4m4 0h8M2 14h8m4 0h4"/><circle cx="8" cy="6" r="2"/><circle cx="12" cy="14" r="2"/></svg>{<LocalizedText>{"Filters"}</LocalizedText>} {chips.length>0&&<b>{chips.length}</b>}</button>
+      <button onClick={()=>setPanel('sort')}><ArrowDown size={16}/>{t('Sort')}</button>
     </div>}
     {chips.length>0&&<div className="fish-chips">{chips.map(k=><button key={k} onClick={()=>update(k,'')}>{labels[k]} ×</button>)}<button onClick={()=>apply(reset())}>Clear all</button></div>}
     {!searching&&<div className="fish-chips quick-budgets">{budgets.map(n=><button key={n} aria-pressed={params.get('under')===String(n)} onClick={()=>update('under',params.get('under')===String(n)?'':String(n))}>Under ₹{n}</button>)}</div>}
@@ -936,8 +995,8 @@ function Shop({
         <button onClick={()=>router.replace('/shop')}>Browse all fish</button>
         {suggestions.map(({p})=><Link key={p.id} to={'/product/'+p.slug}>{p.name}</Link>)}
       </div>}
-    {panel&&<Overlay sheet title={panel==='sort'?'Sort fish':'Filters'} onClose={()=>setPanel(undefined)}>
-      {panel==='sort'?<div className="fish-sort">{sorts.map(([id,label])=><button aria-pressed={sort===id} key={id} onClick={()=>{update('sort',id);setPanel(undefined)}}>{label}{sort===id&&' ✓'}</button>)}</div>:
+    {panel&&<Overlay sheet title={t(panel==='sort'?'Sort fish':'Filters')} onClose={()=>setPanel(undefined)}>
+      {panel==='sort'?<div className="fish-sort">{sorts.map(([id,label])=><button aria-pressed={sort===id} key={id} onClick={()=>{update('sort',id);setPanel(undefined)}}>{t(label)}{sort===id&&' ✓'}</button>)}</div>:
         <div className="fish-filters">
           <h3>Portion price</h3>{budgets.map(n=>toggle('under',String(n),'Under ₹'+n))}
           <div className="range-fields">{['min','max'].map(k=><label key={k}>{k==='min'?'Min':'Max'} ₹/kg<input type="number" min="0" value={draft.get(k)||''} onChange={e=>{
@@ -954,13 +1013,6 @@ function Shop({
           {supported.map(([key,label,show])=>show&&toggle(key,'1',label))}
           <footer><button onClick={()=>setDraft(reset())}>Reset all</button><button onClick={()=>{apply(draft);setPanel(undefined)}}>Show {results(draft).length} products</button></footer>
         </div>}
-    </Overlay>}
-    {variants&&!choice&&<Overlay sheet title={variants.name} onClose={()=>setVariants(undefined)}>
-      {cartVariants.map(line=><div className="variant-row" key={line.id}><span>{weight(line.grams)} · {line.cut}<br/>{money(lineTotal(line))}</span>
-        <button aria-label={'Decrease '+line.cut} onClick={()=>{commerce.change(line.id,line.qty-1);if(line.qty===1&&cartVariants.length===1)setVariants(undefined)}}>−</button>{line.qty}
-        <button disabled={pending} aria-label={'Increase '+line.cut} onClick={()=>{if(!commerce.canAdd){setVariants(undefined);commerce.selectLocation()}else void submit(variants,line.grams,line.cut,1)}}>+</button></div>)}
-      {failure&&<p role="alert">{failure}</p>}
-      {selectedLines?.length ? <button className="btn primary full" onClick={()=>{setVariants(undefined);open(selectedLines[0])}}>Add another portion</button> : <p>Out of stock</p>}
     </Overlay>}
     {sheet}
   </div>
@@ -993,7 +1045,7 @@ function CartContents({
     return (
       <div className="empty">
         <ShoppingBag />
-        <h2>Your cart is empty</h2>
+        <h2>{<LocalizedText>{"Your cart is empty"}</LocalizedText>}</h2>
         <p>Find something fresh for your next meal.</p>
         <Link className="btn primary" to="/shop" onClick={close}>
           Shop today’s catch
@@ -1038,7 +1090,7 @@ function CartContents({
         ))}
       </div>
       <aside className="summary">
-        <h2>Order Summary</h2>
+        <h2>{<LocalizedText>{"Order Summary"}</LocalizedText>}</h2>
         {commerce.date ? (
           <DeliveryNote date={commerce.date} window={commerce.window} />
         ) : (
@@ -1056,16 +1108,16 @@ function CartContents({
         )}
         <dl>
           <div>
-            <dt>Subtotal</dt>
+            <dt>{<LocalizedText>{"Subtotal"}</LocalizedText>}</dt>
             <dd>{money(amount)}</dd>
           </div>
           <div>
-            <dt>Delivery</dt>
+            <dt>{<LocalizedText>{"Delivery"}</LocalizedText>}</dt>
             <dd>{zone ? (fee ? money(fee) : 'Free') : 'Select location'}</dd>
           </div>
           {savings > 0 && (
             <div>
-              <dt>Free delivery savings</dt>
+              <dt>{<LocalizedText>{"Free delivery savings"}</LocalizedText>}</dt>
               <dd>{money(savings)}</dd>
             </div>
           )}
@@ -1083,11 +1135,11 @@ function CartContents({
           </Link>
         ) : !commerce.date ? (
           <button className="btn primary full" onClick={select}>
-            Select Delivery Address
+            {<LocalizedText>{"Select Delivery Address"}</LocalizedText>}
           </button>
         ) : (
           <Link className="btn secondary full" to="/shop" onClick={close}>
-            Continue Shopping
+            {<LocalizedText>{"Continue Shopping"}</LocalizedText>}
           </Link>
         )}
         {drawer && (
@@ -1110,7 +1162,7 @@ function Footer({ content, businessName }: { content: WebsiteContentConfig; busi
         </div>
         <div>
           <h3>Explore</h3>
-          <Link to="/shop">Shop the catch</Link>
+          <Link to="/shop">{<LocalizedText>{"Shop the catch"}</LocalizedText>}</Link>
           <Link to="/#how">How it works</Link>
           <Link to="/#about">About {businessName}</Link>
           <Link to="/#cutoff">Delivery information</Link>
@@ -1144,6 +1196,7 @@ function Footer({ content, businessName }: { content: WebsiteContentConfig; busi
 }
 
 export function App() {
+  const { t } = useLanguage()
   const live = useStorefrontData()
   const [lines, setLines] = useStored<Line[]>('cart', [])
   const [selection, setSelection] = useStored<LocationChoice>('delivery-location', null)
@@ -1171,6 +1224,7 @@ export function App() {
     setAccount(true)
   }
   const [locationPicker, setLocationPicker] = useState(false)
+  const [showLocationSuccess, setShowLocationSuccess] = useState(false)
   const supportAction = useRef<((trigger: HTMLButtonElement) => void) | null>(null)
   const openSupport = (trigger: HTMLButtonElement) => supportAction.current?.(trigger)
   const [mega, setMega] = useState(false)
@@ -1187,7 +1241,11 @@ export function App() {
   const [customerNotifications, setCustomerNotifications] = useState<
     Array<{ id: string; payload?: { title?: string; message?: string }; read_at?: string | null; created_at: string }>
   >([])
-  const [accountMenuOpen, setAccountMenuOpen] = useState(false)
+  const [accountMenuPath, setAccountMenuPath] = useState<string | null>(null)
+  const [accountSheet, setAccountSheet] = useState(false)
+  const accountTrigger = useRef<HTMLButtonElement>(null)
+  const accountPanel = useRef<HTMLElement>(null)
+  const accountLeaving = useRef(false)
   const mergedForUserRef = useRef<string | null>(null)
   const linesRef = useRef(lines)
   const savedRef = useRef(saved)
@@ -1199,6 +1257,7 @@ export function App() {
   }, [saved])
 
   const pathname = usePathname()
+  const accountMenuOpen = accountMenuPath === pathname
   const [authReady, setAuthReady] = useState(false)
   const searchParams = useSearchParams()
 
@@ -1264,7 +1323,7 @@ export function App() {
     function closeNavigation() {
       setMenuPath(null)
       setMega(false)
-      setAccountMenuOpen(false)
+      setAccountMenuPath(null)
     }
     desktop.addEventListener('change', closeNavigation)
     window.addEventListener('popstate', closeNavigation)
@@ -1277,14 +1336,14 @@ export function App() {
     if (!mega && !accountMenuOpen) return
     function dismiss(event: Event) {
       const target = event.target as Element
-      if (!target.closest('.market-account')) setAccountMenuOpen(false)
+      if (!accountSheet && !target.closest('.market-account')) setAccountMenuPath(null)
       if (!target.closest('.market-categories')) setMega(false)
     }
     function escape(event: KeyboardEvent) {
-      if (event.key !== 'Escape') return
+      if (event.key !== 'Escape' || accountSheet) return
       headerRef.current?.querySelector<HTMLButtonElement>(mega ? '.market-categories > button' : '.market-account > button')?.focus()
       setMega(false)
-      setAccountMenuOpen(false)
+      setAccountMenuPath(null)
     }
     document.addEventListener('pointerdown', dismiss)
     document.addEventListener('focusin', dismiss)
@@ -1294,7 +1353,12 @@ export function App() {
       document.removeEventListener('focusin', dismiss)
       document.removeEventListener('keydown', escape)
     }
-  }, [mega, accountMenuOpen])
+  }, [mega, accountMenuOpen, accountSheet])
+  useLayoutEffect(() => {
+    if (accountMenuOpen && !accountSheet) {
+      accountPanel.current?.querySelector<HTMLElement>('button, a[href]')?.focus({ preventScroll: true })
+    }
+  }, [accountMenuOpen, accountSheet])
   const mainRef = useRef<HTMLElement>(null)
   const router = useRouter()
 
@@ -1532,6 +1596,12 @@ export function App() {
   const scheduleState = time ? computeLiveSchedule(deliveryCtx, time, resolved) : null
   const nextDate = scheduleState?.dates[0] ?? ''
 
+  useEffect(() => {
+    if (!showLocationSuccess) return
+    const timer = setTimeout(() => setShowLocationSuccess(false), 2700)
+    return () => clearTimeout(timer)
+  }, [showLocationSuccess])
+
   const selectLocation = () => {
     setDrawer(false)
     setQuick(undefined)
@@ -1626,7 +1696,7 @@ export function App() {
     await supabaseBrowser()?.auth.signOut()
     setCustomerUser(null)
     setCustomerAccountData(null)
-    setAccountMenuOpen(false)
+    setAccountMenuPath(null)
     setAccount(false)
     notify('Signed out safely')
   }
@@ -1651,7 +1721,7 @@ export function App() {
   const firstName = customerProfile.fullName?.trim().split(/\s+/)[0] || customerUser?.email?.split('@')[0] || 'Customer'
   const categories = live.data.categories.filter(c => allProducts.some(p => belongsTo(p, c)))
   const offers = allProducts.some(p => p.effectivePricePaise > 0 && p.effectivePricePaise < p.sellingPricePaise && portions(p).length)
-  const categoryLinks = categories.map(c => <Link key={c.id} to={'/shop?category=' + encodeURIComponent(c.slug)}>
+  const categoryLinks = Array.from(new Map(categories.map(c => [c.slug, c])).values()).map(c => <Link key={c.slug} to={'/shop?category=' + encodeURIComponent(c.slug)}>
     <Fish size={17}/>{c.nameEn}
   </Link>)
   const zone = commerce.zone
@@ -1659,13 +1729,17 @@ export function App() {
   const deliveryGap = zone?.freeDeliveryAbovePaise == null ? 0 : zone.freeDeliveryAbovePaise / 100 - cartSubtotal
   const unreadNotifCount = customerNotifications.filter(n => !n.read_at).length
 
-  const deliveryBanner = time && selection && (!resolved || !nextDate) && (
-    <div className="delivery-banner">
-      <span>{resolved ? (scheduleState?.reason ?? 'Checking delivery schedule…') : 'Delivery is currently unavailable at your selected location.'}</span>
-      <button className="text-link" onClick={selectLocation}>
-        Change Location
-      </button>
-    </div>
+  const deliveryBanner = selection && live.error ? <div className="delivery-banner" role="status">
+    <span>{t('Unable to check delivery availability.')}</span>
+    <button className="text-link" onClick={() => void live.reload()}>{t('Retry')}</button>
+  </div> : selection && live.loading ? <div className="delivery-banner" role="status">
+    {t('Checking delivery availability...')}
+  </div> : !live.error && time && selection && (
+    !resolved ? <DeliveryStatusBar onSelectLocation={selectLocation} /> :
+      !nextDate ? <div className="delivery-banner" role="status">
+        <span>{scheduleState?.reason}</span>
+        <button className="text-link" onClick={selectLocation}>{<LocalizedText>{"Change Location"}</LocalizedText>}</button>
+      </div> : showLocationSuccess ? <DeliveryStatusBar available onSelectLocation={selectLocation} /> : null
   )
 
   const maintenance = live.data.featureFlags.maintenanceMode
@@ -1693,7 +1767,7 @@ export function App() {
           <div className="wrap checkout-head-inner">
             <Link to="/cart" className="checkout-back-link" aria-label="Back to cart">
               <ArrowLeft size={20} aria-hidden="true" />
-              <span className="checkout-back-text">Cart</span>
+              <span className="checkout-back-text">{<LocalizedText>{"Cart"}</LocalizedText>}</span>
             </Link>
             <Brand />
             <div className="checkout-secure-badge" aria-label="Secure Checkout">
@@ -1707,61 +1781,133 @@ export function App() {
         <div className="market-row">
           <button className="menu-toggle" aria-label="Open navigation" aria-expanded={menu} onClick={openMenu}><Menu/></button>
           <Brand />
-          {!search && <HeaderSearch key={pathname} products={allProducts} categories={categories}
-            loading={live.loading} owner={customerUser?.id || 'guest'} />}
           {(home || shop) && !search && <button className="compact-location" onClick={selectLocation}
             aria-label={'Change delivery location' + (resolved?.area ? ', ' + resolved.area : '')}>
-            <MapPin size={19} aria-hidden="true" /><span>{resolved?.area || 'Delivery location'}</span>
+            <MapPin size={19} aria-hidden="true" /><span>{resolved?.area || selection?.pin || t('Select location')}</span>
+            <ChevronDown size={14} aria-hidden="true" />
           </button>}
-          {commerce.wishlistEnabled && <Link className="market-wishlist" to="/account/wishlist" aria-label="Wishlist"><Heart size={22}/></Link>}
+          {!search && <HeaderSearch key={pathname} products={allProducts} categories={categories}
+            loading={live.loading} owner={customerUser?.id || 'guest'} />}
+          <LanguageSelector />
+          {commerce.wishlistEnabled && <Link className="market-wishlist" to="/account/wishlist" aria-label={t('Wishlist')}
+            onClick={event => {
+              if (!authReady || customerUser || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+              event.preventDefault()
+              openLoginModal('signin', '/account/wishlist')
+            }}><Heart size={22} aria-hidden="true"/></Link>}
           <div className="market-account">
-            <button aria-expanded={accountMenuOpen} aria-label="Customer account menu"
-              onClick={() => setAccountMenuOpen(!accountMenuOpen)}>
+            <button ref={accountTrigger} type="button" aria-expanded={accountMenuOpen} aria-controls={accountMenuOpen ? 'rojfresh-account-panel' : undefined}
+              aria-label={t('Account')} className="account-trigger"
+              onClick={() => {
+                if (accountMenuOpen) { setAccountMenuPath(null); return }
+                accountLeaving.current = false
+                setAccountSheet(window.matchMedia('(max-width: 767px)').matches)
+                setAccountMenuPath(pathname)
+                setMega(false)
+              }}>
               {customerAccountData?.profile.avatar_url && customerUser ?
-                <StoreImage src={customerAccountData.profile.avatar_url} alt="" width={26} height={26}/> : <UserRound size={21}/>}
-              <span><small>Hello, {customerUser ? firstName : 'sign in'}</small>
-                <strong>{customerUser ? 'My Account' : 'Account'}</strong></span>
+                <StoreImage src={customerAccountData.profile.avatar_url} alt="" width={26} height={26}/> : <UserRound size={21} aria-hidden="true"/>}
+              <span><small>{customerUser ? firstName : t('Hello, sign in')}</small>
+                <strong>{t(customerUser ? 'My Account' : 'Account')}</strong></span>
               {unreadNotifCount > 0 && customerUser && <b>{unreadNotifCount}</b>}
+              <ChevronDown className="account-chevron" size={14} aria-hidden="true" />
             </button>
-            {accountMenuOpen && <nav aria-label="Account options" className="market-pop" onClick={() => setAccountMenuOpen(false)}>
-              {customerUser ? <>
-                <Link to="/account">My Account</Link>
-                <Link to="/account/profile">My Profile</Link>
-                <Link to="/orders">My Orders ({customerOrders.length})</Link>
-                <Link to="/account/addresses">Saved Addresses</Link>
-                <Link to="/account/wishlist">Wishlist ({saved.length})</Link>
-                <Link to="/account/notifications"><Bell size={16}/> Notifications</Link>
-                <Link to="/account/privacy">Privacy &amp; Data</Link>
-                <button onClick={() => void handleCustomerLogout()}><LogOut size={16}/> Logout</button>
-              </> : <><button type="button" onClick={() => openLoginModal('signin', pathname || '/')}>Sign In</button><button type="button" onClick={() => openLoginModal('signup', pathname || '/')}>Create Account</button></>}
-            </nav>}
+            {accountMenuOpen && (() => {
+              const content = customerUser ? (
+                <nav className="account-user-options" aria-label={t('Account options')} onClick={() => setAccountMenuPath(null)}>
+                  <Link to="/account">{t('My Account')}</Link>
+                  <Link to="/account/profile">{t('My Profile')}</Link>
+                  <Link to="/orders">{t('My Orders')} ({customerOrders.length})</Link>
+                  <Link to="/account/addresses">{t('Saved Addresses')}</Link>
+                  <Link to="/account/wishlist">{t('Wishlist')} ({saved.length})</Link>
+                  <Link to="/account/notifications"><Bell size={16}/> {t('Notifications')}</Link>
+                  <Link to="/account/privacy">{t('Privacy & Data')}</Link>
+                  <button type="button" onClick={() => void handleCustomerLogout()}><LogOut size={16}/> {t('Logout')}</button>
+                </nav>
+              ) : (
+                <div className="account-auth-content">
+                  <div className="account-auth-heading">
+                    <span className="account-auth-icon"><UserRound size={23} strokeWidth={1.8} aria-hidden="true" /></span>
+                    <div><h2>{t('Welcome to RojFresh')}</h2><p>{t('Freshness starts here.')}</p></div>
+                  </div>
+                  <div className="account-auth-actions">
+                    <button type="button" className="account-signin" onClick={() => {
+                      accountLeaving.current = true
+                      setAccountMenuPath(null)
+                      openLoginModal('signin', pathname || '/')
+                    }}>
+                      <LogIn size={18} aria-hidden="true"/><span>{t('Sign In')}</span><ArrowRight className="account-action-arrow" size={17} aria-hidden="true"/>
+                    </button>
+                    <button type="button" className="account-create" onClick={() => {
+                      accountLeaving.current = true
+                      setAccountMenuPath(null)
+                      openLoginModal('signup', pathname || '/')
+                    }}>
+                      <UserPlus size={18} aria-hidden="true"/><span>{t('Create an account')}</span>
+                    </button>
+                  </div>
+                  <div className="account-security"><ShieldCheck size={15} aria-hidden="true"/>{t('Secure account access')}</div>
+                </div>
+              )
+              return accountSheet ? (
+                <Dialog.Root open onOpenChange={open => { if (!open) setAccountMenuPath(null) }}>
+                  <Dialog.Portal>
+                    <Dialog.Overlay className="account-sheet-backdrop" />
+                    <Dialog.Content id="rojfresh-account-panel" className="account-sheet account-panel" aria-describedby={undefined}
+                      onCloseAutoFocus={event => {
+                        event.preventDefault()
+                        if (!accountLeaving.current) accountTrigger.current?.focus({ preventScroll: true })
+                      }}>
+                      <div className="account-sheet-handle" aria-hidden="true" />
+                      <Dialog.Title className="account-sheet-title">{t('Account')}</Dialog.Title>
+                      <Dialog.Close className="account-sheet-close" aria-label={t('Close')}><X size={19} aria-hidden="true"/></Dialog.Close>
+                      {content}
+                    </Dialog.Content>
+                  </Dialog.Portal>
+                </Dialog.Root>
+              ) : (
+                <section ref={accountPanel} id="rojfresh-account-panel" className="account-panel account-dropdown"
+                  aria-label={t('Account options')} onBlur={event => {
+                    if (!event.currentTarget.contains(event.relatedTarget) && event.relatedTarget !== accountTrigger.current) setAccountMenuPath(null)
+                  }}>
+                  {content}
+                </section>
+              )
+            })()}
           </div>
-          <Link className="market-orders" to="/orders">My Orders</Link>
+          <Link className="market-orders" to="/orders"><PackageCheck size={21} strokeWidth={1.7} aria-hidden="true"/>{<LocalizedText>{"My Orders"}</LocalizedText>}</Link>
           <button className="market-cart" data-cart-trigger aria-label={'Open cart, ' + count + ' items'} onClick={() => setDrawer(true)}>
-            <ShoppingCart size={23}/><b key={count}>{count}</b><span>Cart</span>
+            <ShoppingCart size={23} aria-hidden="true"/><b className="rolling-number">{count}</b><span>{<LocalizedText>{"Cart"}</LocalizedText>}</span>
           </button>
         </div>
         <nav aria-label="Main navigation" className="market-nav">
-          <button aria-expanded={menu} onClick={openMenu}><Menu size={19}/> All</button>
-          <NavLink end to="/">Home</NavLink>
-          <NavLink to="/shop">Shop Fish</NavLink>
-          {categories.length > 0 && <div className="market-categories">
-            <button aria-expanded={mega} onClick={() => setMega(!mega)}>Categories <ChevronDown size={15}/></button>
-            {mega && <div className="market-pop" onClick={() => setMega(false)}>{categoryLinks}</div>}
-          </div>}
+          <button className="market-all" aria-label={t('All Categories')} aria-expanded={menu} onClick={openMenu}><Menu size={18} aria-hidden="true"/> {t('All')}</button>
+          <NavLink end to="/">{t('Home')}</NavLink>
+          <NavLink to="/shop">{t('Shop Fish')}</NavLink>
+          <div className="market-categories">
+            <button aria-expanded={mega} onClick={() => setMega(!mega)}>{t('Categories')} <ChevronDown size={15}/></button>
+            {mega && <div className="market-pop" onClick={() => setMega(false)}>
+              {categories.length ? categoryLinks : <span>{t(live.loading ? 'Loading categories' : 'No categories available')}</span>}
+            </div>}
+          </div>
           {offers && <Link to="/shop?offers=1">Today’s Offers</Link>}
-          <Link to="/#how">How It Works</Link>
-          <Link to="/#about">About Us</Link>
+          <Link to="/#how">{t('How It Works')}</Link>
+          <Link to="/#about">{t('About Us')}</Link>
           <div className="nav-appearance"><AppearanceSelector /></div>
         </nav>
+        {(home || shop) && !search && resolved && nextDate && !live.loading && !live.error && !maintenance &&
+          <div className="desktop-delivery-status" role="status">
+            <Check size={16} aria-hidden="true" />
+            <span>{t('Delivery available at your location.')} · {dateLabel(nextDate)} · {commerce.window}</span>
+          </div>}
         {(home || shop) && !search && <div className="market-fulfillment">
           <button className="market-location" onClick={selectLocation}>
-            <MapPin size={21} aria-hidden="true"/><span>{resolved && <small>Delivering to </small>}
-              <strong>{resolved?.area || (selection ? 'Change area' : 'Select Delivery Location')}</strong></span>
+            <MapPin size={21} aria-hidden="true"/><span>{resolved && <small>{<LocalizedText>{"Delivering to"}</LocalizedText>} </small>}
+                <strong>{resolved?.area || t(selection ? 'Change location' : 'Select your delivery location')}</strong></span>
             <ChevronDown size={16} aria-hidden="true"/>
           </button>
           <div className="market-delivery" aria-label="Delivery schedule">
-            <Truck size={22} aria-hidden="true"/><span><strong>Morning Delivery</strong>
+            <Truck size={22} aria-hidden="true"/><span><strong>{t('Morning Delivery')}</strong>
               <small>{commerce.date ? dateLabel(commerce.date) + ' · ' + commerce.window +
                 (zone && deliveryFee === 0 ? ' · Free delivery' : '') : 'Select location for availability'}</small>
               {zone && !!deliveryFee && deliveryGap > 0 && <small>Add {money(deliveryGap)} more for free delivery</small>}
@@ -1771,7 +1917,7 @@ export function App() {
       </header>
       )}
       </div>
-      {!isCheckout && !isAccount && !(pathname === '/orders' && !customerUser) && !((home || shop) && zone) && deliveryBanner}
+      {!isCheckout && !isAccount && (!(pathname === '/orders' && !customerUser) || showLocationSuccess) && !((home || shop) && zone && !showLocationSuccess) && deliveryBanner}
       {maintenance && (
         <div className="delivery-banner" role="status">
           <strong>Store Notice:</strong> {live.data.featureFlags.maintenanceMessage}
@@ -1788,7 +1934,7 @@ export function App() {
             fallback={<PageLoader />}
           >
             {(pathname === '/cart' || pathname === '/checkout') && live.error ? (
-              <section className="wrap page"><p role="alert">Unable to check availability.</p><button className="btn secondary" onClick={() => void live.reload()}>Retry</button></section>
+              <section className="wrap page"><p role="alert">Unable to check availability.</p><button className="btn secondary" onClick={() => void live.reload()}>{<LocalizedText>{"Retry"}</LocalizedText>}</button></section>
             ) : pathname === '/cart' && live.loading ? <CartLoader />
               : pathname === '/checkout' && (live.loading || !authReady) ? <CheckoutLoader />
               : !authReady && (isAccount || pathname === '/orders') ? <DashboardSkeleton orders />
@@ -1835,7 +1981,7 @@ export function App() {
             ) : pathname === '/cart' ? (
               <section className="wrap page">
                 <Link to="/shop" className="text-link back">
-                  <ArrowLeft size={17} /> Continue shopping
+                  <ArrowLeft size={17} /> {<LocalizedText>{"Continue shopping"}</LocalizedText>}
                 </Link>
                 <h1>Your Cart</h1>
                 <CartContents
@@ -2063,7 +2209,7 @@ export function App() {
                     }}
                   >
                     <UserPlus size={18} strokeWidth={1.9} aria-hidden="true" />
-                    <span>Create Account</span>
+                    <span>{<LocalizedText>{"Create Account"}</LocalizedText>}</span>
                     <ChevronRight size={15} className="mobile-menu-chevron" aria-hidden="true" />
                   </button>
                 </>
@@ -2079,7 +2225,7 @@ export function App() {
             </p>
             <div className="form-actions">
               <Link to="/account" className="btn primary" onClick={() => setAccount(false)}>
-                <UserRound size={17} /> My Account
+                <UserRound size={17} /> {<LocalizedText>{"My Account"}</LocalizedText>}
               </Link>
               <Link to="/orders" className="btn secondary" onClick={() => setAccount(false)}>
                 <PackageCheck size={17} /> My Orders ({customerOrders.length})
@@ -2125,7 +2271,13 @@ export function App() {
           localities={deliveryCtx.localities}
           initialLocation={selection && 'confirmed' in selection ? {...selection, latitude: selection.latitude ?? null, longitude: selection.longitude ?? null} : null}
           onClose={dismissLocation}
-          onConfirm={choice => { setSelection(choice); dismissLocation() }}
+          onConfirm={choice => {
+            const confirmed = resolveLiveDestination(deliveryCtx, choice)
+            setShowLocationSuccess(Boolean(!live.loading && !live.error && confirmed && time &&
+              computeLiveSchedule(deliveryCtx, time, confirmed).dates.length))
+            setSelection(choice)
+            dismissLocation()
+          }}
         />
       )}
       {!isCheckout && headerVisibility.variant !== 'minimal' && (

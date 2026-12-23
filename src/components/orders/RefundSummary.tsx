@@ -1,4 +1,5 @@
 'use client'
+import { Text as LocalizedText } from '@/lib/i18n'
 
 import { useEffect, useState } from 'react'
 import { supabaseBrowser } from '@/lib/supabase-browser'
@@ -63,7 +64,7 @@ export function RefundSummary({ reference }: { reference: string }) {
           </label>)}
         <p>Never share a PIN, OTP, CVV or banking password.</p>
         <button disabled={busy}>Save securely</button>
-        <button type="button" onClick={() => { setEditing(null); setFields({}) }}>Close</button>
+        <button type="button" onClick={() => { setEditing(null); setFields({}) }}>{<LocalizedText>{"Close"}</LocalizedText>}</button>
       </form> : <button onClick={() => setEditing(r.id)}>Provide refund destination</button>)}
     </section>)}
   </div>

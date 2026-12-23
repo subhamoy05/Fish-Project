@@ -1,4 +1,5 @@
 "use client";
+import { Text as LocalizedText } from '@/lib/i18n'
 
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
@@ -198,7 +199,7 @@ export function RecoveryPage({ error, reset, retry }: RecoveryBoundaryProps) {
           {restored ? "Connection restored. Retrying…" : ""}
         </p>
         <a className={styles.support} href="mailto:hello@rojfresh.in">
-          <Headset size={17} aria-hidden="true" /> Contact Support
+          <Headset size={17} aria-hidden="true" /> {<LocalizedText>{"Contact Support"}</LocalizedText>}
         </a>
         <p className={styles.tagline}>Freshness is worth the wait.</p>
       </div>

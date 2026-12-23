@@ -2,7 +2,8 @@
 
 import Image from 'next/image'
 import Link from 'next/link'
-import { ArrowRight, Pause, Play, Scissors, Truck } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Pause, Play } from 'lucide-react'
+import { useLanguage } from '@/lib/i18n'
 import { useEffect, useRef, useState } from 'react'
 import { useAnimationVisibility } from './useAnimationVisibility'
 import styles from './HeroBanner.module.css'
@@ -19,6 +20,7 @@ const slides = [
 const wrap = (n: number) => (n + slides.length) % slides.length
 
 export function HeroBanner({ tomorrow }: { tomorrow: boolean }) {
+  const { t } = useLanguage()
   const { ref, isPaused } = useAnimationVisibility<HTMLElement>()
   const [playing, setPlaying] = useState(false)
   const [current, setCurrent] = useState(0)
@@ -119,17 +121,19 @@ export function HeroBanner({ tomorrow }: { tomorrow: boolean }) {
         )
       })}
       <div className={styles.copy} aria-live={playing ? 'off' : 'polite'}>
-        <span className={styles.eyebrow}>FRESH FROM THE MARKET</span>
-        <h1 key={current}><span>{headline[0]}</span><span>{headline[1]}</span></h1>
-        <svg className={styles.underline} viewBox="0 0 150 10" aria-hidden="true"><path d="M2 8 Q68 0 148 4" pathLength="1" /></svg>
-        <div className={styles.features}>
-          <span><Scissors aria-hidden="true"/>Your Preferred Cut</span>
-          <span><Truck aria-hidden="true"/>Morning Delivery</span>
+        <span className={styles.eyebrow}>{t('FRESH FROM THE MARKET')}</span>
+        <h1 key={current} data-first={current === 0}><span>{t(headline[0])}</span><span>{t(headline[1])}</span></h1>
+        <p key={'description-' + current}>{t(current === 0 && tomorrow
+          ? 'Order today and enjoy fresh fish delivered to your doorstep tomorrow morning.'
+          : 'Choose your fish and preferred cut for your next delivery.')}</p>
+        <div className={styles.actions}>
+          <Link href="/shop">{t('Shop Fresh Fish')} <ArrowRight size={18} aria-hidden="true" /></Link>
+          <Link href="/#how">{t('How It Works')}</Link>
         </div>
-        <Link href="/shop">Shop Fresh Fish <ArrowRight size={18} aria-hidden="true" /></Link>
       </div>
       </div>
       <div className={styles.navigation}>
+      <button className={styles.arrow} type="button" aria-label={t('Previous slide')} onClick={() => select(current - 1)}><ArrowLeft size={17} /></button>
       <div className={styles.dots}>
         {slides.map(([name, first, second], index) => (
           <button type="button" key={name} data-dot="" aria-current={index === current ? 'true' : undefined}
@@ -139,14 +143,11 @@ export function HeroBanner({ tomorrow }: { tomorrow: boolean }) {
           </button>
         ))}
       </div>
+      <button className={styles.arrow} type="button" aria-label={t('Next slide')} onClick={() => select(current + 1)}><ArrowRight size={17} /></button>
       <button className={styles.toggle} data-playback type="button" aria-label={playing ? 'Pause slideshow' : 'Play slideshow'}
         onClick={() => { setRequested(undefined); setPlaying(value => !value) }}>
         {playing ? <Pause size={17} /> : <Play size={17} />}
       </button>
-      </div>
-      <div className={styles.mobileFeatures}>
-        <span><Scissors aria-hidden="true"/>Your Preferred Cut</span>
-        <span><Truck aria-hidden="true"/>Morning Delivery</span>
       </div>
     </section>
   )

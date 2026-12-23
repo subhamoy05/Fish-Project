@@ -1,4 +1,5 @@
 'use client'
+import { Text as LocalizedText } from '@/lib/i18n'
 
 import { StoreImage } from '@/components/shared/StoreImage'
 import { UploadProgress, BusyLabel } from '@/components/loading'
@@ -57,6 +58,7 @@ export function CategoryPanel({
       const payload = {
         nameEn: editing.nameEn ?? '',
         nameBn: editing.nameBn ?? '',
+        nameHi: editing.nameHi ?? '',
         slug: editing.slug ?? '',
         description: editing.description ?? '',
         imagePath: editing.imagePath ?? '',
@@ -99,7 +101,7 @@ export function CategoryPanel({
   return (
     <div className="form-card">
       <div className="panel-head">
-        <h2>Categories</h2>
+        <h2>{<LocalizedText>{"Categories"}</LocalizedText>}</h2>
         <button
           type="button"
           className="btn primary"
@@ -108,6 +110,7 @@ export function CategoryPanel({
             setEditing({
               nameEn: '',
               nameBn: '',
+              nameHi: '',
               slug: '',
               description: '',
               imagePath: '/fish/rohu.webp',
@@ -151,6 +154,10 @@ export function CategoryPanel({
             <label className="field">
               Bengali Name
               <input value={editing.nameBn ?? ''} onChange={e => setEditing({ ...editing, nameBn: e.target.value })} />
+            </label>
+            <label className="field">
+              Hindi Name
+              <input lang="hi" value={editing.nameHi ?? ''} onChange={e => setEditing({ ...editing, nameHi: e.target.value })} />
             </label>
             <label className="field">
               Slug *
@@ -216,7 +223,7 @@ export function CategoryPanel({
           </label>
           <div className="form-actions">
             <button type="button" className="btn secondary" onClick={() => setEditing(null)}>
-              Cancel
+              {<LocalizedText>{"Cancel"}</LocalizedText>}
             </button>
             <button type="submit" className="btn primary" disabled={saving}>
               <BusyLabel busy={saving}>Save Category</BusyLabel>
@@ -231,8 +238,8 @@ export function CategoryPanel({
               <th>Category</th>
               <th>Slug</th>
               <th>Products</th>
-              <th>Order</th>
-              <th>Status</th>
+              <th>{<LocalizedText>{"Order"}</LocalizedText>}</th>
+              <th>{<LocalizedText>{"Status"}</LocalizedText>}</th>
               <th>Actions</th>
             </tr>
           </thead>
@@ -261,7 +268,7 @@ export function CategoryPanel({
                   <td>
                     <div className="delivery-row-actions">
                       <button type="button" className="btn secondary" onClick={() => setEditing(cat)}>
-                        Edit
+                        {<LocalizedText>{"Edit"}</LocalizedText>}
                       </button>
                       <button
                         type="button"

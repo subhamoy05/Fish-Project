@@ -124,6 +124,7 @@ export async function loadCatalogDataset(admin: SupabaseClient, includeInactive 
         slug: row.slug,
         nameEn: row.name?.en ?? row.slug,
         nameBn: row.name?.bn ?? '',
+        nameHi: (row.name as { hi?: string } | null)?.hi ?? '',
         description: (row as { description?: { en?: string } }).description?.en ?? meta.description ?? '',
         imagePath: (row as { image_path?: string | null }).image_path ?? meta.imagePath ?? null,
         active: !!row.active,
@@ -207,9 +208,11 @@ export async function loadCatalogDataset(admin: SupabaseClient, includeInactive 
         slug: row.slug,
         nameEn: row.name?.en ?? row.slug,
         nameBn: row.name?.bn ?? '',
+        nameHi: (row.name as { hi?: string } | null)?.hi ?? '',
         shortDescription: String((row as { short_description?: string }).short_description ?? meta.shortDescription ?? ''),
         descriptionEn: row.description?.en ?? '',
         descriptionBn: row.description?.bn ?? '',
+        descriptionHi: (row.description as { hi?: string } | null)?.hi ?? '',
         categoryId: row.category_id ?? null,
         categoryName: cat?.nameEn ?? 'Fresh Fish',
         categorySlug: cat?.slug ?? 'fresh-fish',
@@ -269,7 +272,7 @@ export async function loadCatalogDataset(admin: SupabaseClient, includeInactive 
   return { categories, products, preparationOptions: prepOptions }
 }
 
-export async function loadDeliveryDataset(admin: SupabaseClient, includeInactive = false, config?: {delivery_extras?:Partial<DeliveryExtras>;operating_settings?:Partial<typeof defaultOperatingSettings>}) {
+export async function loadDeliveryDataset(admin: SupabaseClient, includeInactive = false, config?: {delivery_extras?:Partial<DeliveryExtras>;operating_settings?:Partial<typeof defaultOperatingSettings>}, validationOnly = false) {
   const [areasRes, extras, operating] = await Promise.all([
     admin.from('service_areas').select('*').order('name', { ascending: true }),
     config ? {localities:[],closures:[],capacityOverrides:[],...config.delivery_extras} : readBusinessSetting<DeliveryExtras>(admin, 'delivery_extras', {
@@ -277,11 +280,14 @@ export async function loadDeliveryDataset(admin: SupabaseClient, includeInactive
       closures: [],
       capacityOverrides: [],
     }, true),
-    config ? {...defaultOperatingSettings,...config.operating_settings} : readBusinessSetting(admin, 'operating_settings', defaultOperatingSettings, true),
+    config || validationOnly ? {...defaultOperatingSettings,...config?.operating_settings} : readBusinessSetting(admin, 'operating_settings', defaultOperatingSettings, true),
   ])
 
   if (areasRes.error) {
-    throw new Error(areasRes.error.message)
+    throw areasRes.error
+  }
+  if (areasRes.data?.length && !('boundary_geometry' in areasRes.data[0])) {
+    throw { code: '42703', message: 'service_areas.boundary_geometry is missing' }
   }
 
   const zones: ServiceAreaRecord[] = (areasRes.data ?? [])
@@ -292,6 +298,10 @@ export async function loadDeliveryDataset(admin: SupabaseClient, includeInactive
         id: row.id,
         name: row.name,
         pin: row.pin,
+        supportedPins: Array.isArray(boundary.supportedPins)
+          ? boundary.supportedPins.filter((p): p is string => typeof p === 'string' && /^\d{6}$/.test(p))
+          : undefined,
+        aliases: Array.isArray(boundary.aliases) ? boundary.aliases.filter((a): a is string => typeof a === 'string') : [],
         boundaryGeometry: row.boundary_geometry ?? null,
         city: String((row as { city?: string }).city ?? boundary.city ?? 'Kolkata'),
         state: String((row as { state?: string }).state ?? boundary.state ?? 'West Bengal'),

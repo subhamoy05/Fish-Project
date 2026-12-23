@@ -1,4 +1,5 @@
 'use client'
+import { Text as LocalizedText } from '@/lib/i18n'
 
 import { timedFetch } from '@/lib/timed-fetch'
 import { ButtonLoader, BusyLabel, DashboardSkeleton } from '@/components/loading'
@@ -249,7 +250,7 @@ export function CancellationsPanel() {
           className="rounded-xl border border-[#DCE8F2] px-2.5 py-2 text-xs outline-none focus:border-[#0D6EFD]"
         >
           <option value="">Cancelled By (All)</option>
-          <option value="customer">Customer</option>
+          <option value="customer">{<LocalizedText>{"Customer"}</LocalizedText>}</option>
           <option value="admin">Admin</option>
         </select>
         <select
@@ -292,9 +293,9 @@ export function CancellationsPanel() {
           <thead className="border-b border-[#E5EEF6] bg-[#F7FAFD] text-[#4B647D]">
             <tr>
               <th className="px-4 py-3 font-semibold">Order ID</th>
-              <th className="px-4 py-3 font-semibold">Customer</th>
+              <th className="px-4 py-3 font-semibold">{<LocalizedText>{"Customer"}</LocalizedText>}</th>
               <th className="px-4 py-3 font-semibold">Amount</th>
-              <th className="px-4 py-3 font-semibold">Payment</th>
+              <th className="px-4 py-3 font-semibold">{<LocalizedText>{"Payment"}</LocalizedText>}</th>
               <th className="px-4 py-3 font-semibold">Prev Status</th>
               <th className="px-4 py-3 font-semibold">Reason</th>
               <th className="px-4 py-3 font-semibold">By</th>

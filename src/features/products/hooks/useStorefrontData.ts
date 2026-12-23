@@ -29,6 +29,9 @@ import type {
 import type { Product } from '@/store'
 
 export type StorefrontProduct = Product & {
+  hi?: string
+  descriptionBn?: string
+  descriptionHi?: string
   averageRating?: number
   reviewsEnabled?: boolean
   uuid: string
@@ -92,6 +95,9 @@ function toStorefrontProduct(p: LiveProduct, options: LivePreparationOption[]): 
     sku: p.sku,
     name: p.nameEn,
     bn: p.nameBn,
+    hi: p.nameHi,
+    descriptionBn: p.descriptionBn,
+    descriptionHi: p.descriptionHi,
     price: p.effectivePricePaise / 100,
     category: p.categoryName,
     categoryId: p.categoryId,
@@ -151,7 +157,12 @@ export function useStorefrontData() {
   const [error, setError] = useState('')
 
   const loaded = useRef(false)
+  const latestRequest = useRef(0)
+  const inFlight = useRef<Promise<StorefrontDataset | undefined> | null>(null)
   const reload = useCallback(async (silent = false) => {
+    if (inFlight.current) return inFlight.current
+    const run = async () => {
+    const request = ++latestRequest.current
     if (!silent && !loaded.current) setLoading(true)
     try {
       const res = await fetch('/api/storefront/bootstrap', { cache: 'no-store', signal: AbortSignal.timeout(12000) })
@@ -168,6 +179,7 @@ export function useStorefrontData() {
 
         publicCoupons?: CouponRecord[]
       }
+      if (request !== latestRequest.current) return undefined
       if (!res.ok) {
         throw new Error(json.error ?? 'Unable to load storefront catalog.')
       }
@@ -188,10 +200,18 @@ export function useStorefrontData() {
       setError('')
       return snapshot
     } catch (err) {
-      if (silent || loaded.current) return undefined
+      if (request !== latestRequest.current || loaded.current) return undefined
       setError(err instanceof Error ? err.message : 'Unable to load live storefront data.')
     } finally {
-      if (!silent || loaded.current) setLoading(false)
+      if (request === latestRequest.current) setLoading(false)
+    }
+    }
+    const request = run()
+    inFlight.current = request
+    try {
+      return await request
+    } finally {
+      if (inFlight.current === request) inFlight.current = null
     }
   }, [])
 
@@ -215,8 +235,10 @@ export function useStorefrontData() {
 
     const refreshRatings = () => void reload(true)
     window.addEventListener('reviews-changed', refreshRatings)
+    window.addEventListener('focus', refreshRatings)
     return () => {
       window.removeEventListener('reviews-changed', refreshRatings)
+      window.removeEventListener('focus', refreshRatings)
       clearTimeout(initTimer)
       void client.removeChannel(channel)
     }

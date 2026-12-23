@@ -1,4 +1,5 @@
 'use client'
+import { Text as LocalizedText } from '@/lib/i18n'
 
 import { ReviewAdmin } from '@/components/Reviews'
 import { UploadProgress, BusyLabel } from '@/components/loading'
@@ -225,7 +226,7 @@ export function OffersBannersPanel({
             </label>
             <div className="form-actions">
               <button type="button" className="btn secondary" onClick={() => setBannerDraft(null)}>
-                Cancel
+                {<LocalizedText>{"Cancel"}</LocalizedText>}
               </button>
               <button type="submit" className="btn primary">
                 Save Banner
@@ -240,7 +241,7 @@ export function OffersBannersPanel({
                 <th>Placement</th>
                 <th>Title</th>
                 <th>CTA</th>
-                <th>Status</th>
+                <th>{<LocalizedText>{"Status"}</LocalizedText>}</th>
                 <th>Actions</th>
               </tr>
             </thead>
@@ -259,7 +260,7 @@ export function OffersBannersPanel({
                   <td>
                     <div className="delivery-row-actions">
                       <button type="button" className="btn secondary" onClick={() => setBannerDraft(b)}>
-                        Edit
+                        {<LocalizedText>{"Edit"}</LocalizedText>}
                       </button>
                       <button
                         type="button"
@@ -355,11 +356,11 @@ export function OffersBannersPanel({
                 checked={couponDraft.active}
                 onChange={e => setCouponDraft({ ...couponDraft, active: e.target.checked })}
               />
-              Active
+              {<LocalizedText>{"Active"}</LocalizedText>}
             </label>
             <div className="form-actions">
               <button type="button" className="btn secondary" onClick={() => setCouponDraft(null)}>
-                Cancel
+                {<LocalizedText>{"Cancel"}</LocalizedText>}
               </button>
               <button type="submit" className="btn primary">
                 Save Coupon
@@ -372,10 +373,10 @@ export function OffersBannersPanel({
             <thead>
               <tr>
                 <th>Code</th>
-                <th>Discount</th>
+                <th>{<LocalizedText>{"Discount"}</LocalizedText>}</th>
                 <th>Min Order</th>
                 <th>Redeemed</th>
-                <th>Status</th>
+                <th>{<LocalizedText>{"Status"}</LocalizedText>}</th>
                 <th>Action</th>
               </tr>
             </thead>
@@ -404,7 +405,7 @@ export function OffersBannersPanel({
                         await onSaved()
                       }}
                     >
-                      Delete
+                      {<LocalizedText>{"Delete"}</LocalizedText>}
                     </button>
                   </td>
                 </tr>
@@ -489,11 +490,11 @@ export function CustomersOperationsPanel({
             <table>
               <thead>
                 <tr>
-                  <th>Customer</th>
+                  <th>{<LocalizedText>{"Customer"}</LocalizedText>}</th>
                   <th>Mobile &amp; Email</th>
                   <th>Registered</th>
-                  <th>Status</th>
-                  <th>Orders</th>
+                  <th>{<LocalizedText>{"Status"}</LocalizedText>}</th>
+                  <th>{<LocalizedText>{"Orders"}</LocalizedText>}</th>
                   <th>Completed Spend</th>
                   <th>Addresses</th>
                   <th>Actions</th>
@@ -591,11 +592,11 @@ export function CustomersOperationsPanel({
             <table>
               <thead>
                 <tr>
-                  <th>Customer</th>
+                  <th>{<LocalizedText>{"Customer"}</LocalizedText>}</th>
                   <th>Subject</th>
                   <th>Category</th>
                   <th>Priority</th>
-                  <th>Status</th>
+                  <th>{<LocalizedText>{"Status"}</LocalizedText>}</th>
                 </tr>
               </thead>
               <tbody>
@@ -642,10 +643,10 @@ export function CustomersOperationsPanel({
             <table>
               <thead>
                 <tr>
-                  <th>Order</th>
+                  <th>{<LocalizedText>{"Order"}</LocalizedText>}</th>
                   <th>Method / Provider</th>
                   <th>Amount</th>
-                  <th>Status</th>
+                  <th>{<LocalizedText>{"Status"}</LocalizedText>}</th>
                 </tr>
               </thead>
               <tbody>
@@ -694,7 +695,7 @@ export function CustomersOperationsPanel({
             }}
           >
             <label className="field">
-              Customer
+              {<LocalizedText>{"Customer"}</LocalizedText>}
               <select value={notifCustomerId} onChange={e => setNotifCustomerId(e.target.value)} required>
                 {data.customers.map(c => (
                   <option key={c.id} value={c.id}>
