@@ -1,0 +1,260 @@
+.guest-account {
+  color: #103c34;
+  background: #e5f3e8;
+  font-family: Arial, Helvetica, sans-serif;
+  padding: 0 16px 28px;
+}
+.guest-account-inner {
+  position: relative;
+  isolation: isolate;
+  max-width: 520px;
+  margin: 0 auto;
+}
+.guest-account-inner::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  top: 0;
+  left: -16px;
+  right: -16px;
+  height: 260px;
+  background: #eaf3ef url('/fish/account-fresh.webp') right top / auto 100% no-repeat;
+  -webkit-mask-image: linear-gradient(#000 85%, transparent);
+  mask-image: linear-gradient(#000 85%, transparent);
+}
+.guest-account-header {
+  height: 48px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 12px;
+}
+.guest-account-header h1 {
+  margin: 0;
+  flex: 1;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: -.3px;
+  position: relative;
+}
+.guest-account-header h1::after {
+  content: '';
+  position: absolute;
+  left: 9px;
+  bottom: -4px;
+  width: 32px;
+  height: 2px;
+  border-radius: 50%;
+  background: #73ad39;
+  transform: rotate(-7deg);
+}
+.guest-account :is(h1, h2) { color: #103c34; }
+.guest-account-header button, .guest-account-header a {
+  width: 27px;
+  height: 27px;
+  border: 0;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: #e2efea;
+  color: #123e35;
+}
+.guest-account-hero {
+  min-height: 182px;
+  padding: 27px 12px 22px;
+}
+.guest-account-intro { width: 48%; }
+.guest-account-intro h2 {
+  margin: 0 0 8px;
+  font-size: clamp(19px, 6vw, 25px);
+  line-height: 1.05;
+  font-weight: 750;
+  letter-spacing: -.9px;
+}
+.guest-wordmark {
+  display: block;
+  position: relative;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 1.34em;
+  line-height: 1.02;
+  letter-spacing: -1.7px;
+}
+.guest-wordmark i { color: #4b9f12; }
+.guest-account-intro p {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.35;
+  color: #334e56;
+}
+.guest-account-card {
+  position: relative;
+  padding: 35px 13px 13px;
+  text-align: center;
+  background: rgb(250 253 250 / 91%);
+  border: 1px solid rgb(255 255 255 / 75%);
+  border-radius: 17px;
+  box-shadow: 0 10px 24px rgb(28 95 56 / 9%);
+}
+.guest-account-avatar {
+  position: absolute;
+  left: 50%;
+  top: -21px;
+  transform: translateX(-50%);
+  width: 52px;
+  height: 52px;
+  display: grid;
+  place-items: center;
+  border: 2px solid #f6fff1;
+  border-radius: 21px;
+  background: linear-gradient(145deg, #e8f8dc, #cceabb);
+  color: #006139;
+}
+.guest-account-card h2 {
+  margin: 0;
+  font-size: 21px;
+  font-weight: 750;
+  line-height: 1.25;
+  letter-spacing: -.65px;
+}
+.guest-account-card > p {
+  margin: 5px 0 15px;
+  color: #344e56;
+  font-size: 11px;
+  line-height: 1.35;
+}
+.guest-account-actions { display: grid; gap: 8px; }
+.guest-account-actions button {
+  min-height: 38px;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  border-radius: 24px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.2;
+  cursor: pointer;
+}
+.guest-google {
+  position: relative;
+  border: 0;
+  background: linear-gradient(#008457, #005038);
+  color: white;
+  box-shadow: 0 2px 4px rgb(0 70 45 / 15%);
+}
+.guest-google-mark {
+  position: absolute;
+  left: 7%;
+  width: 27px;
+  height: 27px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: white;
+}
+.guest-google-arrow { position: absolute; right: 6%; }
+.guest-email {
+  border: 1px solid #aec6c0;
+  color: #123d35;
+  background: #fafcfb;
+}
+.guest-account-divider {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 13px;
+  color: #35544d;
+  font-size: 11px;
+  line-height: 16px;
+}
+.guest-account-divider::before, .guest-account-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: #d6e4dd;
+}
+.guest-account-divider span {
+  border-radius: 12px;
+  padding: 0 7px;
+  background: #e7efea;
+}
+.guest-create {
+  border: 0;
+  background: linear-gradient(110deg, #e7f5df, #dff1d2);
+  color: #005d33;
+}
+.guest-account-error {
+  margin: 8px 0;
+  color: #9c2929;
+  font-size: 12px;
+}
+.guest-account-shortcuts {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  padding: 18px 0 30px;
+}
+.guest-account-shortcuts button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 0 6px;
+  color: #153d34;
+  background: transparent;
+  border: 0;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.15;
+  text-align: center;
+  cursor: pointer;
+}
+.guest-account-shortcuts button span {
+  width: 38px;
+  height: 35px;
+  display: grid;
+  place-items: center;
+  border-radius: 13px;
+  background: #dff2d8;
+  color: #00663d;
+}
+.guest-account-shortcuts button small {
+  max-width: 52px;
+  font-size: inherit;
+}
+@media (min-width: 768px) {
+  .guest-account { padding: 20px 32px 40px; }
+  .guest-account-inner::before { left: 0; right: 0; border-radius: 20px 20px 0 0; }
+}
+@media (max-width: 767px) {
+  body:has(.guest-account) .mobile-route-header { display: none; }
+  body:has(.guest-account) main[data-account] { padding: 0; }
+  .guest-account {
+    position: relative;
+    isolation: isolate;
+    min-height: calc(100dvh - 66px - env(safe-area-inset-bottom, 0px));
+  }
+  .guest-account-hero { min-height: clamp(182px, 55vw, 245px); }
+  .guest-account::after {
+    content: '';
+    position: absolute;
+    z-index: -2;
+    pointer-events: none;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 105px;
+    background: radial-gradient(ellipse 70% 55% at 15% 0%, #edf8ed 98%, transparent 100%), linear-gradient(170deg, transparent 30%, #c8e9ce 31%, #d7efda 75%);
+  }
+  body:has(.guest-account) .shopping-bottom-navigation {
+    background: #f5faf5;
+    border-radius: 22px 22px 0 0;
+    overflow: hidden;
+    box-shadow: 0 -5px 18px rgb(32 94 48 / 10%);
+  }
+  body:has(.guest-account) .shopping-bottom-navigation button[aria-current] { color: #00633d; }
+  body:has(.guest-account) .shopping-bottom-navigation button[aria-current] span:first-child {
+    background-color: #d9efda;
+    color: #00633d;
+  }
+}

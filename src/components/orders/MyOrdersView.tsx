@@ -21,11 +21,13 @@ import {
   XCircle,
 } from 'lucide-react'
 import {
-  DEFAULT_CANCELLATION_SUPPORT_MESSAGE,
   getCustomerCancellationEligibility,
 } from '../../lib/cancellation'
 import { supabaseBrowser } from '../../lib/supabase-browser'
 import { CancelOrderModal, type CancelOrderModalOrder } from './CancelOrderModal'
+import { OrderSupport } from './OrderSupport'
+import { RefundSummary } from './RefundSummary'
+import { useCancellationClock } from './useCancellationClock'
 
 interface OrderItemRecord {
   id?: string
@@ -75,6 +77,7 @@ function getStatusBadgeClass(status: string) {
 }
 
 export function MyOrdersView() {
+  const now = useCancellationClock()
   const router = useRouter()
   const [orders, setOrders] = useState<OrderRecord[]>([])
   const [loading, setLoading] = useState(true)
@@ -84,19 +87,6 @@ export function MyOrdersView() {
   const [cancelTarget, setCancelTarget] = useState<CancelOrderModalOrder | null>(null)
   const [toast, setToast] = useState<{ type: 'success' | 'error'; text: string } | null>(null)
   const [reorderingRef, setReorderingRef] = useState<string | null>(null)
-  const [settings, setSettings] = useState<{
-    customerCancellationEnabled: boolean
-    cutoffEnabled: boolean
-    cutoffTime: string
-    allowedStatuses: string[]
-    supportMessage: string
-  }>({
-    customerCancellationEnabled: true,
-    cutoffEnabled: true,
-    cutoffTime: '23:00',
-    allowedStatuses: ['pending_payment', 'confirmed'],
-    supportMessage: DEFAULT_CANCELLATION_SUPPORT_MESSAGE,
-  })
 
   const [loadError,setLoadError] = useState(false)
   const fetchOrders = useCallback(async () => {
@@ -117,31 +107,13 @@ export function MyOrdersView() {
         return
       }
 
-      const [{ data: orderRows, error: queryError }, { data: delSettings }] = await Promise.all([
-        supabase
+      const { data: orderRows, error: queryError } = await supabase
           .from('orders')
           .select('*, order_items(*)')
           .eq('customer_id', session.user.id)
-          .order('created_at', { ascending: false }),
-        supabase
-          .from('delivery_settings')
-          .select(
-            'customer_cancellation_enabled, cancellation_cutoff_enabled, cancellation_cutoff_time, allowed_cancellation_statuses, cancellation_support_message'
-          )
-          .limit(1)
-          .maybeSingle(),
-      ])
+          .order('created_at', { ascending: false })
 
       if (queryError) throw queryError
-      if (delSettings) {
-        setSettings({
-          customerCancellationEnabled: delSettings.customer_cancellation_enabled ?? true,
-          cutoffEnabled: delSettings.cancellation_cutoff_enabled ?? true,
-          cutoffTime: delSettings.cancellation_cutoff_time ?? '23:00',
-          allowedStatuses: delSettings.allowed_cancellation_statuses ?? ['pending_payment', 'confirmed'],
-          supportMessage: delSettings.cancellation_support_message ?? DEFAULT_CANCELLATION_SUPPORT_MESSAGE,
-        })
-      }
 
       setOrders((orderRows as OrderRecord[]) ?? [])
       setLoadError(false)
@@ -373,13 +345,9 @@ export function MyOrdersView() {
                 items.map((i) => `${i.product_name ?? 'Fish'} × ${i.quantity ?? 1}`).join(', ') || 'Fresh Fish Order'
 
               const eligibility = getCustomerCancellationEligibility({
+                now,
                 status: order.status,
                 deliveryDate: order.delivery_date,
-                cutoffEnabled: settings.cutoffEnabled,
-                cutoffTime: settings.cutoffTime,
-                customerCancellationEnabled: settings.customerCancellationEnabled,
-                allowedStatuses: settings.allowedStatuses,
-                supportMessage: settings.supportMessage,
               })
 
 
@@ -461,6 +429,8 @@ export function MyOrdersView() {
                   </div>
 
                   <OrderTrackingTimeline status={order.status} paymentStatus={order.payment_status} createdAt={order.created_at} />
+                  {(order.status === 'cancelled' || !!order.refund_amount_paise) &&
+                    <RefundSummary reference={order.reference} />}
 
                   {/* Cancellation Deadline or Cancelled Info */}
                   {order.status === 'cancelled' ? (
@@ -507,6 +477,8 @@ export function MyOrdersView() {
                         Cancel Order
                       </button>
                     )}
+                    {!eligibility.eligible && !['delivered','cancelled'].includes(order.status) &&
+                      <OrderSupport reference={order.reference} cutoffClosed={!eligibility.deadline.allowed} />}
 
                     {order.status === 'delivered' && <OrderReviews order={order.id} />}
                     {(order.status === 'delivered' || order.status === 'cancelled') && (

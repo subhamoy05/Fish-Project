@@ -43,7 +43,7 @@ export interface CancellationDeadlineInfo {
 
 /**
  * Computes whether an order is within the Asia/Kolkata cancellation cutoff.
- * For next-day delivery, the cutoff is `cutoffTime` (default 21:00 IST) on the day before `deliveryDate`.
+ * The cutoff is midnight IST at the start of the scheduled delivery date.
  */
 export function getCancellationDeadlineInfo(params: {
   deliveryDate?: string | null
@@ -51,16 +51,17 @@ export function getCancellationDeadlineInfo(params: {
   cutoffTime?: string | null
   now?: Date
 }): CancellationDeadlineInfo {
-  const cutoffEnabled = params.cutoffEnabled ?? true
-  const cutoffTime = /^([01]\d|2[0-3]):[0-5]\d$/.test(params.cutoffTime ?? '') ? (params.cutoffTime as string) : '21:00'
+  const cutoffEnabled = true
+  const cutoffTime = '00:00'
 
-  if (!cutoffEnabled || !params.deliveryDate) {
+  if (!params.deliveryDate) {
     return {
-      allowed: true,
+      allowed: false,
       cutoffEnabled,
       cutoffTime,
       deadlineIso: null,
-      deadlineLabel: cutoffEnabled ? `Before ${cutoffTime} IST on the evening prior to delivery` : 'No cutoff restriction',
+      deadlineLabel: 'Cancellation deadline unavailable',
+      reason: 'Please contact support to check cancellation eligibility.',
     }
   }
 
@@ -78,14 +79,7 @@ export function getCancellationDeadlineInfo(params: {
     }
   }
 
-  const [hh, mm] = cutoffTime.split(':').map(Number)
-  // Day before deliveryDate at cutoffTime in Asia/Kolkata (+05:30)
-  const deliveryMidnightUtc = Date.UTC(y, m - 1, d, 0, 0, 0)
-  const priorDayUtc = new Date(deliveryMidnightUtc - 24 * 60 * 60 * 1000)
-  const py = priorDayUtc.getUTCFullYear()
-  const pm = String(priorDayUtc.getUTCMonth() + 1).padStart(2, '0')
-  const pd = String(priorDayUtc.getUTCDate()).padStart(2, '0')
-  const deadlineIso = `${py}-${pm}-${pd}T${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}:00+05:30`
+  const deadlineIso = `${params.deliveryDate}T00:00:00+05:30`
   const deadlineMs = Date.parse(deadlineIso)
   const nowMs = (params.now ?? new Date()).getTime()
   if (!Number.isFinite(deadlineMs)) {
@@ -105,7 +99,7 @@ export function getCancellationDeadlineInfo(params: {
     hour12: true,
   }).format(new Date(deadlineMs))
 
-  const allowed = nowMs <= deadlineMs
+  const allowed = nowMs < deadlineMs
   return {
     allowed,
     cutoffEnabled,
@@ -141,8 +135,8 @@ export function getCustomerCancellationEligibility(params: {
     }
   }
 
-  if (params.status === 'cancelled') {
-    return { eligible: false, reason: 'This order is already cancelled.', deadline }
+  if (params.status === 'cancelled' || params.status === 'delivered') {
+    return { eligible: false, reason: 'This order cannot be cancelled.', deadline }
   }
 
   const allowedSet =
@@ -150,7 +144,7 @@ export function getCustomerCancellationEligibility(params: {
       ? new Set(params.allowedStatuses)
       : CUSTOMER_CANCELLABLE_STATUSES
 
-  if (!allowedSet.has(params.status)) {
+  if (!CUSTOMER_CANCELLABLE_STATUSES.has(params.status) || !allowedSet.has(params.status)) {
     return {
       eligible: false,
       reason: params.supportMessage || DEFAULT_CANCELLATION_SUPPORT_MESSAGE,

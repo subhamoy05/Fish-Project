@@ -73,7 +73,7 @@ export const defaultWebsiteContent: WebsiteContentConfig = {
     },
   ],
   contact: {
-    email: 'hello@tazamachh.in',
+    email: 'hello@rojfresh.in',
     phone: '+91 83910 08143',
     location: 'Kolkata, West Bengal',
     instagramUrl: 'https://www.instagram.com/',

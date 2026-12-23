@@ -421,6 +421,12 @@ export async function loadStorefrontDataset(admin: SupabaseClient) {
     },
     websiteContent: {
       ...websiteContent,
+      contact: {
+        ...websiteContent.contact,
+        email: websiteContent.contact.email?.trim().toLowerCase() === 'hello@tazamachh.in'
+          ? 'hello@rojfresh.in'
+          : websiteContent.contact.email,
+      },
       aboutEyebrow: currentBrandText(websiteContent.aboutEyebrow),
       aboutBody: currentBrandText(websiteContent.aboutBody),
     },

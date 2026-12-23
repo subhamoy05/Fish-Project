@@ -17,6 +17,7 @@ import type {
   ServiceAreaRecord,
 } from '../../lib/platform-types'
 import { adminFetch, formatInr, type AdminOrder } from './admin-types'
+import { RefundPanel } from './RefundPanel'
 
 const BoundaryMap = dynamic(() => import('./AdminBoundaryMap'), {ssr:false})
 
@@ -347,6 +348,7 @@ export function OrderPanel({
                   {formatInr(details.deliveryFeePaise)} ·{' '}
                   <strong>Total {formatInr(details.totalPaise)}</strong>
                 </p>
+                <RefundPanel supabase={supabase} order={details.id} reference={details.reference} onSaved={onSaved} />
                 <div className="order-media">
                   <Operations review={details.id} admin />
                 </div>

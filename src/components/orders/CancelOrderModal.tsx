@@ -87,10 +87,10 @@ export function CancelOrderModal({
     (!isOther || note.trim().length > 0) &&
     (!needsOverride || overrideConfirmed)
 
-  const isCod = (order.paymentMethod ?? '').toLowerCase() === 'cod' || order.paymentStatus !== 'paid'
+  const isCod = order.paymentStatus !== 'paid'
   const refundInfoText = isCod
     ? 'Cash on Delivery: No payment is required.'
-    : 'Prepaid order: Eligible refund will be initiated to your original payment method.'
+    : `Collected payment: up to ₹${(order.totalPaise / 100).toFixed(2)} may be refunded after review. Track the status in My Orders.`
 
   async function handleConfirm(e: React.FormEvent) {
     e.preventDefault()

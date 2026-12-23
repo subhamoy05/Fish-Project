@@ -7,12 +7,13 @@ import {
   validateCancellationInput,
 } from '../src/lib/cancellation.ts'
 
-test('Asia/Kolkata cancellation deadline allows before 21:00 IST prior day and blocks after', () => {
-  const before = new Date('2026-12-19T15:00:00+05:30')
-  const after = new Date('2026-12-19T21:05:00+05:30')
+test('scheduled delivery midnight IST is exclusive across device timezones', () => {
+  const before = new Date('2026-12-23T23:59:59+05:30')
+  const at = new Date('2026-12-23T18:30:00Z')
+  const after = new Date('2026-12-24T00:00:01+05:30')
 
   const resBefore = getCancellationDeadlineInfo({
-    deliveryDate: '2026-12-20',
+    deliveryDate: '2026-12-24',
     cutoffEnabled: true,
     cutoffTime: '21:00',
     now: before,
@@ -20,12 +21,14 @@ test('Asia/Kolkata cancellation deadline allows before 21:00 IST prior day and b
   assert.equal(resBefore.allowed, true)
 
   const resAfter = getCancellationDeadlineInfo({
-    deliveryDate: '2026-12-20',
+    deliveryDate: '2026-12-24',
     cutoffEnabled: true,
     cutoffTime: '21:00',
     now: after,
   })
   assert.equal(resAfter.allowed, false)
+  assert.equal(getCancellationDeadlineInfo({ deliveryDate: '2026-12-24', now: at }).allowed, false)
+  assert.equal(getCancellationDeadlineInfo({ deliveryDate: '2026-12-24', now: new Date('2026-12-23T13:29:59-05:00') }).allowed, true)
   assert.match(resAfter.reason ?? '', /deadline/i)
 })
 

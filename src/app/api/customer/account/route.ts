@@ -271,6 +271,14 @@ export async function POST(request: Request) {
     if (!subject) {
       return NextResponse.json({ error: 'Enter a support subject.' }, { status: 400 })
     }
+    if (category === 'cancellation_request') {
+      return NextResponse.json({ error: 'Use the order cancellation request flow.' }, { status: 400 })
+    }
+    if (body.orderId) {
+      const { data: owned } = await auth.admin.from('orders').select('id')
+        .eq('id', body.orderId).eq('customer_id', auth.user.id).maybeSingle()
+      if (!owned) return NextResponse.json({ error: 'Order not found.' }, { status: 404 })
+    }
 
     let res = await auth.admin
       .from('support_tickets')

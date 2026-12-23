@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { requireStaffRole, writeAuditLog } from '../../../../lib/supabase-server'
+import { requireStaffRole } from '../../../../lib/supabase-server'
 
 export const dynamic = 'force-dynamic'
 
@@ -238,56 +238,5 @@ export async function GET(request: Request) {
 export async function PATCH(request: Request) {
   const auth = await requireStaffRole(request)
   if (!auth.ok) return auth.response
-
-
-  const body = (await request.json().catch(() => ({}))) as {
-    orderId?: string
-    refundStatus?: 'pending' | 'processing' | 'completed' | 'failed'
-    providerRefundId?: string
-    failureReason?: string
-  }
-
-  if (!body.orderId || !body.refundStatus) {
-    return NextResponse.json({ error: 'orderId and refundStatus are required.' }, { status: 400 })
-  }
-
-  if (body.refundStatus === 'completed' && !body.providerRefundId?.trim()) {
-    return NextResponse.json(
-      { error: 'A refund reference ID is required before marking a refund as completed.' },
-      { status: 400 }
-    )
-  }
-
-  const nowIso = new Date().toISOString()
-  const { error: ordErr } = await auth.admin
-    .from('orders')
-    .update({
-      refund_status: body.refundStatus,
-      refunded_at: body.refundStatus === 'completed' ? nowIso : null,
-      updated_at: nowIso,
-    })
-    .eq('id', body.orderId)
-    .eq('status', 'cancelled')
-
-  if (ordErr) {
-    return NextResponse.json({ error: ordErr.message }, { status: 500 })
-  }
-
-  await auth.admin
-    .from('refund_transactions')
-    .update({
-      refund_status: body.refundStatus,
-      provider_refund_id: body.providerRefundId?.trim() || null,
-      failure_reason: body.failureReason?.trim() || null,
-      processed_by: auth.user.id,
-      updated_at: nowIso,
-    })
-    .eq('order_id', body.orderId)
-
-  await writeAuditLog(auth.admin, auth.user.id, 'admin.refund.update', 'orders', body.orderId, {
-    refund_status: body.refundStatus,
-    provider_refund_id: body.providerRefundId?.trim() || null,
-  })
-
-  return NextResponse.json({ ok: true })
+  return NextResponse.json({ error: 'Manage refunds in order details.' }, { status: 405 })
 }

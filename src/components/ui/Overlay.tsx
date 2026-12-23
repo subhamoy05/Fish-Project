@@ -11,13 +11,15 @@ type OverlayProps = {
   sheet?: boolean
   open?: boolean
   returnFocus?: RefObject<HTMLElement | null>
-  variant?: 'location' | 'navigation'
+  variant?: 'location' | 'navigation' | 'process' | 'areas' | 'contact' | 'support' | 'about'
+  onAfterClose?: () => void
 }
 
-export function Overlay({ title, children, onClose, side = false, sheet = false, open = true, returnFocus, variant }: OverlayProps) {
+export function Overlay({ title, children, onClose, onAfterClose, side = false, sheet = false, open = true, returnFocus, variant }: OverlayProps) {
   const [trigger] = useState(() => typeof document !== 'undefined' && document.activeElement instanceof HTMLElement
     ? document.activeElement : null)
-  const panel = variant === 'location' ? 'modal location-modal' : side ? 'drawer' : sheet ? 'sheet' : 'modal'
+  const footerDialog = variant === 'process' || variant === 'areas' || variant === 'contact' || variant === 'support' || variant === 'about'
+  const panel = footerDialog ? 'process-panel' : variant === 'location' ? 'modal location-modal' : side ? 'drawer' : sheet ? 'sheet' : 'modal'
   return <Dialog.Root open={open} onOpenChange={next => { if (!next) onClose() }}>
     <Dialog.Portal>
       <Dialog.Overlay className="scrim" data-variant={variant} />
@@ -28,8 +30,9 @@ export function Overlay({ title, children, onClose, side = false, sheet = false,
             event.preventDefault()
             target.focus({ preventScroll: !!returnFocus })
           }
+          onAfterClose?.()
         }}>
-        <div className="panel-head">
+        <div className={footerDialog ? 'process-head' : 'panel-head'}>
           <Dialog.Title>
             {variant === 'navigation' ? <StoreImage src="/rojfresh.svg" width={150} height={40} alt={title}/> : title}
           </Dialog.Title>

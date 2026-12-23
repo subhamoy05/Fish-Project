@@ -1,5 +1,6 @@
 'use client'
 
+import { GuestAccount } from './GuestAccount'
 import { StoreImage } from '@/components/shared/StoreImage'
 import { MyReviews, OrderReviews } from '@/components/Reviews'
 import { timedFetch } from '@/lib/timed-fetch'
@@ -11,15 +12,21 @@ import NextLink from 'next/link'
 import { accountTitles, type AccountTab } from './routes'
 export type { AccountTab } from './routes'
 import { getCustomerCancellationEligibility } from '@/lib/cancellation'
+import { OrderSupport } from '@/components/orders/OrderSupport'
+import { RefundSummary } from '@/components/orders/RefundSummary'
+import { useCancellationClock } from '@/components/orders/useCancellationClock'
 import { CancelOrderModal, type CancelOrderModalOrder } from '../orders/CancelOrderModal'
 import {
+  ArrowLeft,
   ArrowRight,
   Bell,
   Briefcase,
   Camera,
   Check,
   Copy,
+  FileText,
   Fish,
+  Headphones,
   Heart,
   HelpCircle,
   Home,
@@ -27,7 +34,9 @@ import {
   Link2,
   LocateFixed,
   LogOut,
+  Mail,
   MapPin,
+  Package,
   PackageCheck,
   Pencil,
   Plus,
@@ -35,6 +44,7 @@ import {
   Shield,
   Tag,
   Trash2,
+  UserPlus,
   UserRound,
 } from 'lucide-react'
 import { supabaseBrowser } from '../../lib/supabase-browser'
@@ -73,6 +83,7 @@ export type CustomerAccountOrder = {
   paymentStatus: string
   deliveryDate: string
   totalPaise: number
+  refundAmountPaise?: number | null
   subtotalPaise?: number
   discountPaise?: number
   deliveryFeePaise?: number
@@ -169,6 +180,7 @@ export function CustomerAccountDashboard({
   onReorder,
   onReload,
   onLogout,
+  openAuth,
 }: {
   tab: AccountTab
   ordersError?: string
@@ -181,8 +193,10 @@ export function CustomerAccountDashboard({
   onReorder: (order: CustomerAccountOrder) => void
   onReload: () => Promise<void>
   onLogout: () => Promise<void>
+  openAuth?: (mode?: 'signin' | 'signup', next?: string) => void
 }) {
   const router = useRouter()
+  const now = useCancellationClock()
 
   const [cancelTarget, setCancelTarget] = useState<CancelOrderModalOrder | null>(null)
   const confirmation = useRef<HTMLDialogElement>(null)
@@ -246,24 +260,42 @@ export function CustomerAccountDashboard({
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [copiedCode, setCopiedCode] = useState('')
 
+  // Unauthenticated account view state
+  const [googleBusy, setGoogleBusy] = useState(false)
+  const [guestAuthError, setGuestAuthError] = useState('')
+
+  async function handleGuestGoogleSignIn() {
+    setGuestAuthError('')
+    const supabase = supabaseBrowser()
+    if (!supabase) {
+      setGuestAuthError('Authentication is not configured right now. Please try email sign-in.')
+      return
+    }
+    setGoogleBusy(true)
+    try {
+      const redirectTo = `${window.location.origin}/auth/callback?next=${encodeURIComponent(destination)}`
+      const { error: oauthErr } = await supabase.auth.signInWithOAuth({
+        provider: 'google',
+        options: { redirectTo },
+      })
+      if (oauthErr) throw oauthErr
+    } catch (err) {
+      setGuestAuthError(err instanceof Error ? err.message : 'Google sign-in failed. Please try again.')
+      setGoogleBusy(false)
+    }
+  }
+
+  function triggerSignIn(mode: 'signin' | 'signup', targetPath: string) {
+    if (openAuth) {
+      openAuth(mode, targetPath)
+      return
+    }
+    router.push(`/${mode === 'signup' ? 'register' : 'login'}?next=${encodeURIComponent(targetPath)}`)
+  }
+
   if (!accountData) {
-    return (
-      <section className="wrap page">
-        <div className="empty">
-          <UserRound size={32} />
-          <h2>Sign in to access your account</h2>
-          <p>Manage your orders, saved Kolkata delivery addresses, wishlist, and notifications.</p>
-          <div className="hero-actions" style={{ justifyContent: 'center' }}>
-            <Link className="btn primary" to={'/login?next=' + destination}>
-              Sign In
-            </Link>
-            <Link className="btn secondary" to={'/register?next=' + destination}>
-              Create Account
-            </Link>
-          </div>
-        </div>
-      </section>
-    )
+    return <GuestAccount onGoogle={handleGuestGoogleSignIn} googleBusy={googleBusy}
+      error={guestAuthError} onSignIn={triggerSignIn} destination={destination} />
   }
 
   const activeOrders = orders.filter(o => ACTIVE_ORDER_STATUSES.has(o.status))
@@ -881,7 +913,7 @@ export function CustomerAccountDashboard({
                 filteredOrders.map(order => {
                   const expanded = expandedOrderId === order.id
                   const active = ACTIVE_ORDER_STATUSES.has(order.status)
-                  const eligibility = getCustomerCancellationEligibility(order)
+                  const eligibility = getCustomerCancellationEligibility({ status: order.status, deliveryDate: order.deliveryDate, now })
                   const image = order.items[0]?.product?.image_path
                   return (
                     <article key={order.id} className="form-card order-history-card">
@@ -919,7 +951,9 @@ export function CustomerAccountDashboard({
                             itemsSummary: order.items.map(item => item.product?.name?.en ?? 'Fresh Fish').join(', '),
                           })}>Cancel Order</button>
                         )}
+                        {active && !eligibility.eligible && <OrderSupport reference={order.reference} cutoffClosed={!eligibility.deadline.allowed} />}
                       </div>
+                      {(order.status === 'cancelled' || !!order.refundAmountPaise) && <RefundSummary reference={order.reference} />}
                       {order.status === 'delivered' && <OrderReviews order={order.id} />}
                       {expanded && (
                         <div className="order-expanded-details">

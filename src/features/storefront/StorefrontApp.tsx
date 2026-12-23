@@ -5,7 +5,7 @@ import { BusyLabel, CartLoader, CategorySkeleton, CheckoutLoader, DashboardSkele
 import { HeaderSearch, belongsTo } from '@/components/storefront/HeaderSearch'
 import { FishSearch } from '@/components/storefront/FishSearch'
 import { ProductReviews, RatingBadge } from '@/components/Reviews'
-import LocationSelectionModal from '@/components/map/LocationSelectionModal'
+import dynamic from 'next/dynamic'
 import {AnnouncementMarquee, DeliveryNote, Counter} from './StorefrontControls'
 import {productWeights,productCuts,formatOfferBadge,portions,type Portion} from './product-options'
 import {
@@ -77,6 +77,7 @@ import {
   type CustomerAccountOrder,
 } from '@/components/account/CustomerAccountDashboard'
 
+const LocationSelectionModal = dynamic(() => import('@/components/map/LocationSelectionModal'))
 const Checkout = lazy(() => import('@/features/checkout/components/CheckoutView').then(module => ({ default: module.Checkout })))
 const Confirmation = lazy(() => import('@/features/checkout/components/CheckoutView').then(module => ({ default: module.Confirmation })))
 const CartCheckoutDrawer = lazy(() => import('@/features/checkout/components/CartCheckoutDrawer'))
@@ -1216,12 +1217,13 @@ export function App() {
     if (authParam === 'login' || authParam === 'register' || authParam === 'complete') {
       const next = searchParams.get('next') || pathname || '/'
       const err = searchParams.get('error') || ''
-      openLoginModal(
+      const timer = setTimeout(() => openLoginModal(
         authParam === 'register' ? 'signup' : 'signin',
         next,
         authParam === 'complete' ? 'complete_profile' : 'entry',
         err
-      )
+      ), 0)
+      return () => clearTimeout(timer)
     }
   }, [searchParams, pathname])
   const isAccount = pathname === '/account' || pathname.startsWith('/account/')
@@ -1838,6 +1840,7 @@ export function App() {
                 onReorder={handleReorder}
                 onReload={loadCustomerSessionData}
                 onLogout={handleCustomerLogout}
+                openAuth={openLoginModal}
               />
             ) : pathname === '/orders' ? (
               <OrderHistory
@@ -1873,7 +1876,14 @@ export function App() {
         address={content.contact.location}
         instagramUrl={content.contact.instagramUrl}
         whatsappUrl={content.contact.whatsappUrl}
-        deliveryAreas={live.data.delivery.zones.filter(z => z.active).map(z => z.name)}
+        selectedLocation={selection ? (resolved?.area ?? selection.pin) : undefined}
+        customer={customerUser ? { name: customerProfile.fullName, phone: customerProfile.mobile, email: customerUser.email } : undefined}
+        faqs={content.faqs}
+        deliveryAreas={[...new Set(deliveryCtx.zones.filter(z => z.active && !z.archived).map(z => z.name))]}
+        legalDeliveryAreas={deliveryCtx.zones.filter(z => z.active && !z.archived)}
+        legalSchedule={deliveryCtx.operating}
+        areasLoading={live.loading}
+        areasError={!!live.error}
         onSelectLocation={selectLocation}
       />
       {!isAccount && pathname !== '/checkout' && count > 0 && (
@@ -2063,7 +2073,6 @@ export function App() {
           localities={deliveryCtx.localities}
           initialLocation={selection && 'confirmed' in selection ? {...selection, latitude: selection.latitude ?? null, longitude: selection.longitude ?? null} : null}
           onClose={dismissLocation}
-          onUnsupported={pin => setSelection({pin, unsupported: true})}
           onConfirm={choice => { setSelection(choice); dismissLocation() }}
         />
       )}

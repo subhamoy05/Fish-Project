@@ -38,6 +38,7 @@ test('COD only, rollback, replay, 5kg contention, cancellation and limits', asyn
  alter table customer_addresses add gps_accuracy float,add confirmed_locality_key text,add location_confirmed_at timestamptz;
  alter table orders add delivery_address_snapshot jsonb,add delivery_latitude float,add delivery_longitude float,add delivery_pincode text;`)
   await exec(sql('20261221000200_checkout'))
+  await exec(sql('20261223000200_legal_cancellation_refunds'))
   const [a, b, p, v, z, c] = Array.from({ length: 6 }, () => randomUUID())
   await exec(`insert into auth.users values('${a}'),('${b}');
  insert into products(id,sku,slug,name,active) values('${p}','test','test','{}',true);
@@ -118,13 +119,46 @@ test('COD only, rollback, replay, 5kg contention, cancellation and limits', asyn
   assert.equal((await one('select status from payments')).status, 'pending')
   await assert.rejects(order(b, 'capacity', 1, {}, null, 1), /Slot full/)
   const cancel = () => one("select cancel_checkout('confirmed','pending',$1,$2,'test') result", [id, a])
+  await assert.rejects(one("select cancel_checkout('confirmed','pending',$1,$2,'test')", [id, b]), /ineligible/)
+  await exec("update orders set delivery_date=(now() at time zone 'Asia/Kolkata')::date")
+  await assert.rejects(cancel(), /window closed/)
+  await exec("update orders set delivery_date='2099-01-02'")
   assert.equal((await cancel()).result.ok, true)
-  await assert.rejects(cancel(), /Order changed/)
+  await assert.rejects(cancel(), /ineligible|Order changed/)
   assert.equal(await stock(), 5000)
-  await order(a, 'coupon1', 1, {}, c)
+  const paidOrder = (await order(a, 'coupon1', 1, {}, c)).result.id
   await assert.rejects(order(b, 'coupon2', 1, {}, c), /no rows/)
   assert.equal(await stock(), 4000)
+  const lateOrder = (await order(b, 'late', 1)).result.id
   await exec('update products set active=false')
   await assert.rejects(order(b, 'stale', 1), /Quote changed/)
+  await exec(`insert into user_roles(user_id,role) values('${a}','admin');
+    update orders set payment_status='paid' where id='${paidOrder}';
+    update orders set delivery_date=(now() at time zone 'Asia/Kolkata')::date where id='${lateOrder}';
+    update payments set status='paid',provider='manual' where order_id='${paidOrder}'`)
+  await assert.rejects(one("select cancel_checkout('confirmed','pending',$1,$2,'test')", [lateOrder,b]), /window closed/)
+  assert.equal((await one("select cancel_checkout('confirmed','pending',$1,$2,'Approved late',null,'none',0,'admin') result",
+    [lateOrder,a])).result.ok, true)
+  const refund = (action, amount, key, method = null, reference = null, confirmation = null) =>
+    one("select manage_refund($1,$2,$3,$4,$5,null,null,$6,'Review reason',$7,$8) result",
+      [paidOrder,a,action,amount,method,reference,confirmation,key])
+  const tx = (await refund('request', 100, 'partial')).result.id
+  assert.equal((await refund('request', 100, 'partial')).result.id, tx)
+  await assert.rejects(refund('request', 999999, 'excess'), /exceeds/)
+  await refund('review', null, tx)
+  await refund('approve', null, tx, 'original')
+  await refund('process', null, tx)
+  await assert.rejects(refund('complete', null, tx), /confirmation/)
+  await refund('complete', null, tx, null, 'UTR123', 'manual_transfer')
+  await assert.rejects(refund('complete', null, tx, null, 'UTR123', 'manual_transfer'), /transition/)
+  await assert.rejects(one("select cancel_checkout('confirmed','paid',$1,$2,'test')", [paidOrder,a]), /Existing refund/)
+  const remainder = (await refund('request', 190, 'remainder')).result.id
+  await refund('review', null, remainder)
+  await refund('approve', null, remainder, 'bank')
+  await assert.rejects(refund('process', null, remainder), /Destination required/)
+  await one('select save_refund_destination($1,$2,$3,$4,$5,$6)', [paidOrder,a,remainder,'bank','cipher','Bank ••••1234'])
+  await refund('process', null, remainder)
+  await refund('complete', null, remainder, null, 'UTR124', 'manual_transfer')
+  assert.equal((await one('select refund_status from orders where id=$1', [paidOrder])).refund_status, 'completed')
   await exec(readFileSync('supabase/rollback/20261221000200_checkout.sql', 'utf8'))
 })

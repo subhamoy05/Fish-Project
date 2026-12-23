@@ -80,11 +80,14 @@ export function LoginModal({
   // Sync props when modal opens
   useEffect(() => {
     if (!open) return
-    setEmailMode(initialMode)
-    setStep(initialStep)
-    setError(initialError)
-    setNotice('')
-    setEmailVerificationPending(false)
+    const timer = setTimeout(() => {
+      setEmailMode(initialMode)
+      setStep(initialStep)
+      setError(initialError)
+      setNotice('')
+      setEmailVerificationPending(false)
+    }, 0)
+    return () => clearTimeout(timer)
   }, [open, initialMode, initialStep, initialError])
 
   // Prevent background scrolling while modal is open

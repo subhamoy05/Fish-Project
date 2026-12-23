@@ -66,35 +66,7 @@ export async function PATCH(request: Request) {
   }
 
   if (body.kind === 'refund') {
-    const { data, error } = p.id
-      ? await auth.admin
-          .from('refunds')
-          .update({ status: String(p.status ?? 'processing'), updated_at: new Date().toISOString() })
-          .eq('id', String(p.id))
-          .select('*')
-          .single()
-      : await auth.admin
-          .from('refunds')
-          .insert({
-            order_id: String(p.orderId),
-            payment_id: p.paymentId ? String(p.paymentId) : null,
-            amount_paise: Math.max(1, Math.round(Number(p.amountPaise ?? 0))),
-            reason: String(p.reason ?? 'Customer refund'),
-            status: 'requested',
-          })
-          .select('*')
-          .single()
-    if (error) {
-      if (isMissingTableError(error)) {
-        return NextResponse.json(
-          { error: 'Refunds table requires migration 202612140003_production_hardening.sql.' },
-          { status: 503 }
-        )
-      }
-      return NextResponse.json({ error: error.message }, { status: 400 })
-    }
-    await writeAuditLog(auth.admin, auth.user.id, 'refund.updated', 'refunds', data.id, p)
-    return NextResponse.json({ refund: data })
+    return NextResponse.json({ error: 'Manage refunds in order details.' }, { status: 409 })
   }
 
   if (body.kind === 'notification') {

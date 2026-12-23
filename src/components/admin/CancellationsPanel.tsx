@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Download, RefreshCw, Search, ShieldAlert } from 'lucide-react'
 import { ADMIN_CANCELLATION_REASONS, CANCELLATION_REASONS } from '../../lib/cancellation'
 import { supabaseBrowser } from '../../lib/supabase-browser'
+import Link from 'next/link'
 
 interface CancellationRow {
   id: string
@@ -62,7 +63,8 @@ export function CancellationsPanel() {
   const [dateFrom, setDateFrom] = useState('')
   const [dateTo, setDateTo] = useState('')
   const [page, setPage] = useState(1)
-  const [updatingId, setUpdatingId] = useState<string | null>(null)
+  const allReasons = [...new Set([...CANCELLATION_REASONS, ...ADMIN_CANCELLATION_REASONS,
+    ...(data?.analytics.reasonBreakdown.map(item => item.reason) ?? [])])]
 
   const fetchCancellations = useCallback(async () => {
     setLoading(true)
@@ -133,35 +135,6 @@ export function CancellationsPanel() {
     }
   }
 
-  async function handleMarkRefundCompleted(orderId: string) {
-    const refId = window.prompt('Enter payment gateway refund reference ID:')
-    if (!refId?.trim()) return
-    setUpdatingId(orderId)
-    try {
-      const supabase = supabaseBrowser()
-      const session = supabase ? (await supabase.auth.getSession()).data.session : null
-      const headers: Record<string, string> = { 'Content-Type': 'application/json' }
-      if (session?.access_token) headers.Authorization = `Bearer ${session.access_token}`
-
-      const res = await timedFetch('/api/admin/cancellations', {
-        method: 'PATCH',
-        headers,
-        body: JSON.stringify({
-          orderId,
-          refundStatus: 'completed',
-          providerRefundId: refId.trim(),
-        }),
-      })
-      if (!res.ok) throw new Error()
-      await fetchCancellations()
-    } catch {
-      setError('Unable to confirm the refund update. Refresh before trying again.')
-    } finally {
-      setUpdatingId(null)
-    }
-  }
-
-  const allReasons = Array.from(new Set([...CANCELLATION_REASONS, ...ADMIN_CANCELLATION_REASONS]))
 
   return (
     <div className="space-y-6">
@@ -350,16 +323,7 @@ export function CancellationsPanel() {
                   </span>
                 </td>
                 <td className="px-4 py-3">
-                  {(row.refund_status === 'pending' || row.refund_status === 'failed' || row.refund_status === 'processing') && (
-                    <button
-                      type="button"
-                      disabled={updatingId === row.id}
-                      onClick={() => handleMarkRefundCompleted(row.id)}
-                      className="rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
-                    >
-                      <BusyLabel busy={updatingId === row.id}>Mark Refunded</BusyLabel>
-                    </button>
-                  )}
+                  <Link href="/admin/orders" className="text-xs underline">Review in order details</Link>
                 </td>
               </tr>
             ))}

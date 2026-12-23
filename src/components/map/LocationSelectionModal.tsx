@@ -44,7 +44,6 @@ export type LocationSelectionModalProps = {
   localities: DeliveryLocalityRecord[]
   initialLocation?: ConfirmedMapLocation | null
   onConfirm: (location: ConfirmedMapLocation) => void
-  onUnsupported?: (pin: string) => void
 }
 
 type GpsState = {
@@ -62,7 +61,6 @@ export default function LocationSelectionModal({
   localities,
   initialLocation,
   onConfirm,
-  onUnsupported,
 }: LocationSelectionModalProps) {
   const activeZones = useMemo(
     () => zones.filter(z => z.active && !z.archived),
@@ -214,7 +212,6 @@ export default function LocationSelectionModal({
     if (!matchedZone) {
       if (isPin(pin)) {
         setUnsupportedPin(pin)
-        onUnsupported?.(pin)
       }
       return
     }
@@ -232,6 +229,10 @@ export default function LocationSelectionModal({
         body: JSON.stringify({ zoneId: matchedZone.id, pin, localityId: selectedLocalityId, latitude: selectedLat, longitude: selectedLng }),
       })
       const result = await response.json()
+      if (response.ok && result.eligible === false) {
+        setUnsupportedPin(pin)
+        return
+      }
       if (!response.ok || !result.eligible) throw new Error(result.reason || 'Unable to confirm location.')
     } catch (error) {
       setGps({status: 'error', error: error instanceof Error ? error.message : 'Unable to confirm location.'})
@@ -291,11 +292,10 @@ export default function LocationSelectionModal({
                 <MapPin className="h-5 w-5" />
               </div>
               <h3 className="text-sm font-bold text-slate-900">
-                We&apos;re not in your area yet!
+                We&apos;re not delivering to your area yet
               </h3>
               <p className="text-xs text-slate-600">
-                We currently deliver fresh fish to selected locations in Sodepur, Agarpara,
-                Kamarhati, and Belgharia.
+                Try another address or check the available delivery areas.
               </p>
 
               {showAvailableAreas && (
@@ -316,10 +316,7 @@ export default function LocationSelectionModal({
               <div className="flex flex-wrap items-center justify-center gap-2 pt-1.5">
                 <button
                   type="button"
-                  onClick={() => {
-                    setUnsupportedPin(null)
-                    setPin('')
-                  }}
+                  onClick={() => handlePinChange('')}
                   className="rounded-lg bg-teal-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-teal-800"
                 >
                   Change Location
@@ -333,7 +330,7 @@ export default function LocationSelectionModal({
                 </button>
                 <button
                   type="button"
-                  onClick={() => { onUnsupported?.(unsupportedPin); onClose() }}
+                  onClick={onClose}
                   className="rounded-lg px-3 py-2 text-xs font-medium text-slate-600 hover:bg-slate-100"
                 >
                   Continue Browsing
