@@ -494,3 +494,20 @@
 .story { background: var(--color-card); }
 .journeyBadge, .journeyBadge::before { background: #2E7D5B; }
 .linkBase { stroke: var(--color-border); }
+
+@media (min-width: 1024px) {
+  .introInner, .journeyProcess { width: min(100% - 48px, 1440px); margin-inline: auto; }
+  .introInner { padding: clamp(32px, 3.4vw, 48px) 0 10px; }
+  .intro h2, .faq h2 { font-size: clamp(34px, 2.8vw, 40px); }
+  .introCopy p { margin-inline: auto; max-width: 70ch; font-size: 16px; }
+  .journeyProcess { padding-block: 8px 36px; }
+  .journeyProcess { --photo-size: clamp(140px, 12vw, 160px); --badge-size: 36px; }
+  .journeyStep h3 { font-size: clamp(18px, 1.4vw, 20px); }
+  .journeyStep p, .faqHead p { font-size: 15px; }
+  .benefits { display: grid; grid-template-columns: repeat(3, 1fr); margin-top: 20px; padding: 8px; }
+  .benefits > div { justify-content: center; font-size: 14px; padding: 5px 10px; }
+  .faq { padding-block: clamp(36px, 3.5vw, 52px); }
+  .faqInner { max-width: 860px; }
+  .faqHead { margin-bottom: 16px; }
+  .question button { min-height: 50px; padding: 8px 12px; font-size: 15px; }
+}

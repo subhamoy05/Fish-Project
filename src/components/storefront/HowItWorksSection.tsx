@@ -1,6 +1,7 @@
 'use client'
 
 import { StoreImage } from '@/components/shared/StoreImage'
+import { Leaf, Scissors, Truck } from 'lucide-react'
 import { useAnimationVisibility, useSectionReveals } from './useAnimationVisibility'
 import styles from './market-journey.module.css'
 
@@ -65,9 +66,10 @@ export function HowItWorksSection() {
         <div className={styles.introCopy} data-reveal>
           <span className={styles.eyebrow}>The RojFresh Journey</span>
           <h2>From market to <em>kitchen.</em></h2>
+          <p>RojFresh brings the Bengali fish market to your kitchen. Order the amount you need, pick your preparation, and see your expected delivery window.</p>
         </div>
       </div>
-      <div className={styles.journeyProcess}>
+      <div id="about" className={styles.journeyProcess}>
         <ol className={styles.journeySteps} aria-label="Market to kitchen process">
           {journeySteps.map((step, index) => (
             <li key={step} className={styles.journeyStep}>
@@ -90,6 +92,11 @@ export function HowItWorksSection() {
         </ol>
         <div className={styles.journeyProgress} aria-hidden="true"><span /></div>
         <p className={styles.journeyTagline}>Freshly sourced. Prepared for you.</p>
+        <div className={styles.benefits}>
+          <div><Leaf size={20} aria-hidden="true" /> Daily Market Sourcing</div>
+          <div><Scissors size={20} aria-hidden="true" /> Prepared to Order</div>
+          <div><Truck size={20} aria-hidden="true" /> Clear Delivery Windows</div>
+        </div>
       </div>
     </section>
   )

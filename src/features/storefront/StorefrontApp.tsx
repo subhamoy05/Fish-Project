@@ -63,7 +63,6 @@ import type { Line } from '@/store'
 import { Overlay } from '@/components/ui/Overlay'
 import { CutArt, FishImage, OrderHistory, type CustomerOrderSummary } from '@/features/home/components/StorefrontExperience'
 import { HowItWorksSection } from '@/components/storefront/HowItWorksSection'
-import { TrustSection } from '@/components/storefront/TrustSection'
 import { FAQAccordion } from '@/components/storefront/FAQAccordion'
 import { LoginModal } from '@/components/auth/LoginModal'
 import { matchesFish } from '@/lib/fish-search'
@@ -664,7 +663,6 @@ function Landing({
       {sheet}
     </div>
       <HowItWorksSection />
-      <TrustSection />
       <FAQAccordion onSupport={onSupport} faqs={[
           {question:'How much is delivery?', answer: zone ? 'Standard delivery is '+money(zone.deliveryFeePaise/100)+(zone.freeDeliveryAbovePaise!=null?' and is free from '+money(zone.freeDeliveryAbovePaise/100):'')+'.' : 'Check your delivery area to see the fee and any free delivery threshold.'},
           {question:'Can I choose the cut?', answer:'Open a fish to see its available cuts. The portion total includes any preparation charge.'},
@@ -1255,6 +1253,7 @@ export function App() {
     document.getElementById('fish-query')?.focus({preventScroll:true})
   }
   const headerRef = useRef<HTMLElement>(null)
+  const desktopHeaderSlot = useRef<HTMLDivElement>(null)
   const menuTrigger = useRef<HTMLElement | null>(null)
   function openMenu(event: React.MouseEvent<HTMLButtonElement>) {
     menuTrigger.current = event.currentTarget
@@ -1425,6 +1424,41 @@ export function App() {
       void supabase.removeChannel(channel)
     }
   }, [customerUser, loadCustomerSessionData])
+
+  useLayoutEffect(() => {
+    const slot = desktopHeaderSlot.current
+    const header = headerRef.current
+    if (!slot || !header || pathname === '/checkout' || pathname.startsWith('/checkout/')) return
+    const desktop = window.matchMedia('(min-width: 1024px)')
+    slot.setAttribute('data-interactive', '')
+    const update = () => {
+      slot.toggleAttribute('data-compact', desktop.matches && window.scrollY > 64)
+    }
+    const measure = () => {
+      const compact = slot.hasAttribute('data-compact')
+      slot.removeAttribute('data-compact')
+      slot.style.setProperty('--desktop-header-height', `${header.offsetHeight}px`)
+      if (compact) slot.setAttribute('data-compact', '')
+      update()
+    }
+    measure()
+    const observer = new ResizeObserver(() => {
+      if (!slot.hasAttribute('data-compact')) {
+        slot.style.setProperty('--desktop-header-height', `${header.offsetHeight}px`)
+      }
+    })
+    observer.observe(header)
+    window.addEventListener('scroll', update, { passive: true })
+    window.addEventListener('resize', measure)
+    return () => {
+      observer.disconnect()
+      window.removeEventListener('scroll', update)
+      window.removeEventListener('resize', measure)
+      slot.removeAttribute('data-compact')
+      slot.removeAttribute('data-interactive')
+      slot.style.removeProperty('--desktop-header-height')
+    }
+  }, [pathname])
 
   useLayoutEffect(() => {
     const header = headerRef.current
@@ -1653,6 +1687,7 @@ export function App() {
         <ShoppingScrollBar key={pathname} headerRef={headerRef} count={count}
           onMenu={openMenu} onSearch={openSearch} onCart={() => setDrawer(true)} />
       )}
+      <div ref={desktopHeaderSlot} className="desktop-header-slot">
       {isCheckout ? (
         <header ref={headerRef} className="site-head checkout-head" data-mobile-variant={headerVisibility.variant}>
           <div className="wrap checkout-head-inner">
@@ -1674,6 +1709,10 @@ export function App() {
           <Brand />
           {!search && <HeaderSearch key={pathname} products={allProducts} categories={categories}
             loading={live.loading} owner={customerUser?.id || 'guest'} />}
+          {(home || shop) && !search && <button className="compact-location" onClick={selectLocation}
+            aria-label={'Change delivery location' + (resolved?.area ? ', ' + resolved.area : '')}>
+            <MapPin size={19} aria-hidden="true" /><span>{resolved?.area || 'Delivery location'}</span>
+          </button>}
           {commerce.wishlistEnabled && <Link className="market-wishlist" to="/account/wishlist" aria-label="Wishlist"><Heart size={22}/></Link>}
           <div className="market-account">
             <button aria-expanded={accountMenuOpen} aria-label="Customer account menu"
@@ -1731,6 +1770,7 @@ export function App() {
         </div>}
       </header>
       )}
+      </div>
       {!isCheckout && !isAccount && !(pathname === '/orders' && !customerUser) && !((home || shop) && zone) && deliveryBanner}
       {maintenance && (
         <div className="delivery-banner" role="status">
@@ -1905,6 +1945,7 @@ export function App() {
       <Suspense fallback={null}>
         <CartCheckoutDrawer
           open={drawer}
+          hasPopularPicks={allProducts.some(product => product.bestSeller)}
           onClose={() => {
             setDrawer(false)
             requestAnimationFrame(() => Array.from(document.querySelectorAll<HTMLButtonElement>('[data-cart-trigger]'))

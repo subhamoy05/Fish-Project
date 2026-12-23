@@ -24,7 +24,11 @@ import {
   Pencil,
   Plus,
   Receipt,
-  ShoppingBag,
+  ShoppingCart,
+  Fish,
+  Heart,
+  Leaf,
+  Scissors,
   Smartphone,
   Star,
   Tag,
@@ -40,11 +44,13 @@ import { defaultWindow, lineTotal, money, weight, type Line } from '@/store'
 import { timedFetch } from '@/lib/timed-fetch'
 import { PREP_LABEL_MAP } from '@/lib/preparation-labels'
 import AddressFormModal from './AddressFormModal'
+import styles from './CartCheckoutDrawer.module.css'
 
 type DrawerStep = 'cart' | 'address' | 'payment'
 
 export type CartCheckoutDrawerProps = {
   open: boolean
+  hasPopularPicks: boolean
   onClose: () => void
   lines: Line[]
   changeQty: (id: string, qty: number) => void
@@ -77,8 +83,76 @@ function getLabelIcon(label?: string) {
   }
 }
 
+function BasketIllustration() {
+  return (
+    <svg className={styles.illustration} viewBox="0 0 260 210" fill="none" aria-hidden="true">
+      <path d="M34 132C23 91 54 41 103 31c54-12 105 24 112 72 8 48-34 81-88 83-42 2-80-16-93-54Z" fill="var(--art-halo)" />
+      <g className={styles.ripples} stroke="var(--art-water)" strokeWidth="2">
+        <ellipse cx="128" cy="182" rx="78" ry="8" />
+        <ellipse cx="128" cy="182" rx="62" ry="6" />
+      </g>
+      <ellipse className={styles.shadow} cx="128" cy="179" rx="49" ry="5" fill="var(--art-shadow)" />
+      <g className={styles.basket}>
+        <path d="M85 104c0-41 16-64 43-64s44 23 44 64" stroke="var(--art-edge)" strokeWidth="7" strokeLinecap="round" />
+        <path d="M85 102c0-40 16-62 43-62s44 22 44 62" stroke="var(--art-handle)" strokeWidth="3" strokeLinecap="round" />
+        <path d="m61 108 12 49c2 10 10 16 21 17h68c11-1 19-7 21-17l12-49Z" fill="var(--art-basket)" stroke="var(--art-edge)" strokeWidth="3" />
+        <g stroke="var(--art-water)" strokeWidth="3" opacity=".65">
+          <path d="m76 116 10 45m12-45 5 52m59-52-5 52m25-52-10 45M69 133h118M74 150h108M82 164h91" />
+        </g>
+        <ellipse cx="128" cy="106" rx="69" ry="10" fill="var(--art-water)" stroke="var(--art-edge)" strokeWidth="3" />
+        <ellipse cx="128" cy="104" rx="59" ry="5" fill="var(--art-edge)" />
+        <path d="M112 144c9-13 24-14 35-1-10 15-25 16-35 3l-9 7v-17Z" fill="var(--art-fish)" />
+        <circle cx="138" cy="141" r="2" fill="var(--art-basket)" />
+      </g>
+      <path d="M189 79c20-5 39-19 39-37" stroke="var(--art-fish)" strokeWidth="1.7" strokeLinecap="round" strokeDasharray="2 5" className={styles.trail} />
+      <g className={styles.swimmer} stroke="var(--art-fish)" strokeWidth="2" strokeLinejoin="round">
+        <path d="M206 29c9-6 21-3 28 7-10 5-21 2-28-7l-5 5-1-10Z" fill="var(--art-basket)" />
+        <circle cx="224" cy="31" r="1.5" fill="var(--art-fish)" stroke="none" />
+      </g>
+      <g className={styles.leafLeft} fill="var(--art-leaf)">
+        <path d="M56 165c-16-1-23-12-24-25 15 3 23 11 24 25Zm0 0c-9-9-8-18-3-25 8 9 9 17 3 25Zm0 0c-9 10-18 11-28 7 9-9 18-11 28-7Z" />
+      </g>
+      <g className={styles.leafRight} fill="var(--art-leaf)">
+        <path d="M196 163c-2-12 3-23 15-30 3 13-3 24-15 30Zm0 0c10-11 20-12 29-10-6 11-16 15-29 10Z" />
+      </g>
+    </svg>
+  )
+}
+
+function EmptyCart({ browse, popular }: { browse: () => void; popular?: () => void }) {
+  return (
+    <section className={styles.empty} aria-label="Empty cart">
+      <div className={styles.emptyContent}>
+        <BasketIllustration />
+        <h3 className={styles.emptyTitle}>Your cart is <span>empty</span></h3>
+        <p className={styles.description}>
+          Looks like you haven&apos;t added any fresh fish yet. Add your favorites for tomorrow morning&apos;s delivery.
+        </p>
+        <div className={styles.actions}>
+          <button type="button" className={styles.primary} onClick={browse}>
+            <Fish size={20} aria-hidden="true" /> Browse Fresh Fish <ArrowRight className={styles.arrow} size={19} aria-hidden="true" />
+          </button>
+          {popular && <button type="button" className={styles.secondary} onClick={popular}>
+            <Heart size={19} aria-hidden="true" /> View Popular Picks
+          </button>}
+        </div>
+        <div className={styles.benefits}>
+          <div><Leaf aria-hidden="true" /><span>Fresh &amp; Clean</span></div>
+          <div><Truck aria-hidden="true" /><span>Morning Delivery</span></div>
+          <div><Scissors aria-hidden="true" /><span>Prepared to Order</span></div>
+        </div>
+      </div>
+      <svg className={styles.waves} viewBox="0 0 440 36" preserveAspectRatio="none" aria-hidden="true">
+        <path className={styles.waveBlue} d="M-30 18Q40 0 110 18T250 18T390 18T530 18V36H-30Z" />
+        <path className={styles.waveMint} d="M-30 24Q40 36 110 22T250 22T390 22T530 22V36H-30Z" />
+      </svg>
+    </section>
+  )
+}
+
 export default function CartCheckoutDrawer({
   open,
+  hasPopularPicks,
   onClose,
   lines,
   changeQty,
@@ -117,6 +191,7 @@ export default function CartCheckoutDrawer({
   const [selectedSlotIndex, setSelectedSlotIndex] = useState(0)
   const busyRef = useRef(false)
   const idempotencyKeyRef = useRef<string>('')
+  const panelRef = useRef<HTMLDivElement>(null)
 
   const activeStep: DrawerStep = lines.length === 0 ? 'cart' : step
 
@@ -139,6 +214,32 @@ export default function CartCheckoutDrawer({
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [open, addressModalOpen, onClose])
+
+  useEffect(() => {
+    if (!open || addressModalOpen) return
+    const panel = panelRef.current
+    if (!panel) return
+    const focusable = () => Array.from(panel.querySelectorAll<HTMLElement>(
+      'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex="0"]'
+    )).filter(el => el.getClientRects().length > 0)
+    focusable()[0]?.focus()
+    const trapTab = (event: KeyboardEvent) => {
+      if (event.key !== 'Tab') return
+      const elements = focusable()
+      const first = elements[0]
+      const last = elements[elements.length - 1]
+      if (!first || !last) return
+      if (event.shiftKey && (document.activeElement === first || !panel.contains(document.activeElement))) {
+        event.preventDefault()
+        last.focus()
+      } else if (!event.shiftKey && (document.activeElement === last || !panel.contains(document.activeElement))) {
+        event.preventDefault()
+        first.focus()
+      }
+    }
+    document.addEventListener('keydown', trapTab)
+    return () => document.removeEventListener('keydown', trapTab)
+  }, [open, addressModalOpen])
 
   const activeZones = useMemo(
     () => deliveryCtx.zones.filter(z => z.active && !z.archived),
@@ -419,15 +520,17 @@ export default function CartCheckoutDrawer({
           >
             <motion.div
               key="cart-drawer-panel"
+              ref={panelRef}
               initial={{ x: '100%' }}
               animate={{ x: 0 }}
               exit={{ x: '100%' }}
               transition={{ type: 'spring', damping: 30, stiffness: 320 }}
-              className="flex h-full w-full flex-col bg-[#f5f7fd] shadow-2xl sm:w-[400px]"
+              className={styles.panel}
             >
               {/* Drawer Header */}
-              <header className="flex shrink-0 items-center justify-between border-b border-slate-100 bg-white px-4 py-3.5">
+              <header className={styles.header}>
                 <div className="flex items-center gap-2.5">
+                  {activeStep === 'cart' && <ShoppingCart className={styles.cartIcon} size={24} aria-hidden="true" />}
                   {activeStep !== 'cart' && (
                     <button
                       type="button"
@@ -439,17 +542,17 @@ export default function CartCheckoutDrawer({
                     </button>
                   )}
                   <div>
-                    <h2 className="!m-0 !text-[16px] !font-bold !leading-tight text-slate-900">
+                    <h2 className={styles.headerTitle}>
                       {activeStep === 'cart'
                         ? 'My Cart'
                         : activeStep === 'address'
                         ? 'Select Delivery Address'
                         : 'Delivery & Payment'}
                     </h2>
-                    {activeStep === 'cart' && lines.length > 0 && (
-                      <p className="mt-0.5 text-[11px] font-medium text-slate-500">
-                        {totalItemCount} {totalItemCount === 1 ? 'item' : 'items'} · {money(payableTotal)}
-                      </p>
+                    {activeStep === 'cart' && totalItemCount > 0 && (
+                      <motion.span key={totalItemCount} initial={{ scale: 1.15 }} animate={{ scale: 1 }} className={styles.count}>
+                        {totalItemCount} {totalItemCount === 1 ? 'item' : 'items'}
+                      </motion.span>
                     )}
                   </div>
                 </div>
@@ -457,10 +560,11 @@ export default function CartCheckoutDrawer({
                   type="button"
                   onClick={onClose}
                   aria-label="Close cart drawer"
-                  className="flex h-8 w-8 items-center justify-center rounded-full text-slate-500 transition hover:bg-slate-100 hover:text-slate-900"
+                  className={styles.close}
                 >
                   <X className="h-4 w-4" />
                 </button>
+                <span className={styles.accent} aria-hidden="true" />
               </header>
 
               {/* Drawer Body */}
@@ -468,27 +572,12 @@ export default function CartCheckoutDrawer({
                 {activeStep === 'cart' && (
                   <>
                     {lines.length === 0 ? (
-                      <div className="flex h-full flex-col items-center justify-center bg-white px-6 py-16 text-center">
-                        <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-blue-50 text-blue-600">
-                          <ShoppingBag className="h-8 w-8" />
-                        </div>
-                        <h3 className="!m-0 !text-[16px] !font-bold text-slate-900">Your cart is empty</h3>
-                        <p className="mt-1.5 text-[13px] text-slate-500">
-                          Add fresh catch for tomorrow morning&apos;s delivery.
-                        </p>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            onClose()
-                            router.push('/shop')
-                          }}
-                          className="mt-5 rounded-xl bg-[#0c831f] px-5 py-2.5 text-[13px] font-semibold text-white shadow-sm transition hover:bg-[#0a6d19]"
-                        >
-                          Browse Fresh Fish
-                        </button>
-                      </div>
+                      <EmptyCart
+                        browse={() => { onClose(); router.push('/shop') }}
+                        popular={hasPopularPicks ? () => { onClose(); router.push('/shop?sort=popular') } : undefined}
+                      />
                     ) : (
-                      <div className="space-y-3 pb-4">
+                      <div className={`space-y-3 pb-4 ${styles.cartList}`}>
                         {/* Blinkit-style Total Savings Banner */}
                         {totalSavings > 0 && (
                           <div className="flex items-center justify-between bg-[#eef4ff] px-4 py-2 text-[12px] font-semibold text-blue-700">

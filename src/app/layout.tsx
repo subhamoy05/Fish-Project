@@ -15,7 +15,13 @@ export const metadata: Metadata = {
   },
   description: homeDescription,
   robots: isPreview() || !origin ? { index: false, follow: false } : undefined,
-  icons: { icon: [{ url: '/favicon.ico' }, { url: '/favicon-32x32.png', sizes: '32x32', type: 'image/png' }], apple: '/apple-touch-icon.png' },
+  icons: {
+    icon: [
+      { url: '/favicon-32x32.png?v=rf1', sizes: '32x32', type: 'image/png' },
+      { url: '/logo-mark.svg?v=rf1', sizes: 'any', type: 'image/svg+xml' },
+    ],
+    apple: [{ url: '/apple-touch-icon.png?v=rf1', sizes: '180x180', type: 'image/png' }],
+  },
   applicationName: BRAND.name,
   verification: process.env.GOOGLE_SITE_VERIFICATION ? { google: process.env.GOOGLE_SITE_VERIFICATION } : undefined,
   appleWebApp: { capable: true, title: BRAND.name },

@@ -1,10 +1,12 @@
 'use client'
 
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { flushSync } from 'react-dom'
+import { Sun, MoonStar, Monitor } from 'lucide-react'
 
 type Preference = 'light' | 'dark' | 'system'
 const key = 'rojfresh-appearance'
-const ThemeContext = createContext<{ preference: Preference; change: (value: Preference) => void }>({
+const ThemeContext = createContext<{ preference: Preference; change: (value: Preference, origin?: { x: number; y: number }) => void }>({
   preference: 'light', change: () => {},
 })
 
@@ -39,22 +41,68 @@ export function StorefrontTheme({ children }: { children: ReactNode }) {
       window.removeEventListener('storage', sync)
     }
   }, [])
-  const change = (value: Preference) => {
-    setPreference(value)
-    try { localStorage.setItem(key, value) } catch {}
-    applyPreference(value)
+  const change = (value: Preference, origin?: { x: number; y: number }) => {
+    const commit = () => {
+      setPreference(value)
+      try { localStorage.setItem(key, value) } catch {}
+      applyPreference(value)
+    }
+    const doc = document as Document & { startViewTransition?: (callback: () => void) => { ready: Promise<void>; finished: Promise<void> } }
+    if (!origin || !doc.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      if (origin && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        document.documentElement.classList.add('appearance-fallback')
+        window.setTimeout(() => document.documentElement.classList.remove('appearance-fallback'), 450)
+      }
+      commit()
+      return
+    }
+    const root = document.documentElement
+    const radius = Math.hypot(Math.max(origin.x, innerWidth - origin.x), Math.max(origin.y, innerHeight - origin.y))
+    root.style.setProperty('--appearance-origin', `${origin.x}px ${origin.y}px`)
+    root.style.setProperty('--appearance-radius', `${radius}px`)
+    root.classList.add('appearance-transition')
+    const transition = doc.startViewTransition(() => { flushSync(commit) })
+    void transition.ready.catch(() => {})
+    void transition.finished.catch(() => {}).finally(() => { root.classList.remove('appearance-transition') })
   }
   return <ThemeContext.Provider value={{ preference, change }}><div className="storefront-route">{children}</div></ThemeContext.Provider>
 }
 
 export function AppearanceSelector() {
   const { preference, change } = useContext(ThemeContext)
-  return <label className="appearance-selector">
-    <span>Appearance</span>
-    <select aria-label="Appearance" value={preference} onChange={event => change(event.target.value as Preference)}>
-      <option value="light">Light</option>
-      <option value="dark">Dark</option>
-      <option value="system">System</option>
-    </select>
-  </label>
+  const options = [
+    { value: 'light', label: 'Light', Icon: Sun },
+    { value: 'dark', label: 'Dark', Icon: MoonStar },
+    { value: 'system', label: 'System', Icon: Monitor },
+  ] as const
+  function select(value: Preference, button: HTMLButtonElement) {
+    if (value === preference) return
+    const icon = button.querySelector('svg')!.getBoundingClientRect()
+    change(value, { x: icon.x + icon.width / 2, y: icon.y + icon.height / 2 })
+  }
+  function navigate(event: KeyboardEvent<HTMLButtonElement>, index: number) {
+    let next: number
+    if (event.key === 'ArrowRight' || event.key === 'ArrowDown') next = (index + 1) % 3
+    else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') next = (index + 2) % 3
+    else if (event.key === 'Home') next = 0
+    else if (event.key === 'End') next = 2
+    else return
+    event.preventDefault()
+    const button = event.currentTarget.parentElement!.querySelectorAll('button')[next]
+    button.focus()
+    select(options[next].value, button)
+  }
+  return <div className="appearance-selector">
+    <span className="appearance-label">Appearance</span>
+    <div className="appearance-track" role="radiogroup" aria-label="Appearance" data-active={preference}>
+      <span className="appearance-indicator" aria-hidden="true" />
+      {options.map(({ value, label, Icon }, index) => <button key={value} type="button" role="radio"
+        aria-label={label} aria-checked={preference === value} tabIndex={preference === value ? 0 : -1}
+        className={`appearance-option appearance-${value}`} onClick={event => select(value, event.currentTarget)}
+        onKeyDown={event => navigate(event, index)}>
+        <Icon size={20} strokeWidth={1.8} aria-hidden="true" />
+        <span className="appearance-tooltip" aria-hidden="true">{label}</span>
+      </button>)}
+    </div>
+  </div>
 }

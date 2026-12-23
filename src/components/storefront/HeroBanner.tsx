@@ -69,7 +69,9 @@ export function HeroBanner({ tomorrow }: { tomorrow: boolean }) {
       ref={ref}
       data-running={running}
       data-slide={current}
-      onFocusCapture={() => setPlaying(false)}
+      onFocusCapture={event => {
+        if (!(event.target as HTMLElement).closest('[data-playback]')) setPlaying(false)
+      }}
       onKeyDown={event => {
         if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
         event.preventDefault()
@@ -89,6 +91,7 @@ export function HeroBanner({ tomorrow }: { tomorrow: boolean }) {
           select(current + (dx < 0 ? 1 : -1))
       }}
     >
+      <div className={styles.stage}>
       {Array.from(layers).map(index => {
         if (index === undefined) return null
         const name = slides[index][0]
@@ -125,6 +128,8 @@ export function HeroBanner({ tomorrow }: { tomorrow: boolean }) {
         </div>
         <Link href="/shop">Shop Fresh Fish <ArrowRight size={18} aria-hidden="true" /></Link>
       </div>
+      </div>
+      <div className={styles.navigation}>
       <div className={styles.dots}>
         {slides.map(([name, first, second], index) => (
           <button type="button" key={name} data-dot="" aria-current={index === current ? 'true' : undefined}
@@ -134,10 +139,15 @@ export function HeroBanner({ tomorrow }: { tomorrow: boolean }) {
           </button>
         ))}
       </div>
-      <button className={styles.toggle} type="button" aria-label={playing ? 'Pause slideshow' : 'Play slideshow'}
+      <button className={styles.toggle} data-playback type="button" aria-label={playing ? 'Pause slideshow' : 'Play slideshow'}
         onClick={() => { setRequested(undefined); setPlaying(value => !value) }}>
         {playing ? <Pause size={17} /> : <Play size={17} />}
       </button>
+      </div>
+      <div className={styles.mobileFeatures}>
+        <span><Scissors aria-hidden="true"/>Your Preferred Cut</span>
+        <span><Truck aria-hidden="true"/>Morning Delivery</span>
+      </div>
     </section>
   )
 }

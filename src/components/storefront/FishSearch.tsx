@@ -64,15 +64,8 @@ export function FishSearch({ value, onChange, suggestions, onSubmit, onBack, loa
       onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false) }}
       onSubmit={event => { event.preventDefault(); submit(selected) }}>
       <div className="fish-search-box">
-        {categories && <select aria-label="Search category" value={category} onChange={event => {
-          onCategory?.(event.target.value)
-          setIndex(-1)
-        }}>
-          <option value="">All</option>
-          {categories.map(c => <option key={c.slug} value={c.slug}>{c.nameEn}</option>)}
-        </select>}
         <div className="find-field relative">
-          <Search className="search-leading" size={21} aria-hidden="true" />
+          <Search className="search-leading" size={20} aria-hidden="true" />
           <AnimatedSearchPlaceholder active={!value} items={placeholderItems} />
           <input className="fish-search-input" id="fish-query" ref={field} type="search"
             autoFocus={!!onBack} autoComplete="off" enterKeyHint="search"
@@ -113,7 +106,13 @@ export function FishSearch({ value, onChange, suggestions, onSubmit, onBack, loa
             <X size={18} aria-hidden="true" />
           </button>}
         </div>
-        <button type="submit" aria-label="Search fish" className="search-go"><Search size={20}/></button>
+        {categories && <select aria-label="Search category" value={category} onChange={event => {
+          onCategory?.(event.target.value)
+          setIndex(-1)
+        }}>
+          <option value="">All</option>
+          {categories.map(c => <option key={c.slug} value={c.slug}>{c.nameEn}</option>)}
+        </select>}
       </div>
       {open && !!value.trim() && !expanded && (
         <div className="fish-options" role="status">{loading ? 'Loading fish…' : 'No matches. Try another English or Bengali name or clear filters.'}</div>

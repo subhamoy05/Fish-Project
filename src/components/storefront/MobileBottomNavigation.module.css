@@ -1,11 +1,35 @@
 .bar {
+  --nav-bg: #fff;
+  --nav-ink: #104e6f;
+  --nav-active: #2e7d5b;
+  --nav-pill: #d6f7e8;
+  --nav-accent: #4db6d6;
+  --nav-label: #526779;
+  --nav-active-label: #174d38;
+  --nav-line: #d6e5ec;
+  position: relative;
+  isolation: isolate;
   padding-bottom: env(safe-area-inset-bottom, 0px);
-  background: var(--nav-surface, #fff);
-  border-top: 1px solid var(--color-border, #e6edf3);
+  background: var(--nav-bg);
+  border-top: 1px solid var(--nav-line);
   box-shadow: 0 -4px 14px rgb(6 45 80 / 5%);
+  transition: background-color 220ms, border-color 220ms;
+}
+.entrance { animation: enter 320ms ease-out both; }
+
+:global([data-appearance="dark"]) .bar {
+  --nav-bg: #0b2a3d;
+  --nav-ink: #a9e4f7;
+  --nav-active: #5ebe97;
+  --nav-pill: #0e3b2e;
+  --nav-accent: #82ece4;
+  --nav-label: #a9c1cd;
+  --nav-active-label: #d6f7e8;
+  --nav-line: #294b5c;
 }
 
 .bar ul {
+  position: relative;
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
   margin: 0;
@@ -14,45 +38,143 @@
 }
 
 .bar button {
+  position: relative;
+  overflow: hidden;
   width: 100%;
   min-height: 65px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 3px;
-  padding: 6px 0;
-  color: var(--color-muted-ink, #40566b);
+  gap: 4px;
+  padding: 5px 0 7px;
+  color: var(--nav-label);
   font-size: clamp(11px, 3vw, 12px);
   font-weight: 500;
-  line-height: 1.3;
-  transition: color 180ms ease;
+  line-height: 1.25;
+  -webkit-tap-highlight-color: transparent;
+  transition: color 220ms;
 }
 
-.bar button:focus-visible { outline-offset: -3px; }
-.bar button[aria-current] { color: var(--color-sapphire-bright, #1746A2); font-weight: 700; }
+.bar button:focus-visible { outline: 2px solid var(--nav-active); outline-offset: -3px; border-radius: 8px; }
+.bar button[aria-current] { color: var(--nav-active-label); font-weight: 700; }
+
+.indicator {
+  position: absolute;
+  top: 6px;
+  left: 0;
+  width: 20%;
+  height: 31px;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  transform: translateX(calc(var(--index) * 100%));
+  transition: transform 360ms cubic-bezier(.22, 1.25, .36, 1), opacity 180ms;
+}
+.indicator[data-visible="false"] { opacity: 0; }
+.indicator span {
+  width: 46px;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--nav-pill);
+  transition: background-color 220ms;
+  animation: settle 330ms ease-out;
+}
 
 .mark {
+  position: relative;
   display: grid;
   place-items: center;
   width: 42px;
-  height: 32px;
-  border-radius: 13px;
-  color: var(--color-ink, #0B2A3D);
-  transition: transform 260ms cubic-bezier(.2, 1.5, .4, 1), background 200ms, color 200ms;
+  height: 31px;
+  color: var(--nav-ink);
+  transition: transform 280ms cubic-bezier(.2, .8, .3, 1.2), color 220ms;
 }
-
-.mark [data-motion] { transform-box: fill-box; transform-origin: center; }
-.bar [aria-current] .mark {
-  color: white;
-  background: #1746A2;
-  transform: translateY(-2px);
+.entrance li .mark { animation: icon-enter 180ms ease-out both; }
+.entrance li:nth-child(2) .mark { animation-delay: 35ms; }
+.entrance li:nth-child(3) .mark { animation-delay: 70ms; }
+.entrance li:nth-child(4) .mark { animation-delay: 105ms; }
+.entrance li:nth-child(5) .mark { animation-delay: 140ms; }
+.mark svg { width: 25px; height: 25px; overflow: visible; }
+.bar [aria-current] .mark { color: var(--nav-active); transform: translateY(-2px); }
+.label { position: relative; }
+.label::after {
+  content: '';
+  position: absolute;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--nav-active);
+  left: 50%;
+  bottom: -5px;
+  transform: translateX(-50%) scale(0);
+  transition: transform 200ms, background-color 220ms;
 }
+[aria-current] .label::after { transform: translateX(-50%) scale(1); }
 
-.bar button:active .mark { transform: scale(.93); transition-duration: 180ms; }
+.bar button::before {
+  content: '';
+  position: absolute;
+  width: 44px;
+  height: 44px;
+  top: 50%;
+  left: 50%;
+  border-radius: 50%;
+  background: var(--nav-accent);
+  opacity: 0;
+  transform: translate(-50%, -50%) scale(.4);
+  pointer-events: none;
+  transition: transform 280ms ease-out, opacity 280ms;
+}
+.bar button:active::before { opacity: .19; transform: translate(-50%, -50%) scale(1.15); transition-duration: 90ms; }
+.bar button:active .mark { scale: .92; }
+.mark { transition: transform 280ms cubic-bezier(.2, .8, .3, 1.2), color 220ms, scale 240ms cubic-bezier(.2, .8, .3, 1.2); }
+
+.draw { stroke-dasharray: 1; stroke-dashoffset: 0; }
+.roof, .leaf, .tile, .lens, .ring, .flaps, .check, .halo { transform-box: fill-box; transform-origin: center; }
+.leaf, .tile, .halo, .houseFill { fill: transparent; transition: fill 220ms; }
+.packageLeaf { stroke-width: 1.4; }
+[aria-current] .home .houseFill { fill: var(--nav-pill); }
+.ring, .check { opacity: 0; }
+[aria-current] .home .draw { animation: draw 400ms ease-out both; }
+[aria-current] .home .roof { animation: roof 400ms ease-out both; }
+[aria-current] .home .leaf { fill: var(--nav-active); transform-origin: left bottom; animation: unfold 400ms ease-out both; }
+[aria-current] .categories .tile { fill: var(--nav-pill); animation: tile 360ms cubic-bezier(.2,.8,.3,1.15) both; }
+[aria-current] .categories .tile:nth-child(2) { animation-delay: 20ms; fill: var(--nav-accent); }
+[aria-current] .categories .tile:nth-child(3) { animation-delay: 35ms; fill: var(--nav-accent); }
+[aria-current] .categories .tile:nth-child(4) { animation-delay: 50ms; }
+.categories .tile:nth-child(1) { --dx: 3px; --dy: 3px; --turn: -8deg; }
+.categories .tile:nth-child(2) { --dx: -3px; --dy: 3px; --turn: 8deg; }
+.categories .tile:nth-child(3) { --dx: 3px; --dy: -3px; --turn: 8deg; }
+.categories .tile:nth-child(4) { --dx: -3px; --dy: -3px; --turn: -8deg; }
+[aria-current] .search .lens { animation: scan 420ms ease-in-out both; }
+[aria-current] .search .draw { animation: draw 350ms ease-out both; }
+[aria-current] .search .ring { stroke: var(--nav-accent); animation: ring 420ms ease-out both; }
+[aria-current] .orders { animation: confirm 500ms ease-out both; }
+[aria-current] .orders .flaps { animation: flap 500ms ease-in-out both; }
+[aria-current] .orders .check { animation: check 500ms ease-in-out both; }
+[aria-current] .account .draw { animation: draw 350ms ease-out both; }
+[aria-current] .account path.draw { animation-delay: 60ms; }
+[aria-current] .account .halo { fill: var(--nav-pill); animation: halo 360ms ease-out both; }
+
+@keyframes enter { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes icon-enter { from { opacity: 0; translate: 0 4px; } to { opacity: 1; translate: 0 0; } }
+@keyframes settle { 0% { scale: .92 1; } 45% { scale: 1.12 .97; } 100% { scale: 1; } }
+@keyframes draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes roof { 0% { transform: translateY(-2px); opacity: .4; } 70%, 100% { transform: translateY(0); opacity: 1; } }
+@keyframes unfold { 0%, 30% { transform: scale(.45) rotate(-20deg); opacity: 0; } 75% { transform: scale(1.08); } 100% { transform: scale(1); opacity: 1; } }
+@keyframes tile { from { transform: translate(var(--dx), var(--dy)) rotate(var(--turn)) scale(.75); } to { transform: none; } }
+@keyframes scan { 0%, 100% { transform: translateX(0); } 40% { transform: translateX(1.5px); } 70% { transform: translateX(-.7px); } }
+@keyframes ring { 0%, 15% { opacity: 0; transform: scale(.85); } 35% { opacity: .8; } 80%, 100% { opacity: 0; transform: scale(1.55); } }
+@keyframes flap { 0%, 100% { transform: scaleY(1); } 35%, 60% { transform: scaleY(.55) translateY(-2px); } }
+@keyframes check { 0%, 20%, 85%, 100% { opacity: 0; } 35%, 65% { opacity: 1; stroke: var(--nav-active); } }
+@keyframes confirm { 0%, 75%, 100% { transform: translateY(0); } 87% { transform: translateY(-1px); } }
+@keyframes halo { from { opacity: 0; transform: scale(.7); } to { opacity: 1; transform: scale(1); } }
 
 @media (prefers-reduced-motion: reduce) {
-  .bar button, .bar button .mark { transition: none; }
-  .bar button:active .mark { transform: none; }
-  .bar button[aria-current] .mark { transform: translateY(-2px); }
+  .bar, .bar *, .bar *::before, .bar *::after {
+    animation: none !important;
+    transition-duration: 0.01ms !important;
+  }
+  .bar button:active .mark { scale: 1; }
 }

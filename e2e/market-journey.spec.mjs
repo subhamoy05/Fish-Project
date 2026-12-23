@@ -1,9 +1,14 @@
 import { test, expect } from '@playwright/test'
 
-for (const width of [320, 360, 375, 390, 430, 768, 1024, 1440, 1920]) {
+async function openStorefront(page, options) {
+  await page.goto('/', options)
+  await expect(page.locator('.desktop-header-slot')).toHaveAttribute('data-interactive', '')
+}
+
+for (const width of [320, 360, 375, 390, 430, 768, 1024, 1280, 1366, 1440, 1920]) {
   test(`Market journey at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 850 })
-    await page.goto('/')
+    await openStorefront(page)
     await expect(page.locator('.rf-start')).toHaveAttribute('inert', '')
     const intro = page.locator('#how')
     const story = page.locator('#about')
@@ -37,7 +42,7 @@ for (const width of [320, 360, 375, 390, 430, 768, 1024, 1440, 1920]) {
 
 test('Homepage shopping controls stay connected', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 850 })
-  await page.goto('/')
+  await openStorefront(page)
   await expect(page.locator('.rf-start')).toHaveAttribute('inert', '')
   const hero = page.getByRole('region', { name: 'Fresh fish selection' })
   await expect(hero).toBeVisible()
@@ -75,7 +80,7 @@ test('Homepage shopping controls stay connected', async ({ page }) => {
 
 test('Market journey respects reduced motion', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
-  await page.goto('/', { waitUntil: 'networkidle' })
+  await openStorefront(page, { waitUntil: 'networkidle' })
   await expect(page.locator('.rf-start')).toHaveAttribute('inert', '')
   await page.locator('#how').scrollIntoViewIfNeeded()
   for (const image of await page.locator('#how img').all()) {

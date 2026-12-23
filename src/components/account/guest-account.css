@@ -246,15 +246,20 @@
     height: 105px;
     background: radial-gradient(ellipse 70% 55% at 15% 0%, #edf8ed 98%, transparent 100%), linear-gradient(170deg, transparent 30%, #c8e9ce 31%, #d7efda 75%);
   }
-  body:has(.guest-account) .shopping-bottom-navigation {
-    background: #f5faf5;
-    border-radius: 22px 22px 0 0;
-    overflow: hidden;
-    box-shadow: 0 -5px 18px rgb(32 94 48 / 10%);
-  }
-  body:has(.guest-account) .shopping-bottom-navigation button[aria-current] { color: #00633d; }
-  body:has(.guest-account) .shopping-bottom-navigation button[aria-current] span:first-child {
-    background-color: #d9efda;
-    color: #00633d;
-  }
+}
+
+/* The banner artwork has a light background in both appearances. */
+html[data-appearance=dark] body:has(.storefront-route) .guest-account .guest-account-header h1,
+html[data-appearance=dark] body:has(.storefront-route) .guest-account .guest-account-intro h2 {
+  color: #103c34;
+}
+html[data-appearance=dark] body:has(.storefront-route) .guest-account .guest-account-intro p {
+  color: #334e56;
+}
+html[data-appearance=dark] body:has(.storefront-route) .guest-account .guest-wordmark i {
+  color: #36780b;
+}
+html[data-appearance=dark] .guest-account::after {
+  background: radial-gradient(ellipse 70% 55% at 15% 0%, #173b42 98%, transparent 100%),
+    linear-gradient(170deg, transparent 30%, #205049 31%, #193e3d 75%);
 }
