@@ -414,14 +414,5 @@ export function LanguageSelector() {
         </button>)}
       </div>
     </details>
-    <Globe className="language-globe" size={17} aria-hidden="true" />
-    <div className="language-segments" role="group" aria-label="Language" data-active={language}
-      style={{ '--language-index': languages.indexOf(language) } as React.CSSProperties}>
-      <span className="language-indicator" aria-hidden="true" />
-      {languages.map((value, index) => <button key={value} type="button" lang={value}
-        aria-pressed={language === value} onClick={() => change(value)}>
-        <Check size={13} aria-hidden="true" />{labels[index]}
-      </button>)}
-    </div>
   </div>
 }

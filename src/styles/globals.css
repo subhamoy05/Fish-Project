@@ -5634,3 +5634,41 @@ html[data-appearance=dark] .storefront-route .delivery-status[data-available=tru
 .market-row .market-account .account-panel .account-auth-actions .account-create {
   color: var(--color-ink);
 }
+
+.language-selector .desktop-language-menu { position: relative; display: block; }
+.language-selector .desktop-language-menu summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 10px;
+  list-style: none;
+  cursor: pointer;
+  white-space: nowrap;
+  font-size: 14px;
+  font-weight: 600;
+}
+.language-selector .desktop-language-menu summary::-webkit-details-marker { display: none; }
+.language-selector .desktop-language-options {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 30;
+  min-width: 150px;
+  padding: 6px;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: var(--color-card);
+  box-shadow: 0 8px 24px #062d4026;
+}
+.language-selector .desktop-language-options button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 10px;
+  border-radius: 8px;
+  color: var(--color-ink);
+}
+.language-selector .desktop-language-options button[aria-pressed=true] { background: var(--color-aqua-soft); }
