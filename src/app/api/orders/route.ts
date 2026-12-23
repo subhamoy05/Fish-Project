@@ -167,7 +167,8 @@ export async function POST(request: Request) {
     body.pin !== area.pin ||
     typeof body.longitude !== 'number' ||
     !isValidCoordinates(body.latitude, body.longitude) ||
-    (area.boundaryGeometry && !isPointInGeoJsonPolygon(body.latitude, body.longitude, area.boundaryGeometry))
+    !area.boundaryGeometry ||
+    !isPointInGeoJsonPolygon(body.latitude, body.longitude, area.boundaryGeometry)
   ) {
     return NextResponse.json(
       { error: 'Confirm a doorstep within the selected delivery area.' },

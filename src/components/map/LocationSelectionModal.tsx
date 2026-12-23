@@ -14,7 +14,7 @@ import {
 } from 'lucide-react'
 import type { DeliveryLocalityRecord, ServiceAreaRecord } from '../../lib/platform-types'
 import { isPin } from '../../delivery'
-import { isValidCoordinates, type GeoJsonPolygon } from '../../lib/map-config'
+import { isPointInGeoJsonPolygon, isValidCoordinates, type GeoJsonPolygon } from '../../lib/map-config'
 
 const CustomerLocationMap = dynamic(() => import('./CustomerLocationMap'), {
   ssr: false,
@@ -123,6 +123,20 @@ export default function LocationSelectionModal({
 
   }
 
+  const selectPoint = (lat: number, lng: number) => {
+    setSelectedLat(lat)
+    setSelectedLng(lng)
+    const matches = activeZones.filter(z => isPointInGeoJsonPolygon(lat, lng, z.boundaryGeometry))
+    const zone = matches.find(z => z.id === selectedZoneId) ?? (matches.length === 1 ? matches[0] : undefined)
+    if (zone) {
+      setSelectedZoneId(zone.id)
+      setPin(zone.pin)
+      const locs = localities.filter(l => l.zoneId === zone.id && l.active && !l.archived)
+      setSelectedLocalityId(locs.length === 1 ? locs[0].id : '')
+      setUnsupportedPin(null)
+    }
+  }
+
   const handlePinChange = (value: string) => {
     const cleaned = value.replace(/\D/g, '').slice(0, 6)
     setPin(cleaned)
@@ -170,6 +184,7 @@ export default function LocationSelectionModal({
     navigator.geolocation.getCurrentPosition(
       position => {
         if (request !== gpsRequest.current) return
+        setMapOpen(true)
         const lat = Number(position.coords.latitude.toFixed(6))
         const lng = Number(position.coords.longitude.toFixed(6))
         const accuracy = Math.round(position.coords.accuracy || 0)
@@ -184,8 +199,7 @@ export default function LocationSelectionModal({
               ? `Low GPS accuracy (~${accuracy}m). Please drag the pin to your exact doorstep.`
               : undefined,
         })
-        setSelectedLat(lat)
-        setSelectedLng(lng)
+        selectPoint(lat, lng)
       },
       err => {
         if (request !== gpsRequest.current) return
@@ -292,7 +306,7 @@ export default function LocationSelectionModal({
                 <MapPin className="h-5 w-5" />
               </div>
               <h3 className="text-sm font-bold text-slate-900">
-                We&apos;re not delivering to your area yet
+                We’re not delivering to your location yet. RojFresh is expanding soon!
               </h3>
               <p className="text-xs text-slate-600">
                 Try another address or check the available delivery areas.
@@ -384,11 +398,10 @@ export default function LocationSelectionModal({
                 onSelectLocation={(lat, lng) => {
                   gpsRequest.current++
                   if (gps.status === 'loading') setGps({ status: 'idle' })
-                  setSelectedLat(lat)
-                  setSelectedLng(lng)
+                  selectPoint(lat, lng)
                 }}
                 onRecenterGps={gps.lat !== undefined && gps.lng !== undefined ? () => {
-                  setSelectedLat(gps.lat!); setSelectedLng(gps.lng!)
+                  selectPoint(gps.lat!, gps.lng!)
                 } : undefined}
               /> : (
                 <button type="button" className="btn secondary full" onClick={() => setMapOpen(true)}>

@@ -4499,3 +4499,7 @@ body:has(.storefront-route) .fish-search .fish-options li:is(:hover,[aria-select
     animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important;
   }
 }
+@media (prefers-reduced-motion: reduce) {
+  .leaflet-marker-icon, .leaflet-marker-shadow { transition: none !important; }
+}
+.tm-gps-dot-icon { transition: transform 0.6s linear; }

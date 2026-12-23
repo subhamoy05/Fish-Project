@@ -6,6 +6,7 @@ import { ButtonLoader, DashboardSkeleton } from '@/components/loading'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { supabaseBrowser } from '@/lib/supabase-browser'
 import { startNavigation } from '@/lib/map-config'
+import { PartnerMap } from '@/components/map/DeliveryTracking'
 import Camera from './Camera'
 import './operations.css'
 
@@ -642,8 +643,10 @@ export default function Operations({
                         </p>
                         <a href={'tel:' + r.phone}>Call {r.phone}</a>
                         <button type="button" onClick={() => startNavigation(r.latitude, r.longitude, r.address)}>
-                          Open in Google Maps
+                          Open navigation
                         </button>
+                        {typeof r.latitude === 'number' && typeof r.longitude === 'number' &&
+                          <PartnerMap key={r.id + r.stage} order={r.id} latitude={r.latitude} longitude={r.longitude} moving={r.stage === 'moving'} />}
                       </>
                     )}
                     {r.items.map((i, k) => (

@@ -1,3 +1,6 @@
+import booleanPointInPolygon from '@turf/boolean-point-in-polygon'
+import { point, polygon as turfPolygon } from '@turf/helpers'
+
 export const MAP_TILE_URL =
   process.env.NEXT_PUBLIC_MAP_TILE_URL?.trim() ||
   'https://tile.openstreetmap.org/{z}/{x}/{y}.png'
@@ -46,20 +49,11 @@ export function isValidPolygon(value: unknown): value is GeoJsonPolygon {
 
 export function isPointInGeoJsonPolygon(latitude:number, longitude:number, polygon?:GeoJsonPolygon|null) {
   if (!isValidCoordinates(latitude,longitude) || !isValidPolygon(polygon)) return false
-  function withinRing(ring:number[][]) {
-    let inside=false
-    for (let i=1;i<ring.length;i++) {
-      const [x,y]=ring[i-1], [nextX,nextY]=ring[i]
-      if ((y>latitude)!==(nextY>latitude) && longitude<(nextX-x)*(latitude-y)/(nextY-y)+x) inside=!inside
-    }
-    return inside
-  }
-  return withinRing(polygon.coordinates[0]) && !polygon.coordinates.slice(1).some(withinRing)
+  return booleanPointInPolygon(point([longitude, latitude]), turfPolygon(polygon.coordinates))
 }
 
 /**
- * Opens free Google Maps turn-by-turn navigation without requiring any API key.
- * Falls back to address query if coordinates are unavailable.
+ * Open the device's navigation handler on mobile and OpenStreetMap on desktop.
  */
 export function startNavigation(
   latitude?: number | null,
@@ -67,12 +61,12 @@ export function startNavigation(
   fallbackAddress?: string
 ) {
   if (isValidCoordinates(latitude, longitude)) {
-    const destination = encodeURIComponent(`${latitude},${longitude}`)
-    const navigationUrl =
-      `https://www.google.com/maps/dir/?api=1` +
-      `&destination=${destination}` +
-      `&travelmode=driving` +
-      `&dir_action=navigate`
+    const agent = typeof navigator === 'undefined' ? '' : navigator.userAgent
+    const navigationUrl = /Android/i.test(agent)
+      ? `geo:${latitude},${longitude}?q=${latitude},${longitude}`
+      : /iPhone|iPad/i.test(agent)
+        ? `https://maps.apple.com/?daddr=${latitude},${longitude}`
+        : `https://www.openstreetmap.org/?mlat=${latitude}&mlon=${longitude}#map=17/${latitude}/${longitude}`
 
     window.open(navigationUrl, '_blank', 'noopener,noreferrer')
     return
@@ -80,10 +74,7 @@ export function startNavigation(
 
   if (fallbackAddress && fallbackAddress.trim()) {
     const destination = encodeURIComponent(fallbackAddress.trim())
-    const fallbackUrl =
-      `https://www.google.com/maps/dir/?api=1` +
-      `&destination=${destination}` +
-      `&travelmode=driving`
+    const fallbackUrl = `https://www.openstreetmap.org/search?query=${destination}`
 
     window.open(fallbackUrl, '_blank', 'noopener,noreferrer')
     return

@@ -46,11 +46,7 @@ export async function POST(request: Request) {
 
     const boundary = zone.boundaryGeometry
     if (
-      boundary &&
-      typeof body.latitude === 'number' &&
-      typeof body.longitude === 'number' &&
-      isValidCoordinates(body.latitude, body.longitude) &&
-      !isPointInGeoJsonPolygon(body.latitude, body.longitude, boundary)
+      !boundary || !isPointInGeoJsonPolygon(body.latitude, body.longitude!, boundary)
     ) {
       return NextResponse.json(
         {

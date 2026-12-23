@@ -6,6 +6,7 @@ import { timedFetch } from '@/lib/timed-fetch'
 import { ButtonLoader, DashboardSkeleton } from '@/components/loading'
 import { OrderTrackingTimeline } from '../account/OrderTrackingTimeline'
 import { DeliveryCode } from '@/components/delivery/Operations'
+import { CustomerDeliveryTracking } from '@/components/map/DeliveryTracking'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
@@ -379,6 +380,7 @@ export function MyOrdersView() {
                   </div>
 
                   {order.status === 'out_for_delivery' && <DeliveryCode reference={order.reference} />}
+                  {order.status === 'out_for_delivery' && <CustomerDeliveryTracking order={order.id} />}
                   {/* Product & Delivery Summary */}
                   <div className="mt-4 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
                     <div className="flex gap-3.5">

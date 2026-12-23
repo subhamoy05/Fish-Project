@@ -97,7 +97,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: zoneCheck.error }, { status: 400 })
   }
 
-  if (!isValidCoordinates(body.latitude, body.longitude) || (zoneCheck.area.boundaryGeometry && !isPointInGeoJsonPolygon(body.latitude,body.longitude!,zoneCheck.area.boundaryGeometry))) {
+  if (!isValidCoordinates(body.latitude, body.longitude) || !isPointInGeoJsonPolygon(body.latitude,body.longitude!,zoneCheck.area.boundaryGeometry)) {
     return NextResponse.json({error:'Confirm a doorstep within this zone.'},{status:400})
   }
   const resolvedLocality = (zoneCheck.locality?.name ?? locality) || zoneCheck.area.name
@@ -228,7 +228,7 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ error: zoneCheck.error }, { status: 400 })
     }
     const lat=body.latitude ?? existing.latitude, lng=body.longitude ?? existing.longitude
-    if (!isValidCoordinates(lat,lng) || (zoneCheck.area.boundaryGeometry && !isPointInGeoJsonPolygon(lat,lng,zoneCheck.area.boundaryGeometry))) return NextResponse.json({error:'Confirm a doorstep within this zone.'},{status:400})
+    if (!isValidCoordinates(lat,lng) || !isPointInGeoJsonPolygon(lat,lng,zoneCheck.area.boundaryGeometry)) return NextResponse.json({error:'Confirm a doorstep within this zone.'},{status:400})
     updates.location_confirmed_at=new Date().toISOString()
     const houseNo = String(body.houseNo ?? existing.house_no ?? '').trim()
     const building = String(body.building ?? existing.building ?? '').trim()

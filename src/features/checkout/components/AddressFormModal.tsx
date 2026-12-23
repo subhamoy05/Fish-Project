@@ -96,22 +96,18 @@ export default function AddressFormModal({
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [open, onClose])
 
-  // Match zone by PIN or coordinates
+  // Coordinates determine serviceability. A PIN can be shared by neighboring areas.
   const matchedZone = useMemo(() => {
-    const cleanPin = pin.trim()
-    if (/^\d{6}$/.test(cleanPin)) {
-      const byPin = activeZones.find(z => z.id === areaId && z.pin === cleanPin) ?? activeZones.find(z => z.pin === cleanPin)
-      if (byPin) return byPin
-    }
     if (isValidCoordinates(latitude, longitude)) {
       const lat = latitude!
       const lng = longitude!
-      return activeZones.find(
+      const matches = activeZones.filter(
         z => z.boundaryGeometry && isPointInGeoJsonPolygon(lat, lng, z.boundaryGeometry)
       )
+      return matches.find(z => z.id === areaId) ?? (matches.length === 1 ? matches[0] : undefined)
     }
     return undefined
-  }, [activeZones, areaId, pin, latitude, longitude])
+  }, [activeZones, areaId, latitude, longitude])
 
   const isServiceable = useMemo(() => {
     if (!matchedZone) return false
@@ -119,7 +115,7 @@ export default function AddressFormModal({
     if (matchedZone.boundaryGeometry) {
       return isPointInGeoJsonPolygon(latitude!, longitude!, matchedZone.boundaryGeometry)
     }
-    return true
+    return false
   }, [matchedZone, latitude, longitude])
 
   const handleMapSelect = (lat: number, lng: number) => {
@@ -128,9 +124,17 @@ export default function AddressFormModal({
     setGpsError('')
     setLatitude(lat)
     setLongitude(lng)
+    const matches = activeZones.filter(z => isPointInGeoJsonPolygon(lat, lng, z.boundaryGeometry))
+    const zone = matches.find(z => z.id === areaId) ?? (matches.length === 1 ? matches[0] : undefined)
+    if (zone) {
+      setAreaId(zone.id)
+      setPin(zone.pin)
+      setLocality(zone.name)
+    }
   }
 
   const handleUseGps = () => {
+    setMapOpen(true)
     if (!navigator.geolocation) {
       setGpsStatus('error')
       setGpsError('Geolocation is not supported by your browser.')
