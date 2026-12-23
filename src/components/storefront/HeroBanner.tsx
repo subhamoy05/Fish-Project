@@ -2,7 +2,7 @@
 
 import Image from 'next/image'
 import Link from 'next/link'
-import { ArrowRight, Pause, Play } from 'lucide-react'
+import { ArrowRight, Pause, Play, Scissors, Truck } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useAnimationVisibility } from './useAnimationVisibility'
 import styles from './HeroBanner.module.css'
@@ -69,6 +69,7 @@ export function HeroBanner({ tomorrow }: { tomorrow: boolean }) {
       ref={ref}
       data-running={running}
       data-slide={current}
+      onFocusCapture={() => setPlaying(false)}
       onKeyDown={event => {
         if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
         event.preventDefault()
@@ -115,7 +116,13 @@ export function HeroBanner({ tomorrow }: { tomorrow: boolean }) {
         )
       })}
       <div className={styles.copy} aria-live={playing ? 'off' : 'polite'}>
+        <span className={styles.eyebrow}>FRESH FROM THE MARKET</span>
         <h1 key={current}><span>{headline[0]}</span><span>{headline[1]}</span></h1>
+        <svg className={styles.underline} viewBox="0 0 150 10" aria-hidden="true"><path d="M2 8 Q68 0 148 4" pathLength="1" /></svg>
+        <div className={styles.features}>
+          <span><Scissors aria-hidden="true"/>Your Preferred Cut</span>
+          <span><Truck aria-hidden="true"/>Morning Delivery</span>
+        </div>
         <Link href="/shop">Shop Fresh Fish <ArrowRight size={18} aria-hidden="true" /></Link>
       </div>
       <div className={styles.dots}>

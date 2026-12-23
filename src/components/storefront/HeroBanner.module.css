@@ -3,79 +3,90 @@
   isolation: isolate;
   overflow: hidden;
   width: 100%;
-  height: clamp(170px, 50vw, 210px);
+  height: clamp(200px, 39vw, 300px);
   margin-top: 12px;
-  border-radius: 16px;
-  background: #02182b;
+  border-radius: 18px;
+  background: #082f63;
   color: white;
   touch-action: pan-y pinch-zoom;
 }
-.layer, .hero::after {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-}
+.layer, .hero::after { position: absolute; inset: 0; pointer-events: none; }
 .layer { opacity: 0; }
 .layer[data-state=previous] { opacity: 1; }
-.layer[data-state=current] {
-  z-index: 1;
-  opacity: 1;
-  animation: dissolve 1.2s ease-in-out both;
-}
+.layer[data-state=current] { z-index: 1; opacity: 1; animation: dissolve 1.2s ease-in-out both; }
 .layer:first-child[data-state=current] { animation: none; }
-.layer img { object-fit: cover; object-position: 16% 50%; }
-.layer[data-market=true] img { object-position: 50% 50%; }
-.layer:not([data-state=next]) img { animation: camera 6.2s linear both; }
+.layer img { object-fit: cover; object-position: 68% 50%; }
+.layer[data-market=true] img { object-position: center; }
+.layer:not([data-state=next]) img { animation: camera 8.2s linear both; }
 .layer[data-reverse=true] img { animation-direction: reverse; }
 .hero[data-running=false] .layer img,
 .hero[data-running=false] .dots i { animation-play-state: paused; }
 .hero::after {
   content: '';
   z-index: 2;
-  background: linear-gradient(90deg,rgba(2,24,43,.85) 0%,rgba(2,24,43,.65) 35%,rgba(2,24,43,.25) 70%,rgba(2,24,43,.08) 100%);
+  background: linear-gradient(90deg, #0B2A3DF5 0%, #104E6FD9 28%, #0B2A3D77 53%, #0B2A3D0A 85%);
 }
 .copy, .toggle, .dots { position: absolute; z-index: 3; }
-.copy { left: 18px; right: 12px; top: 0; bottom: 26px; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; }
+.copy {
+  left: clamp(16px, 4.5%, 64px);
+  top: 0;
+  bottom: 34px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  max-width: 72%;
+}
+.eyebrow { font-size: clamp(9px, 1.5vw, 13px); font-weight: 700; letter-spacing: .16em; }
+.eyebrow::after { content: ''; display: block; width: 40px; height: 2px; background: #48d7ff; margin: 5px 0 9px; }
 .copy h1 {
   margin: 0;
-  font: inherit;
-  font-size: clamp(22px, 6vw, 28px);
-  font-weight: 800;
-  letter-spacing: -.035em;
-  line-height: 1.13;
-  text-shadow: 0 1px 5px #02182bcc;
+  font-size: clamp(27px, 6.7vw, 60px);
+  font-weight: 750;
+  letter-spacing: -.045em;
+  line-height: 1.04;
   color: white;
 }
-.copy span { display: block; animation: reveal 380ms ease-out both; }
-.copy span + span { color: #67f5b5; animation-delay: 100ms; }
-.copy a { display: none; }
-.dots { display: flex; left: 4px; bottom: 1px; width: min(264px,calc(100% - 58px)); }
-.hero button { display: grid; place-items: center; height: 44px; color: white; background: transparent; border: none; padding: 0; }
+.copy h1 span { display: block; animation: reveal 380ms ease-out both; }
+.copy h1 span + span { color: #A9E4F7; font-style: normal; animation-delay: 100ms; }
+.underline { width: clamp(70px, 15vw, 150px); height: 9px; margin: 1px 0 4px 12%; overflow: visible; }
+.underline path { fill: none; stroke: #48d7ff; stroke-width: 3; stroke-linecap: round; stroke-dasharray: 1; animation: draw 650ms 160ms ease-out both; }
+.features { display: flex; gap: clamp(10px, 3vw, 34px); margin-top: 2px; }
+.features span { display: flex; align-items: center; gap: 5px; font-size: clamp(10px, 1.6vw, 15px); font-weight: 700; line-height: 1.2; }
+.features svg { width: clamp(17px, 2.5vw, 25px); height: auto; color: #48d7ff; flex: none; }
+.copy a { display: inline-flex; align-items: center; gap: 8px; margin-top: 10px; padding: 7px 12px; background: #2E7D5B; color: white; border-radius: 10px; font-size: 13px; font-weight: 700; }
+.dots { display: flex; left: clamp(8px, 4%, 56px); bottom: 0; width: min(220px, calc(100% - 58px)); }
+.hero button { display: grid; place-items: center; height: 40px; color: white; background: transparent; border: none; padding: 0; }
 .dots button { flex: 1; min-width: 0; }
 .dots span { display: block; width: 7px; height: 7px; border-radius: 8px; background: #ffffffc9; overflow: hidden; transition: width .26s ease; }
-.dots [aria-current] span { width: 28px; background: #ffffff73; }
-.dots i { display: block; height: 100%; background: #67f5b5; transform-origin: left; animation: fill 5s linear both; }
-.dots [aria-current] span { box-shadow: inset 0 0 0 1px #67f5b5; }
-.toggle { right: 6px; bottom: 2px; width: 44px; }
-.toggle svg { background: #02182b80; border: 1px solid #ffffffb3; border-radius: 50%; width: 32px; height: 32px; padding: 7px; }
+.dots [aria-current] span { width: 26px; background: #ffffff73; }
+.dots i { display: block; height: 100%; background: #00bceb; transform-origin: left; animation: fill 7s linear both; }
+.toggle { right: 6px; bottom: 0; width: 44px; }
+.toggle svg { background: #09292399; border: 1px solid #ffffffb3; border-radius: 50%; width: 30px; height: 30px; padding: 6px; }
 .hero :focus-visible { outline: 2px solid white; outline-offset: -3px; border-radius: 10px; }
-@keyframes camera { from {transform: scale(1)} to {transform: translate(-1.8%,1.2%) scale(1.1)} }
-@keyframes dissolve { from {opacity: 0} to {opacity: 1} }
-@keyframes fill { from {transform: scaleX(0)} to {transform: scaleX(1)} }
-@keyframes reveal { from {opacity: 0; transform: translateY(12px)} to {opacity: 1; transform: none} }
+@keyframes camera { from { transform: scale(1); } to { transform: translate(-1%, 1%) scale(1.08); } }
+@keyframes dissolve { from { opacity: 0; } to { opacity: 1; } }
+@keyframes fill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes reveal { from { opacity: 0; transform: translateY(9px); } to { opacity: 1; transform: none; } }
+@keyframes draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
 @media (min-width: 768px) {
-  .hero { height: clamp(260px,32vw,320px); border-radius: 18px; }
-  .copy { left: 5%; }
-  .copy h1 { font-size: clamp(36px,4.2vw,60px); }
-  .dots { left: calc(5% - 10px); bottom: 12px; }
-  .toggle { bottom: 12px; right: 16px; }
+  .hero { height: clamp(250px, 29vw, 410px); border-radius: 22px; }
+  .copy { bottom: 45px; }
+  .dots, .toggle { bottom: 8px; }
+}
+@media (max-width: 767px) {
+  .hero { height: clamp(238px, 62vw, 300px); }
+  .copy { max-width: 85%; bottom: 34px; }
+  .underline { display: none; }
+  .features { margin-top: 7px; }
+  .layer img { object-position: 25% 50%; }
+  .layer[data-market=true] img { object-position: center; }
 }
 @media (min-width: 1024px) {
-  .hero { height: clamp(380px,31vw,460px); }
-  .copy a { display: inline-flex; align-items: center; gap: 12px; margin-top: 24px; padding: 14px 22px; background: #67f5b5; color: #02182b; border-radius: 10px; font-weight: 800; }
-  .copy a:hover { background: white; }
+  .copy a { margin-top: 16px; padding: 12px 18px; }
+  .copy a:hover { background: #174D38; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .hero .layer, .hero .layer img, .copy span { animation: none; }
-  .hero .dots i { animation-duration: 5s !important; animation-timing-function: steps(1); transform: none; }
+  .hero .layer, .hero .layer img, .copy h1 span, .underline path { animation: none; }
+  .dots i { animation-timing-function: steps(1); }
 }

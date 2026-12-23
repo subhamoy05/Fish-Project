@@ -31,6 +31,9 @@ export function DeliveryAreasSection({
         <p className="mt-1 text-sm text-[#64748B]">
           Select your area to check next-morning delivery availability.
         </p>
+        {DEFAULT_AREAS.every(area => list.includes(area)) && <p lang="bn" className="mt-2 text-sm text-[#475569]">
+          সোদপুর, আগরপাড়া, কামারহাটি ও বেলঘরিয়ায় সকালে বাড়িতে তাজা মাছ সরবরাহ।
+        </p>}
       </div>
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">

@@ -402,7 +402,7 @@ export function OceanFreshFooter({
       className="living-footer relative mt-16 bg-[#003B73] text-white pb-24 lg:pb-10"
     >
       {compact && <div className="orders-compact-footer">
-        <div><Link to="/" className="orders-footer-brand">{businessName === 'RojFresh' ? <>Roj<span>Fresh</span></> : businessName}</Link>
+        <div><Link to="/" className="orders-footer-brand"><StoreImage src="/logo-white.svg" width={174} height={35} alt="RojFresh" /></Link>
           <p>{businessName === 'RojFresh' ? 'From fresh waters to your kitchen.' : tagline}</p></div>
         <nav aria-label="Footer support and policies">
           <button type="button" onClick={event => openPopup(event.currentTarget, 'support')}>Help &amp; Support</button>
@@ -420,9 +420,9 @@ export function OceanFreshFooter({
         <div className="hidden lg:grid lg:grid-cols-5 lg:gap-8">
           {/* Column 1 — Brand */}
           <div>
-            <Link to="/" className="inline-block rounded-lg bg-white p-2">
+            <Link to="/" className="inline-block rounded-lg">
               <StoreImage
-                src="/rojfresh.svg"
+                src="/logo-white.svg"
                 width={150}
                 height={50}
                 alt={businessName}
@@ -531,7 +531,7 @@ export function OceanFreshFooter({
         <div ref={mobileRef} className="living-mobile flex flex-col items-center text-center lg:hidden">
           {/* 1. Centered RojFresh logo */}
           <div className="living-logo-mask"><Link to="/" className="living-logo">
-            {businessName === 'RojFresh' ? <>Roj<span>Fresh</span></> : businessName}
+            <StoreImage src="/logo-white.svg" width={174} height={35} alt="RojFresh" />
           </Link></div>
 
           {/* 2. Short brand tagline */}

@@ -5,14 +5,15 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: BRAND.name,
     short_name: BRAND.name,
-    description: BRAND.tagline,
+    description: 'Fresh fish and morning home delivery from RojFresh.',
     start_url: '/',
     display: 'standalone',
-    background_color: BRAND.colors.background,
-    theme_color: BRAND.colors.primary,
+    background_color: '#FFFFFF',
+    theme_color: '#0755B5',
     icons: [
-      { src: '/rojfresh-icon-192.png', sizes: '192x192', type: 'image/png' },
-      { src: '/rojfresh-icon-512.png', sizes: '512x512', type: 'image/png' },
+      { src: '/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+      { src: '/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+      { src: '/maskable-icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
     ],
   }
 }

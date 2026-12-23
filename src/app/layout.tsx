@@ -3,21 +3,27 @@ import { BRAND } from '@/lib/brand'
 import '@/styles/globals.css'
 import '@/styles/loading.css'
 import { GlobalLoader } from '@/components/loading/GlobalLoader'
+import { homeTitle, homeDescription, isPreview, JsonLd, siteUrl } from '@/lib/seo'
+
+const origin = siteUrl()
 
 export const metadata: Metadata = {
+  metadataBase: origin ? new URL(origin) : undefined,
   title: {
-    default: `${BRAND.name} | Fresh Fish Delivery Every Morning`,
+    default: homeTitle,
     template: `%s | ${BRAND.name}`,
   },
-  description:
-    'Order fresh fish online from RojFresh. Choose your preferred cut and enjoy convenient next-morning doorstep delivery.',
+  description: homeDescription,
+  robots: isPreview() || !origin ? { index: false, follow: false } : undefined,
+  icons: { icon: [{ url: '/favicon.ico' }, { url: '/favicon-32x32.png', sizes: '32x32', type: 'image/png' }], apple: '/apple-touch-icon.png' },
   applicationName: BRAND.name,
+  verification: process.env.GOOGLE_SITE_VERIFICATION ? { google: process.env.GOOGLE_SITE_VERIFICATION } : undefined,
   appleWebApp: { capable: true, title: BRAND.name },
-  twitter: { card: 'summary', title: `${BRAND.name} | Fresh Fish Delivery Every Morning`, description: 'Order fresh fish online from RojFresh for next-morning doorstep delivery.' },
+  twitter: { card: 'summary_large_image', title: homeTitle, description: homeDescription, images: ['/social-share.jpg'] },
   openGraph: {
-    title: `${BRAND.name} | Fresh Fish Delivery Every Morning`,
-    description:
-      'Freshly sourced fish delivered during the next available morning delivery schedule.',
+    title: homeTitle,
+    description: homeDescription,
+    images: [{ url: '/social-share.jpg', width: 1200, height: 630, alt: 'RojFresh – Order Today, Fresh Tomorrow' }],
     type: 'website',
     locale: 'en_IN',
     siteName: BRAND.name,
@@ -26,8 +32,16 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en">
-      <body className="bg-white text-[#102A43] antialiased selection:bg-[#EAF6FF] selection:text-[#003B73]">
+    <html lang="en" suppressHydrationWarning>
+      <head>
+        <meta name="theme-color" content="#F5FAFC" />
+        <script dangerouslySetInnerHTML={{ __html: `(function(){try{var p=localStorage.getItem('rojfresh-appearance');var d=p==='dark'||(p==='system'&&matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.dataset.appearance=d?'dark':'light';var m=document.querySelector('meta[name="theme-color"]');if(m)m.content=d?'#081D29':'#F5FAFC'}catch(e){}})();` }} />
+      </head>
+      <body className="antialiased">
+        {origin && !isPreview() && <JsonLd data={[
+          { '@context': 'https://schema.org', '@type': 'Organization', name: BRAND.name, url: origin, logo: new URL('/logo.svg', origin).href },
+          { '@context': 'https://schema.org', '@type': 'WebSite', name: BRAND.name, url: origin },
+        ]} />}
         <GlobalLoader />
         {children}
       </body>

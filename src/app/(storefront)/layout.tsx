@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
+import { StorefrontTheme } from '@/components/layout/StorefrontTheme'
 
 export default function StorefrontLayout({ children }: { children: ReactNode }) {
-  return <div className="storefront-route">{children}</div>
+  return <StorefrontTheme>{children}</StorefrontTheme>
 }

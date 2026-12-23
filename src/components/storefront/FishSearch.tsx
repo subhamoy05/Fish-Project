@@ -72,6 +72,7 @@ export function FishSearch({ value, onChange, suggestions, onSubmit, onBack, loa
           {categories.map(c => <option key={c.slug} value={c.slug}>{c.nameEn}</option>)}
         </select>}
         <div className="find-field relative">
+          <Search className="search-leading" size={21} aria-hidden="true" />
           <AnimatedSearchPlaceholder active={!value} items={placeholderItems} />
           <input className="fish-search-input" id="fish-query" ref={field} type="search"
             autoFocus={!!onBack} autoComplete="off" enterKeyHint="search"

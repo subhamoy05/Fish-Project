@@ -5,9 +5,9 @@ export const BRAND = {
   bengaliTagline: 'রোজ তাজা, রোজ ভরসা।',
   marketingTagline: 'Order Today. Fresh Tomorrow.',
   colors: {
-    primary: '#0066CC',
-    accent: '#16A34A',
-    background: '#F8FAFC',
+    primary: '#0755B5',
+    accent: '#008FE5',
+    background: '#FFFFFF',
     foreground: '#102A43',
     white: '#FFFFFF',
   },

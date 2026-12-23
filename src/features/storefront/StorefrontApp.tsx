@@ -48,6 +48,9 @@ import {
   Plus,
   RefreshCw,
   Search,
+  Scissors,
+  SlidersHorizontal,
+  Sparkles,
   ShieldCheck,
   ShoppingBag,
   Trash2,
@@ -66,6 +69,7 @@ import { LoginModal } from '@/components/auth/LoginModal'
 import { matchesFish } from '@/lib/fish-search'
 import { MobileRouteHeader, ShoppingScrollBar } from '@/components/layout/MobileHeader'
 import { StorefrontBrand as Brand } from '@/components/layout/StorefrontBrand'
+import { AppearanceSelector } from '@/components/layout/StorefrontTheme'
 import { getHeaderVisibility } from '@/components/layout/header-visibility'
 import { MobileBottomNavigation } from '@/components/storefront/MobileBottomNavigation'
 import { HeroBanner } from '@/components/storefront/HeroBanner'
@@ -569,6 +573,7 @@ function Landing({
   const query = params.get('q') || ''
   const category = params.get('category') || ''
   const under = params.has('under200')
+  const best = params.has('bestsellers')
   const [filters, setFilters] = useState(false)
   const {open,submit,pending,pendingId,failure,choice,sheet} = usePurchase(commerce,add,refresh,pickerOpen)
   function update(values: Record<string,string>) {
@@ -580,18 +585,18 @@ function Landing({
     next.delete('all')
     window.history.replaceState(null,'',next.size ? '/?'+next : '/')
   }
-  const clear = () => update({category:'',under200:'',q:''})
+  const clear = () => update({category:'',under200:'',bestsellers:'',q:''})
   const inventory = products.map(product => ({product, options: portions(product)})).filter(row => row.options.length)
   const belongs = (p:StorefrontProduct, slug:string) => categories.some(c => c.slug===slug &&
     (p.categorySlug===slug || p.categoryId===c.id || p.extraCategoryIds.includes(c.id)))
   const useful = categories.filter(c => inventory.some(({product}) => belongs(product,c.slug)))
   const cheap = inventory.some(row => row.options.some(o => o.price < 200))
-  const shortcuts = useful.slice(0,cheap ? 1 : 2)
-  const matches = inventory.filter(({product}) => matchesFish(product,query) && (!category || belongs(product,category)))
+  const hasBestsellers = inventory.some(({product}) => product.bestSeller)
+  const matches = inventory.filter(({product}) => matchesFish(product,query) && (!category || belongs(product,category)) && (!best || product.bestSeller))
     .flatMap(({options}) => options.filter(o => !under || o.price < 200).slice(0,1))
   const shown = params.has('all') ? matches : matches.slice(0,6)
   const premium = matches.slice(shown.length).find(o => o.product.premium)
-  const active = !!(query || category || under)
+  const active = !!(query || category || under || best)
 
 
   const zone = commerce.zone
@@ -599,12 +604,25 @@ function Landing({
     onClick={()=>{update({category:category===c.slug?'':c.slug});setFilters(false)}}>{c.nameEn}</button>
   return (<>
     <div className="wrap fish-counter">
-      {!active && <HeroBanner tomorrow={tomorrow} />}
-      <div id="categories" className="counter-filters">
-        <button aria-pressed={!category&&!under} onClick={()=>update({category:'',under200:''})}>All fish</button>
+      {!query && <HeroBanner tomorrow={tomorrow} />}
+      <nav id="categories" className="counter-categories" aria-label="Fish categories">
+        <button data-category="all" aria-pressed={!category} onClick={()=>update({category:''})}>
+          <span className="counter-category-image"><FishImage id="all" src={inventory[0]?.product.imagePath || '/fish/market-basket.webp'} alt="" /></span>
+          <span><Fish size={16} aria-hidden="true"/>All Fish</span>
+        </button>
+        {loading ? <CategorySkeleton /> : useful.map(c => {
+          const photo = inventory.find(({product}) => belongs(product,c.slug))?.product
+          return <button key={c.id} data-category={c.slug} aria-pressed={category===c.slug} onClick={()=>update({category:c.slug})}>
+            <span className="counter-category-image"><FishImage id={c.slug} src={c.imagePath || photo?.imagePath} alt="" /></span>
+            <span><Fish size={16} aria-hidden="true"/>{c.nameEn}</span>
+          </button>
+        })}
+      </nav>
+      <div className="counter-filters" aria-label="Quick filters">
+        <button aria-pressed={!category&&!under&&!best} onClick={clear}>All Fish</button>
         {cheap && <button aria-pressed={under} onClick={()=>update({under200:under?'':'1'})}>Under ₹200</button>}
-        {loading ? <CategorySkeleton /> : shortcuts.map(categoryButton)}
-        <button onClick={()=>setFilters(true)}>Filters</button>
+        {hasBestsellers && <button aria-pressed={best} onClick={()=>update({bestsellers:best?'':'1'})}><Sparkles size={16}/>Bestsellers</button>}
+        <button onClick={()=>setFilters(true)}><SlidersHorizontal size={17}/>Filters</button>
       </div>
       {active && <div className="counter-status"><span role="status">{matches.length} {matches.length===1?'result':'results'} {useful.find(c=>c.slug===category)?.nameEn}</span><button onClick={clear}>Clear</button></div>}
       {filters && <Overlay sheet title="Filters" onClose={()=>setFilters(false)}>
@@ -619,11 +637,11 @@ function Landing({
         <div className="product-grid">
           {loading ? <ProductSkeleton /> : shown.map((o,i)=>{
             const p=o.product
-            const fixed=portions(p).length===1
             const saved=commerce.saved.includes(p.id)
             return <article className="counter-card product-card" key={p.id}>
               <div className="counter-photo">
                 <Link to={'/product/'+p.slug} aria-label={p.name+' details'}><FishImage id={p.slug} src={p.imagePath} eager={i<4} alt={p.name}/></Link>
+                {p.bestSeller && <span className="counter-badge">Bestseller</span>}
                 {commerce.wishlistEnabled && <button aria-label={'Save '+p.name} aria-pressed={saved} onClick={()=>commerce.save(p.id)}><Heart size={17} fill={saved?'currentColor':'none'}/></button>}
               </div>
               <div className="counter-copy">
@@ -631,8 +649,8 @@ function Landing({
                 <RatingBadge rating={p.averageRating} />
                 <div><b>{money(o.price)}</b> for {weight(o.grams)}</div>
                 <small>{money(p.price)}/kg</small>
-                <button disabled={pending} onClick={()=>fixed && commerce.canAdd ? void submit(p,o.grams,o.cut,1) : open(o)}>
-                  <BusyLabel busy={pendingId === p.id}>{fixed ? commerce.canAdd?'Add':'Review portion' : productCuts(p).length>1?'Choose cut':'Choose weight'}</BusyLabel>
+                <button disabled={pending} onClick={()=>open(o)}>
+                  <Scissors size={18} aria-hidden="true"/> Choose Cut <ArrowRight size={17} aria-hidden="true"/>
                 </button>
               </div>
             </article>
@@ -1654,13 +1672,9 @@ export function App() {
         <div className="market-row">
           <button className="menu-toggle" aria-label="Open navigation" aria-expanded={menu} onClick={openMenu}><Menu/></button>
           <Brand />
-          <button className="market-location" onClick={selectLocation}>
-            <MapPin size={19}/><span>{resolved && <small>Delivering to </small>}
-              <strong>{resolved?.area || (selection ? 'Outside coverage · Change area' : 'Select Delivery Location')}</strong></span>
-            <ChevronDown size={15}/>
-          </button>
           {!search && <HeaderSearch key={pathname} products={allProducts} categories={categories}
             loading={live.loading} owner={customerUser?.id || 'guest'} />}
+          {commerce.wishlistEnabled && <Link className="market-wishlist" to="/account/wishlist" aria-label="Wishlist"><Heart size={22}/></Link>}
           <div className="market-account">
             <button aria-expanded={accountMenuOpen} aria-label="Customer account menu"
               onClick={() => setAccountMenuOpen(!accountMenuOpen)}>
@@ -1699,12 +1713,24 @@ export function App() {
           {offers && <Link to="/shop?offers=1">Today’s Offers</Link>}
           <Link to="/#how">How It Works</Link>
           <Link to="/#about">About Us</Link>
+          <div className="nav-appearance"><AppearanceSelector /></div>
         </nav>
+        {(home || shop) && !search && <div className="market-fulfillment">
+          <button className="market-location" onClick={selectLocation}>
+            <MapPin size={21} aria-hidden="true"/><span>{resolved && <small>Delivering to </small>}
+              <strong>{resolved?.area || (selection ? 'Change area' : 'Select Delivery Location')}</strong></span>
+            <ChevronDown size={16} aria-hidden="true"/>
+          </button>
+          <div className="market-delivery" aria-label="Delivery schedule">
+            <Truck size={22} aria-hidden="true"/><span><strong>Morning Delivery</strong>
+              <small>{commerce.date ? dateLabel(commerce.date) + ' · ' + commerce.window +
+                (zone && deliveryFee === 0 ? ' · Free delivery' : '') : 'Select location for availability'}</small>
+              {zone && !!deliveryFee && deliveryGap > 0 && <small>Add {money(deliveryGap)} more for free delivery</small>}
+            </span>
+          </div>
+        </div>}
       </header>
       )}
-      {(home || shop) && !search && zone && <button className="market-delivery" onClick={selectLocation}>
-        <Truck size={17}/>{commerce.date ? <span>{dateLabel(commerce.date)} · {commerce.window} · {deliveryFee === 0 ? 'Free delivery' : money(deliveryFee ?? 0) + ' delivery'}{deliveryFee && deliveryGap > 0 ? ' · Add ' + money(deliveryGap) + ' more for free delivery' : ''}</span> : commerce.reason}
-      </button>}
       {!isCheckout && !isAccount && !(pathname === '/orders' && !customerUser) && !((home || shop) && zone) && deliveryBanner}
       {maintenance && (
         <div className="delivery-banner" role="status">
@@ -1943,6 +1969,7 @@ export function App() {
               </section>
             )}
             <div className="mobile-menu-divider" role="separator" aria-hidden="true" />
+            <AppearanceSelector />
             <div className="mobile-menu-auth">
               {customerUser ? (
                 <>

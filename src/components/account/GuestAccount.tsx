@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { AuthLoader } from '@/components/loading'
 import './guest-account.css'
+import { AppearanceSelector } from '@/components/layout/StorefrontTheme'
 
 const shortcuts = [
   { label: 'Track Orders', path: '/account/orders', Icon: ShoppingBag },
@@ -72,6 +73,7 @@ export function GuestAccount({ onGoogle, googleBusy, error, onSignIn, destinatio
             </button>
           ))}
         </nav>
+        <AppearanceSelector />
       </div>
     </section>
   )

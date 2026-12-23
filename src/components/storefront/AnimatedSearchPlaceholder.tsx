@@ -1,63 +1,69 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
-import { AnimatePresence, motion } from 'framer-motion'
+import { useEffect, useMemo, useRef, useState } from 'react'
 
-const DEFAULT_PHRASES = [
-  'Fresh Fish',
-  'Rohu',
-  'Hilsa',
-  'Katla',
-  'Prawns',
-  'Seafood',
-]
-
-interface AnimatedSearchPlaceholderProps {
-  active: boolean
-  items?: string[]
-}
-
-export function AnimatedSearchPlaceholder({ active, items }: AnimatedSearchPlaceholderProps) {
+export function AnimatedSearchPlaceholder({ active, items }: { active: boolean; items?: string[] }) {
   const phrases = useMemo(() => {
-    const cleaned = (items ?? [])
-      .map((item) => item.trim())
-      .filter(Boolean)
-    const unique = Array.from(new Set(cleaned))
-    const source = unique.length > 0 ? unique : DEFAULT_PHRASES
-    return source.map((name) => `Search for ${name}...`)
+    const available = Array.from(new Set((items ?? []).map(name => name.trim()).filter(Boolean)))
+    const names = ['Pabda', 'Rohu', 'Katla', 'Tangra', 'Hilsa']
+      .flatMap(name => {
+        const match = available.find(item => item.toLowerCase() === name.toLowerCase())
+        return match ? [match] : []
+      })
+    if (!names.length) names.push(...available.slice(0, 5))
+    return [...names, 'fresh fish'].map(name => 'Search for ' + name + '...')
   }, [items])
-
-  const [index, setIndex] = useState(0)
-  const safeIndex = phrases.length > 0 ? index % phrases.length : 0
-
+  const [focused, setFocused] = useState(false)
+  const [text, setText] = useState('')
+  const placeholder = useRef<HTMLSpanElement>(null)
+  const [inView, setInView] = useState(true)
   useEffect(() => {
-    if (!active || phrases.length <= 1) return
-    const timer = window.setInterval(() => {
-      setIndex((prev) => (prev + 1) % phrases.length)
-    }, 2000)
-    return () => window.clearInterval(timer)
-  }, [active, phrases.length])
-
-  if (!active || phrases.length === 0) return null
-
-  return (
-    <div
-      className="pointer-events-none absolute inset-y-0 left-0 right-10 flex items-center overflow-hidden"
-      aria-hidden="true"
-    >
-      <AnimatePresence mode="wait">
-        <motion.span
-          key={phrases[safeIndex]}
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -10 }}
-          transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
-          className="inline-flex min-w-0 items-center truncate text-sm text-[#607183]"
-        >
-          <span className="truncate">{phrases[safeIndex]}</span>
-          <span className="ml-0.5 inline-block h-4 w-[1.5px] shrink-0 animate-pulse bg-[#607183]/70" />
-        </motion.span>
-      </AnimatePresence>
-    </div>
-  )
+    if (!placeholder.current || typeof IntersectionObserver === 'undefined') return
+    const observer = new IntersectionObserver(([entry]) => setInView(entry.isIntersecting))
+    observer.observe(placeholder.current)
+    return () => observer.disconnect()
+  }, [active])
+  useEffect(() => {
+    const field = document.getElementById('fish-query')
+    const focus = () => setFocused(true)
+    const blur = () => setFocused(false)
+    field?.addEventListener('focus', focus)
+    field?.addEventListener('blur', blur)
+    return () => {
+      field?.removeEventListener('focus', focus)
+      field?.removeEventListener('blur', blur)
+    }
+  }, [])
+  useEffect(() => {
+    const motion = window.matchMedia('(prefers-reduced-motion: reduce)')
+    let timer = 0
+    let index = 0
+    let length = phrases[0].length
+    let deleting = true
+    const tick = () => {
+      if (!active || focused || !inView || document.hidden || motion.matches) return
+      const phrase = phrases[index]
+      length += deleting ? -1 : 1
+      setText(phrase.slice(0, length))
+      let delay = deleting ? 35 : 65
+      if (length === phrase.length) { deleting = true; delay = 1500 }
+      if (length === 0 && deleting) { deleting = false; index = (index + 1) % phrases.length; delay = 250 }
+      timer = window.setTimeout(tick, delay)
+    }
+    const sync = () => {
+      window.clearTimeout(timer)
+      if (!active || focused || !inView || document.hidden || motion.matches) return
+      timer = window.setTimeout(tick, 1500)
+    }
+    sync()
+    document.addEventListener('visibilitychange', sync)
+    motion.addEventListener('change', sync)
+    return () => {
+      window.clearTimeout(timer)
+      document.removeEventListener('visibilitychange', sync)
+      motion.removeEventListener('change', sync)
+    }
+  }, [active, focused, inView, phrases])
+  if (!active) return null
+  return <span ref={placeholder} className="search-placeholder" aria-hidden="true">{focused ? 'Search fish in English or Bengali' : text || phrases[0]}</span>
 }

@@ -1,7 +1,7 @@
 .bar {
   padding-bottom: env(safe-area-inset-bottom, 0px);
-  background: #fff;
-  border-top: 1px solid #e6edf3;
+  background: var(--nav-surface, #fff);
+  border-top: 1px solid var(--color-border, #e6edf3);
   box-shadow: 0 -4px 14px rgb(6 45 80 / 5%);
 }
 
@@ -22,7 +22,7 @@
   justify-content: center;
   gap: 3px;
   padding: 6px 0;
-  color: #526579;
+  color: var(--color-muted-ink, #40566b);
   font-size: clamp(11px, 3vw, 12px);
   font-weight: 500;
   line-height: 1.3;
@@ -30,7 +30,7 @@
 }
 
 .bar button:focus-visible { outline-offset: -3px; }
-.bar button[aria-current] { color: #0066cc; font-weight: 600; }
+.bar button[aria-current] { color: var(--color-sapphire-bright, #1746A2); font-weight: 700; }
 
 .mark {
   display: grid;
@@ -38,14 +38,14 @@
   width: 42px;
   height: 32px;
   border-radius: 13px;
-  color: #062d50;
+  color: var(--color-ink, #0B2A3D);
   transition: transform 260ms cubic-bezier(.2, 1.5, .4, 1), background 200ms, color 200ms;
 }
 
 .mark [data-motion] { transform-box: fill-box; transform-origin: center; }
 .bar [aria-current] .mark {
-  color: #0077cc;
-  background: #eaf6ff;
+  color: white;
+  background: #1746A2;
   transform: translateY(-2px);
 }
 

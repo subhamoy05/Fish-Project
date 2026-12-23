@@ -1,5 +1,7 @@
 'use client'
 
+import Image from 'next/image'
+
 import { DashboardSkeleton, ButtonLoader } from '@/components/loading'
 import Operations from '@/components/delivery/Operations'
 import { useRouter } from 'next/navigation'
@@ -189,7 +191,7 @@ export function AdminDashboard({ supabase, section, role, onLogout }: DashboardP
   const sidebar = (
       <aside className="admin-sidebar">
         <div className="admin-brand">
-          <strong>TM</strong>
+          <strong><Image src="/logo-mark.svg" alt="RojFresh" width={30} height={25} /></strong>
           {!collapsed && (
             <span>
               RojFresh

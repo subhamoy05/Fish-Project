@@ -1,10 +1,9 @@
 'use client'
 
 import { AnimatePresence, motion } from 'framer-motion'
-import { ChevronRight, ShoppingCart } from 'lucide-react'
+import { ChevronRight, ShoppingCart, House, LayoutGrid, Search, Package, UserRound } from 'lucide-react'
 import { money } from '../../store'
 
-import { WaveHome, FishGrid, TideSearch, CatchBox, WaveAccount } from './SeaIcons'
 import styles from './MobileBottomNavigation.module.css'
 
 interface MobileBottomNavigationProps {
@@ -19,11 +18,11 @@ interface MobileBottomNavigationProps {
 }
 
 const NAV_ITEMS = [
-  { id: 'home', label: 'Home', path: '/', icon: WaveHome },
-  { id: 'categories', label: 'Categories', path: '/shop', icon: FishGrid },
-  { id: 'search', label: 'Search', path: '#search', icon: TideSearch },
-  { id: 'orders', label: 'Orders', path: '/orders', icon: CatchBox },
-  { id: 'account', label: 'Account', path: '/account', icon: WaveAccount },
+  { id: 'home', label: 'Home', path: '/', icon: House },
+  { id: 'categories', label: 'Categories', path: '/shop', icon: LayoutGrid },
+  { id: 'search', label: 'Search', path: '#search', icon: Search },
+  { id: 'orders', label: 'Orders', path: '/orders', icon: Package },
+  { id: 'account', label: 'Account', path: '/account', icon: UserRound },
 ] as const
 
 const gestures = {
@@ -152,7 +151,7 @@ export function MobileBottomNavigation({
                       else onNavigate(path)
                     }}
                   >
-                    <span className={styles.mark}><Icon active={active} /></span>
+                    <span className={styles.mark}><Icon size={24} strokeWidth={active ? 2.4 : 1.9} aria-hidden="true" /></span>
                     {label}
                   </button>
                 </li>
