@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import LeafletMap from '../map/LeafletMap'
 import {
   areaPolygons, isPointInGeoJsonPolygon, isValidCoordinates, isValidPolygon,
@@ -8,6 +8,7 @@ import {
 } from '../../lib/map-config'
 import type { ServiceAreaRecord } from '../../lib/platform-types'
 import { supabaseBrowser } from '../../lib/supabase-browser'
+import './delivery-zone-editor.css'
 
 type Props = {
   zoneName: string
@@ -16,9 +17,10 @@ type Props = {
   zones?: ServiceAreaRecord[]
   initialPolygon?: GeoJsonArea | null
   onSavePolygon: (polygon: GeoJsonArea | null) => void
+  onUnsavedChange?: (dirty: boolean) => void
 }
 
-export default function AdminBoundaryMap({ zoneName, zoneId, zoneActive = true, zones = [], initialPolygon, onSavePolygon }: Props) {
+export default function AdminBoundaryMap({ zoneName, zoneId, zoneActive = true, zones = [], initialPolygon, onSavePolygon, onUnsavedChange }: Props) {
   // Keep editable rings in GeoJSON order. Map rendering uses converted positions.
   const [parts, setParts] = useState<number[][][][]>(() => isValidPolygon(initialPolygon)
     ? areaPolygons(initialPolygon).map(rings => rings.map(ring => ring.slice(0, -1).map(p => [...p]))) : [[[]]])
@@ -32,6 +34,11 @@ export default function AdminBoundaryMap({ zoneName, zoneId, zoneActive = true, 
   const [tested, setTested] = useState<{ lat: number; lng: number } | null>(null)
   const [inspection, setInspection] = useState('')
   const [inspecting, setInspecting] = useState(false)
+  const [savedParts, setSavedParts] = useState<number[][][][] | null>(null)
+  const initialParts = useRef(parts)
+  useEffect(() => {
+    onUnsavedChange?.(parts !== (savedParts ?? initialParts.current))
+  }, [parts, savedParts, onUnsavedChange])
 
   async function inspectGeocoder() {
     if (!tested || inspecting) return
@@ -66,31 +73,41 @@ export default function AdminBoundaryMap({ zoneName, zoneId, zoneActive = true, 
   }
   function save() {
     if (!valid || !draft) { setError('Each ring must be closed, have at least three distinct vertices and have no crossings.'); return }
-    onSavePolygon(draft); setError('')
+    onSavePolygon(draft); setError(''); setSavedParts(parts)
   }
   const center = parts[0]?.[0]?.[0]
   const testMatches = tested ? zones.filter(z => z.id !== zoneId && z.active && !z.archived &&
     isPointInGeoJsonPolygon(tested.lat, tested.lng, z.boundaryGeometry)).map(z => z.name) : []
   const inDraft = !!tested && valid && isPointInGeoJsonPolygon(tested.lat, tested.lng, draft)
-  return <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 text-slate-900">
-    <h3 className="text-sm font-bold">Delivery boundary — {zoneName}</h3>
-    <p className="text-xs">Click to add vertices or drag existing vertices. Save the boundary, then save the zone to publish it.</p>
-    <div className="flex flex-wrap items-center gap-2 text-xs">
+  return <div className="boundary-editor">
+    <h3>Delivery map — {zoneName}</h3>
+    <p className="boundary-help">Click the map to outline the delivery area. Drag a point to adjust it. Save the boundary, then save the zone.</p>
+    <div className="boundary-toolbar">
+      <button type="button" disabled={!parts[part][ring].length} onClick={() => updateRing(p => p.slice(0, -1))}>Undo point</button>
+      <button type="button" onClick={save} className="boundary-primary">Save boundary</button>
+    </div>
+    <details className="boundary-advanced">
+      <summary>More boundary tools</summary>
+    <div className="boundary-toolbar">
       <label>Polygon <select value={part} onChange={e => { setPart(+e.target.value); setRing(0) }}>
         {parts.map((_, i) => <option key={i} value={i}>{i + 1}</option>)}</select></label>
       <label>Ring <select value={ring} onChange={e => setRing(+e.target.value)}>
         {parts[part].map((_, i) => <option key={i} value={i}>{i === 0 ? 'Outer' : 'Hole ' + i}</option>)}</select></label>
       <button type="button" onClick={() => { setParts(p => [...p, [[]]]); setPart(parts.length); setRing(0); setMulti(true) }}>Add polygon</button>
       <button type="button" onClick={() => { setParts(p => p.map((r, i) => i === part ? [...r, []] : r)); setRing(parts[part].length) }}>Add hole</button>
-      <button type="button" onClick={() => updateRing(p => p.slice(0, -1))}>Undo vertex</button>
       <button type="button" onClick={() => updateRing(() => [])}>Clear ring</button>
       {parts.length > 1 && <button type="button" onClick={() => { setParts(p => p.filter((_, i) => i !== part)); setPart(0); setRing(0) }}>Remove polygon</button>}
       {ring > 0 && <button type="button" onClick={() => { setParts(p => p.map((r, i) => i === part ? r.filter((_, j) => j !== ring) : r)); setRing(0) }}>Remove hole</button>}
-      <button type="button" onClick={save} className="rounded bg-teal-700 px-3 py-2 text-white">Save boundary</button>
-      <button type="button" onClick={() => { setParts([[[]]]); setPart(0); setRing(0); setMulti(false); onSavePolygon(null) }}>Clear boundary</button>
+      <button type="button" onClick={() => {
+        if (!window.confirm('Clear the entire delivery boundary? Save the zone to apply this change.')) return
+        const empty: number[][][][] = [[[]]]
+        setParts(empty); setPart(0); setRing(0); setMulti(false); onSavePolygon(null); setSavedParts(empty)
+      }}>Clear boundary</button>
     </div>
+    </details>
+    {savedParts === parts && <p role="status" className="boundary-success">Boundary ready. Save the zone to publish it.</p>}
     {error && <p role="alert">{error}</p>}
-    <div className="h-72 overflow-hidden rounded-xl border">
+    <div className="boundary-map">
       <LeafletMap center={{ lat: center?.[1] ?? DEFAULT_MAP_CENTER[0], lng: center?.[0] ?? DEFAULT_MAP_CENTER[1] }}
         zoom={DEFAULT_MAP_ZOOM}
         polygons={[
@@ -105,9 +122,9 @@ export default function AdminBoundaryMap({ zoneName, zoneId, zoneActive = true, 
         onClick={p => updateRing(points => [...points, [p.lng, p.lat]])}
         onMarkerDrag={(index, p) => updateRing(points => points.map((v, i) => i === index ? [p.lng, p.lat] : v))} />
     </div>
-    <div className="space-y-2 text-xs">
-      <strong>Test coordinates</strong>
-      <div className="flex flex-wrap gap-2">
+    <details className="boundary-advanced">
+      <summary>Test a location</summary>
+      <div className="boundary-toolbar">
         <input aria-label="Test latitude" placeholder="Latitude" type="number" step="any" value={lat} onChange={e => setLat(e.target.value)} />
         <input aria-label="Test longitude" placeholder="Longitude" type="number" step="any" value={lng} onChange={e => setLng(e.target.value)} />
         <button type="button" disabled={inspecting} onClick={() => {
@@ -122,6 +139,6 @@ export default function AdminBoundaryMap({ zoneName, zoneId, zoneActive = true, 
         {inspecting ? 'Inspecting…' : 'Compare raw geocoding response'}
       </button>}
       {inspection && <pre className="max-h-64 overflow-auto whitespace-pre-wrap">{inspection}</pre>}
-    </div>
+    </details>
   </div>
 }

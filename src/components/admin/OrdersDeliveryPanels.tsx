@@ -544,6 +544,7 @@ export function DeliveryPanel({
 }) {
   const [tab, setTab] = useState<'zones' | 'localities' | 'schedule' | 'closures' | 'capacity'>('zones')
   const [zoneDraft, setZoneDraft] = useState<Partial<ServiceAreaRecord> | null>(null)
+  const [boundaryDirty, setBoundaryDirty] = useState(false)
   const [localityDraft, setLocalityDraft] = useState<Partial<DeliveryLocalityRecord> | null>(null)
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
@@ -657,10 +658,11 @@ export function DeliveryPanel({
             </button>
           </div>
           {zoneDraft && (
-            <form className="form-card" style={{ marginBottom: 14 }} onSubmit={saveZone}>
-              <BoundaryMap key={zoneDraft.id ?? 'new'} zoneName={zoneDraft.name || 'Delivery zone'} zoneId={zoneDraft.id} zoneActive={zoneDraft.active !== false && !zoneDraft.archived} zones={zones} initialPolygon={zoneDraft.boundaryGeometry}
-                onSavePolygon={boundaryGeometry=>setZoneDraft(previous=>({...previous,boundaryGeometry}))} />
-
+            <form className="form-card delivery-zone-editor" onSubmit={saveZone}>
+              <div className="zone-section-heading">
+                <h3>1. Zone details</h3>
+                <p>Enter the area name and the main postal code.</p>
+              </div>
               <div className="ops-form-grid">
                 <label className="field">
                   Zone Name *
@@ -675,22 +677,30 @@ export function DeliveryPanel({
                   <input
                     required
                     maxLength={6}
+                    inputMode="numeric"
+                    pattern="[0-9]{6}"
                     value={zoneDraft.pin ?? ''}
                     onChange={e => setZoneDraft({ ...zoneDraft, pin: e.target.value })}
                   />
                 </label>
                 <label className="field">
-                  Additional verified PIN codes (comma-separated)
+                  Additional verified PIN codes
                   <input defaultValue={(zoneDraft.supportedPins ?? []).filter(p => p !== zoneDraft.pin).join(', ')}
+                    placeholder="e.g. 700110, 700111"
                     onChange={e => setZoneDraft(previous => previous && ({ ...previous,
                       supportedPins: e.target.value.split(',').map(p => p.trim()) }))} />
                 </label>
                 <label className="field">
-                  Locality aliases in English or Bengali (comma-separated)
+                  Locality aliases
                   <input defaultValue={(zoneDraft.aliases ?? []).join(', ')}
+                    placeholder="English or Bengali names, separated by commas"
                     onChange={e => setZoneDraft(previous => previous && ({ ...previous,
                       aliases: e.target.value.split(',').map(a => a.trim()) }))} />
                 </label>
+                <div className="zone-section-heading">
+                  <h3>2. Fees and capacity</h3>
+                  <p>Set delivery costs and the daily order limit.</p>
+                </div>
                 <label className="field">
                   Delivery Fee (₹)
                   <input
@@ -736,6 +746,10 @@ export function DeliveryPanel({
                     onChange={e => setZoneDraft({ ...zoneDraft, dailyCapacity: Number(e.target.value) || 30 })}
                   />
                 </label>
+                <div className="zone-section-heading">
+                  <h3>3. Coverage settings</h3>
+                  <p>Choose which addresses can order from this zone.</p>
+                </div>
                 <label className="field">
                   Coverage Mode
                   <select
@@ -747,7 +761,7 @@ export function DeliveryPanel({
                   </select>
                 </label>
                 <label className="field">
-                  Cutoff Override (HH:MM)
+                  Custom cutoff time (optional)
                   <input
                     type="time"
                     value={zoneDraft.cutoffTime ?? ''}
@@ -755,6 +769,9 @@ export function DeliveryPanel({
                   />
                 </label>
               </div>
+              <BoundaryMap key={zoneDraft.id ?? 'new'} zoneName={zoneDraft.name || 'Delivery zone'} zoneId={zoneDraft.id} zoneActive={zoneDraft.active !== false && !zoneDraft.archived} zones={zones} initialPolygon={zoneDraft.boundaryGeometry}
+                onUnsavedChange={setBoundaryDirty}
+                onSavePolygon={boundaryGeometry=>setZoneDraft(previous=>({...previous,boundaryGeometry}))} />
               <label className="toggle">
                 <input
                   type="checkbox"
@@ -767,10 +784,11 @@ export function DeliveryPanel({
                 <button type="button" className="btn secondary" onClick={() => setZoneDraft(null)}>
                   {<LocalizedText>{"Cancel"}</LocalizedText>}
                 </button>
-                <button type="submit" className="btn primary" disabled={saving}>
+                <button type="submit" className="btn primary" disabled={saving || boundaryDirty}>
                   <BusyLabel busy={saving}>Save Zone</BusyLabel>
                 </button>
               </div>
+              {boundaryDirty && <p role="status">Save your map changes before saving the zone.</p>}
             </form>
           )}
           <div className="table-scroller">

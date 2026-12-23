@@ -1,0 +1,93 @@
+.delivery-zone-editor {
+  display: grid;
+  gap: 22px;
+  margin-bottom: 20px;
+}
+.delivery-zone-editor .zone-section-heading {
+  grid-column: 1 / -1;
+}
+.zone-section-heading h3, .boundary-editor h3 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+}
+.zone-section-heading p, .boundary-help {
+  margin: 5px 0 0;
+  color: var(--color-muted, #526777);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.delivery-zone-editor .ops-form-grid { gap: 18px 20px; }
+.delivery-zone-editor .field { gap: 7px; font-size: 14px; }
+.delivery-zone-editor :is(input, select) { min-height: 44px; }
+.delivery-zone-editor .form-actions {
+  border-top: 1px solid var(--color-border, #dce8f0);
+  padding-top: 16px;
+}
+.boundary-editor {
+  display: grid;
+  gap: 12px;
+  padding: clamp(12px, 2vw, 22px);
+  border: 1px solid var(--color-border, #dce8f0);
+  border-radius: 16px;
+}
+.boundary-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.boundary-toolbar label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+}
+.boundary-editor :is(button, select, input, summary) { min-height: 44px; }
+.boundary-editor button {
+  padding: 8px 13px;
+  border: 1px solid var(--color-border, #cbdde6);
+  border-radius: 9px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.boundary-editor button:disabled { opacity: .55; cursor: default; }
+.boundary-editor .boundary-primary {
+  background: #00776d;
+  color: white;
+  border-color: #00776d;
+}
+.boundary-editor :is(button, input, select, summary):focus-visible {
+  outline: 2px solid #008577;
+  outline-offset: 2px;
+}
+.boundary-map {
+  height: clamp(280px, 35vw, 440px);
+  overflow: hidden;
+  border: 1px solid var(--color-border, #cbdde6);
+  border-radius: 12px;
+}
+.boundary-advanced {
+  border-top: 1px solid var(--color-border, #dce8f0);
+  padding-top: 4px;
+}
+.boundary-advanced summary {
+  display: list-item;
+  padding: 11px 0;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 600;
+}
+.boundary-advanced[open] > * + * { margin-top: 8px; }
+.boundary-success {
+  color: #08764d;
+  background: #e3f5eb;
+  padding: 10px 12px;
+  border-radius: 8px;
+  font-size: 14px;
+}
+@media (max-width: 640px) {
+  .delivery-zone-editor .ops-form-grid { grid-template-columns: minmax(0, 1fr); }
+  .boundary-toolbar > button { flex: 1 1 auto; }
+}
