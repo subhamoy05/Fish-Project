@@ -5672,3 +5672,67 @@ html[data-appearance=dark] .storefront-route .delivery-status[data-available=tru
   color: var(--color-ink);
 }
 .language-selector .desktop-language-options button[aria-pressed=true] { background: var(--color-aqua-soft); }
+
+@media (max-width: 767px) {
+  .storefront-route .site-head .market-row {
+    grid-template-rows: 56px 46px;
+    row-gap: 4px;
+    padding: 0 12px 6px;
+  }
+  .storefront-route .site-head .market-row .fish-search {
+    grid-area: 2 / 1 / 3 / 3;
+    width: 100%;
+    min-width: 0;
+  }
+  .storefront-route .site-head .market-row .language-selector {
+    grid-area: 2 / 3 / 3 / -1;
+    justify-self: end;
+    align-self: center;
+    padding: 0;
+  }
+  .storefront-route .market-row .desktop-language-menu summary {
+    min-height: 42px;
+    padding: 0 8px;
+    gap: 5px;
+    font-size: 13px;
+  }
+  .storefront-route .market-row .desktop-language-options {
+    right: 0;
+    min-width: 138px;
+  }
+  .storefront-route .site-head .market-fulfillment {
+    justify-content: space-between;
+    gap: 4px;
+    margin: 2px 12px 8px;
+  }
+  .storefront-route .site-head .market-fulfillment :is(.market-location,.market-delivery) {
+    min-width: 0;
+    padding: 4px 6px;
+  }
+  .storefront-route .fish-counter .counter-categories {
+    gap: 8px;
+    padding-block: 12px 6px;
+  }
+  .storefront-route .fish-counter .counter-categories button {
+    flex-basis: 72px;
+    min-height: 92px;
+  }
+  .storefront-route .fish-counter .counter-categories button > span:last-child {
+    font-size: 12px;
+    line-height: 1.3;
+  }
+  .storefront-route .fish-counter .product-grid { gap: 10px; }
+  .storefront-route .fish-counter .counter-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 10px;
+  }
+  .storefront-route .fish-counter .counter-copy a {
+    min-height: 0;
+    line-height: 1.35;
+    font-size: 16px;
+    overflow-wrap: anywhere;
+  }
+  .storefront-route .fish-counter .counter-copy button { min-height: 40px; }
+}
