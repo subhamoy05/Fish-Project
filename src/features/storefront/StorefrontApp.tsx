@@ -39,7 +39,6 @@ import {
   Clock3,
   Fish,
   Heart,
-  Leaf,
   LogOut,
   Mail,
   MapPin,
@@ -48,7 +47,6 @@ import {
   Phone,
   Plus,
   RefreshCw,
-  Scissors,
   Search,
   ShieldCheck,
   ShoppingBag,
@@ -60,7 +58,10 @@ import {
 import { money, weight, lineTotal, dateLabel, useStored } from '@/store'
 import type { Line } from '@/store'
 import { Overlay } from '@/components/ui/Overlay'
-import { CutArt, FishImage, Journey, OrderHistory, type CustomerOrderSummary } from '@/features/home/components/StorefrontExperience'
+import { CutArt, FishImage, OrderHistory, type CustomerOrderSummary } from '@/features/home/components/StorefrontExperience'
+import { HowItWorksSection } from '@/components/storefront/HowItWorksSection'
+import { TrustSection } from '@/components/storefront/TrustSection'
+import { FAQAccordion } from '@/components/storefront/FAQAccordion'
 import { LoginModal } from '@/components/auth/LoginModal'
 import { matchesFish } from '@/lib/fish-search'
 import { MobileRouteHeader, ShoppingScrollBar } from '@/components/layout/MobileHeader'
@@ -539,6 +540,7 @@ function Landing({
   add,
 
   commerce,
+  onSupport,
 
 
 
@@ -558,6 +560,7 @@ function Landing({
   add: Add
 
   commerce: Commerce
+  onSupport: (trigger: HTMLButtonElement) => void
 
 
 
@@ -642,44 +645,14 @@ function Landing({
       {premium && <Link className="again" to={'/product/'+premium.product.slug}><FishImage id={premium.product.slug} src={premium.product.imagePath} alt=""/>Premium · {premium.product.name} →</Link>}
       {sheet}
     </div>
-    <section id="how" className="wrap counter-how">
-      <h2>How RojFresh works</h2>
-      <p>Choose a fish, portion and cut. We source and prepare your order for the morning window confirmed at checkout.</p>
-    </section>
-      <section id="about" className="wrap section why">
-        <span className="eyebrow">{content.aboutEyebrow}</span>
-        <h2>{content.aboutTitle}</h2>
-        <p>{content.aboutBody}</p>
-        <div className="why-points">
-          {content.aboutPoints.map((pt, idx) => {
-            const Icon = [Leaf, Scissors, Truck][idx % 3]
-            return (
-              <span key={pt}>
-                <Icon size={19} /> {pt}
-              </span>
-            )
-          })}
-        </div>
-      </section>
-
-      <section id="faq" className="wrap section faq centered">
-        <span className="eyebrow">{content.faqEyebrow}</span>
-        <h2>{content.faqTitle}</h2>
-        {[
+      <HowItWorksSection />
+      <TrustSection />
+      <FAQAccordion onSupport={onSupport} faqs={[
           {question:'How much is delivery?', answer: zone ? 'Standard delivery is '+money(zone.deliveryFeePaise/100)+(zone.freeDeliveryAbovePaise!=null?' and is free from '+money(zone.freeDeliveryAbovePaise/100):'')+'.' : 'Check your delivery area to see the fee and any free delivery threshold.'},
           {question:'Can I choose the cut?', answer:'Open a fish to see its available cuts. The portion total includes any preparation charge.'},
           {question:'What will my fish weigh after cleaning?', answer:'Check the weight label when choosing a portion. Pre-cleaning weight includes parts removed during cleaning. Cleaned weight is the final weight.'},
           ...content.faqs.filter(item=>!/cut|weight|fee|charge|cost/i.test(item.question))
-        ].map(item => (
-          <details key={item.question}>
-            <summary>
-              {item.question}
-              <Plus size={17} />
-            </summary>
-            <p>{item.answer}</p>
-          </details>
-        ))}
-      </section>
+        ]} />
     </>
   )
 }
@@ -1767,6 +1740,7 @@ export function App() {
                 add={add}
 
                 commerce={commerce}
+                onSupport={openSupport}
 
 
 

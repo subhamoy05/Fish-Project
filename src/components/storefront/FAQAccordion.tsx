@@ -1,83 +1,57 @@
 'use client'
 
-import { useState } from 'react'
-import { ChevronDown } from 'lucide-react'
+import { useId, useState } from 'react'
+import { CalendarDays, ChevronDown, CircleHelp, CreditCard, Headset, Package, Scale, Scissors, Truck } from 'lucide-react'
+import { useAnimationVisibility, useSectionReveals } from './useAnimationVisibility'
+import styles from './market-journey.module.css'
 
-const FAQS = [
-  {
-    q: 'How do I order fresh fish?',
-    a: 'Browse our catalogue, select your preferred fish, weight, and cut, add it to your cart, and complete checkout with your delivery address.',
-  },
-  {
-    q: 'When will my order be delivered?',
-    a: 'Orders placed before the daily cutoff are delivered during the next available morning delivery schedule.',
-  },
-  {
-    q: 'Which areas do you deliver to?',
-    a: 'We currently deliver to Sodepur, Agarpara, Kamarhati, and Belgharia.',
-  },
-  {
-    q: 'Can I choose the weight and cut?',
-    a: 'Yes. Each fish lists its supported weights and cutting/cleaning options.',
-  },
-  {
-    q: 'What payment methods are available?',
-    a: 'You can pay using supported online payment methods or Cash on Delivery where available.',
-  },
-  {
-    q: 'How can I track my order?',
-    a: 'Visit My Orders in your account to view live order status updates from confirmation to delivery.',
-  },
-]
+function questionIcon(question: string) {
+  if (/fee|cost|charge|delivery\?/i.test(question)) return Truck
+  if (/cut|clean/i.test(question)) return /weight|weigh/i.test(question) ? Scale : Scissors
+  if (/weight|weigh/i.test(question)) return Scale
+  if (/when|arrive|deliver/i.test(question)) return CalendarDays
+  if (/pay/i.test(question)) return CreditCard
+  return Package
+}
 
-export function FAQAccordion() {
-  const [openIndex, setOpenIndex] = useState<number | null>(0)
-
+export function FAQAccordion({ faqs, onSupport }: {
+  faqs: { question: string; answer: string }[]
+  onSupport: (trigger: HTMLButtonElement) => void
+}) {
+  const [open, setOpen] = useState<number | null>(null)
+  const id = useId()
+  const { ref, isPaused } = useAnimationVisibility<HTMLElement>()
+  useSectionReveals(ref)
   return (
-    <section id="faq" className="mx-auto max-w-[1440px] px-4 py-12 sm:px-6 lg:px-10">
-      <div className="mb-6">
-        <h2 className="text-xl font-bold text-[#102A43] sm:text-2xl">
-          Frequently Asked Questions
-        </h2>
-        <p className="mt-1 text-sm text-[#64748B]">
-          Everything you need to know about ordering fresh fish with RojFresh.
-        </p>
-      </div>
-
-      <div className="divide-y divide-[#DCE7F0] rounded-xl border border-[#DCE7F0] bg-white">
-        {FAQS.map((item, idx) => {
-          const isOpen = openIndex === idx
-          return (
-            <div key={item.q}>
-              <button
-                type="button"
-                aria-expanded={isOpen}
-                onClick={() => setOpenIndex(isOpen ? null : idx)}
-                className="flex min-h-[52px] w-full items-center justify-between gap-4 px-5 py-4 text-left text-sm font-semibold text-[#102A43] transition hover:bg-[#F5F8FC]"
-              >
-                <span>{item.q}</span>
-                <ChevronDown
-                  size={18}
-                  className={`shrink-0 text-[#64748B] transition-transform duration-200 ${
-                    isOpen ? 'rotate-180 text-[#0066CC]' : ''
-                  }`}
-                  aria-hidden="true"
-                />
+    <section ref={ref} id="faq" className={styles.faq} data-paused={isPaused}>
+      <div className={styles.faqInner}>
+        <header className={styles.faqHead} data-reveal>
+          <span className={styles.eyebrow}>Customer Help</span>
+          <h2>Frequently Asked Questions</h2>
+          <p>Everything you need to know about ordering fresh fish.</p>
+          <CircleHelp className={styles.helpArt} size={52} strokeWidth={1.25} aria-hidden="true" />
+        </header>
+        <div className={styles.questions} data-reveal>
+          {faqs.map(({ question, answer }, index) => {
+            const Icon = questionIcon(question)
+            const expanded = open === index
+            const panelId = id + '-answer-' + index
+            const buttonId = id + '-question-' + index
+            return <div key={question} className={styles.question} data-open={expanded}>
+              <button id={buttonId} type="button" aria-expanded={expanded} aria-controls={panelId} onClick={() => setOpen(expanded ? null : index)}>
+                <Icon size={21} aria-hidden="true" /><span>{question}</span><ChevronDown className={styles.chevron} size={19} aria-hidden="true" />
               </button>
-              <div
-                className={`grid transition-all duration-200 ease-out ${
-                  isOpen ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'
-                }`}
-              >
-                <div className="overflow-hidden">
-                  <p className="px-5 pb-4 text-sm leading-relaxed text-[#64748B]">
-                    {item.a}
-                  </p>
-                </div>
+              <div id={panelId} role="region" aria-labelledby={buttonId} aria-hidden={!expanded} className={styles.answer}>
+                <div><p>{answer}</p></div>
               </div>
             </div>
-          )
-        })}
+          })}
+        </div>
+        <aside className={styles.support}>
+          <Headset size={28} aria-hidden="true" />
+          <div><h3>Still have questions?</h3><p>We&apos;re here to help with your fresh fish orders.</p></div>
+          <button type="button" aria-haspopup="dialog" onClick={event => onSupport(event.currentTarget)}>Contact Support</button>
+        </aside>
       </div>
     </section>
   )

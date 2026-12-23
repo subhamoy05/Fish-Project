@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type RefObject } from 'react'
 
 export function useAnimationVisibility<T extends HTMLElement = HTMLElement>() {
   const ref = useRef<T | null>(null)
@@ -34,4 +34,21 @@ export function useAnimationVisibility<T extends HTMLElement = HTMLElement>() {
     ref,
     isPaused: !isInView || isTabHidden,
   }
+}
+
+export function useSectionReveals(ref: RefObject<HTMLElement | null>) {
+  useEffect(() => {
+    const root = ref.current
+    if (!root || typeof IntersectionObserver === 'undefined') return
+    const observer = new IntersectionObserver(entries => {
+      for (const entry of entries) {
+        if (entry.isIntersecting) {
+          entry.target.setAttribute('data-revealed', 'true')
+          observer.unobserve(entry.target)
+        }
+      }
+    }, { threshold: 0.12 })
+    root.querySelectorAll('[data-reveal]').forEach(element => observer.observe(element))
+    return () => observer.disconnect()
+  }, [ref])
 }

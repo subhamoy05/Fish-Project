@@ -1,79 +1,52 @@
 'use client'
 
-import {
-  BadgeIndianRupee,
-  Fish,
-  Headphones,
-  ShieldCheck,
-  Sparkles,
-  Truck,
-} from 'lucide-react'
+import { ShoppingBasket, Check, Leaf, Scissors, Truck } from 'lucide-react'
+import { StoreImage } from '@/components/shared/StoreImage'
+import { useAnimationVisibility, useSectionReveals } from './useAnimationVisibility'
+import styles from './market-journey.module.css'
 
-const TRUST_ITEMS = [
-  {
-    icon: Fish,
-    title: 'Freshly Sourced',
-    description: 'Directly sourced from trusted local markets for every morning batch.',
-  },
-  {
-    icon: Sparkles,
-    title: 'Hygienic Handling',
-    description: 'Cleaned, cut to your preference, and packed in food-grade packaging.',
-  },
-  {
-    icon: Truck,
-    title: 'Morning Delivery',
-    description: 'Delivered straight to your doorstep during the next morning slot.',
-  },
-  {
-    icon: BadgeIndianRupee,
-    title: 'Transparent Pricing',
-    description: 'Clear per-kg and pack pricing with no hidden charges.',
-  },
-  {
-    icon: ShieldCheck,
-    title: 'Secure Checkout',
-    description: 'Safe online payments and cash-on-delivery support.',
-  },
-  {
-    icon: Headphones,
-    title: 'Customer Support',
-    description: 'Dedicated help for order tracking and delivery assistance.',
-  },
+const steps = [
+  { title: 'Fresh from the Market', description: 'We source fish from the market based on your order.', image: '/fish/market.webp', alt: 'Fish being selected on ice at a Bengali market', icon: ShoppingBasket },
+  { title: 'Prepared Your Way', description: 'Your fish is cleaned and cut according to your selected preference.', image: '/fish/market-prepared.webp', alt: 'Fresh fish portions on a clean preparation board', icon: Scissors },
+  { title: 'Fresh to Your Door', description: 'Receive your order during the morning delivery window confirmed at checkout.', image: '/fish/market-delivery.webp', alt: 'Delivery partner holding a RojFresh package at a doorstep', icon: Truck },
+]
+const benefits = [
+  { title: 'Daily Market Sourcing', icon: Leaf },
+  { title: 'Prepared to Order', icon: Scissors },
+  { title: 'Clear Delivery Windows', icon: Truck },
 ]
 
 export function TrustSection() {
+  const { ref, isPaused } = useAnimationVisibility<HTMLElement>()
+  useSectionReveals(ref)
   return (
-    <section id="trust" className="mx-auto max-w-[1440px] px-4 py-10 sm:px-6 lg:px-10">
-      <div className="mb-6">
-        <h2 className="text-xl font-bold text-[#102A43] sm:text-2xl">
-          Why Choose RojFresh
-        </h2>
-        <p className="mt-1 text-sm text-[#64748B]">
-          Simple, transparent, and built around morning freshness.
-        </p>
-      </div>
-
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {TRUST_ITEMS.map((item) => {
-          const Icon = item.icon
-          return (
-            <div
-              key={item.title}
-              className="flex items-start gap-3.5 rounded-xl border border-[#DCE7F0] bg-white p-4 transition hover:border-[#0066CC]/40"
-            >
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#EAF6FF] text-[#0066CC]">
-                <Icon size={20} strokeWidth={1.8} aria-hidden="true" />
+    <section ref={ref} id="about" className={styles.story} data-paused={isPaused}>
+      <div className={styles.storyInner}>
+        <header className={styles.storyHead} data-reveal>
+          <span className={styles.eyebrow}>Why RojFresh</span>
+          <h2>Good fish starts at the <em>market<svg viewBox="0 0 130 13" preserveAspectRatio="none" aria-hidden="true"><path d="M3 9 Q56 1 126 6 M28 11 Q77 5 120 9" pathLength="1" /></svg></em>.</h2>
+          <p>RojFresh brings the rhythm of the Bengali fish market to your kitchen. Order the amount you need, pick your preparation, and see exactly when your fish is due to arrive.</p>
+        </header>
+        <ol className={styles.steps}>
+          {steps.map(({ title, description, image, alt, icon: Icon }, index) => (
+            <li key={title} className={styles.step}>
+              <div className={styles.stepPhoto} data-reveal>
+                <StoreImage src={image} alt={alt} width={800} height={533} sizes="(max-width: 600px) 110px, (max-width: 900px) 33vw, 390px" />
+                <span className={styles.number}>0{index + 1}</span>
               </div>
-              <div>
-                <h3 className="text-sm font-bold text-[#102A43]">{item.title}</h3>
-                <p className="mt-1 text-xs leading-relaxed text-[#64748B]">
-                  {item.description}
-                </p>
+              <div className={styles.stepCopy}>
+                <span className={styles.stepIcon}><Icon size={20} aria-hidden="true" /></span>
+                <h3>{title}</h3>
+                <p>{description}</p>
               </div>
-            </div>
-          )
-        })}
+              {index < 2 && <svg className={styles.route} viewBox="0 0 100 16" preserveAspectRatio="none" aria-hidden="true"><path d="M1 8 H99" pathLength="1" /></svg>}
+              {index === 2 && <span className={styles.complete} aria-hidden="true"><Check size={13} /></span>}
+            </li>
+          ))}
+        </ol>
+        <div className={styles.benefits}>
+          {benefits.map(({ title, icon: Icon }) => <div key={title} data-reveal><Icon size={24} aria-hidden="true" /><span>{title}</span></div>)}
+        </div>
       </div>
     </section>
   )
