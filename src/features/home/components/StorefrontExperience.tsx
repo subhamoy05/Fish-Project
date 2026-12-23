@@ -47,10 +47,10 @@ export function DeliveryStatusBar({ available = false, onSelectLocation }: {
         </span>
         <div className="delivery-status-copy" role="status">
           <span className="delivery-status-label"><i aria-hidden="true" />{<LocalizedText>{available ? 'SERVICE AVAILABLE' : 'OUTSIDE SERVICE AREA'}</LocalizedText>}</span>
-          <strong>{<LocalizedText>{available ? 'Delivery available at your location.' : 'Delivery unavailable at this location.'}</LocalizedText>}</strong>
+          <strong>{<LocalizedText>{available ? 'Delivery available at your location.' : 'Delivery is currently unavailable at your selected location.'}</LocalizedText>}</strong>
           {!available && <span className="delivery-status-description">{<LocalizedText>{'Select another location to check delivery.'}</LocalizedText>}</span>}
         </div>
-        <button type="button" className="delivery-status-action" onClick={onSelectLocation}>
+        <button type="button" className="delivery-status-action" aria-label="Change Location" onClick={onSelectLocation}>
           {<LocalizedText>Change</LocalizedText>} <ArrowUpRight size={16} aria-hidden="true" />
         </button>
       </div>

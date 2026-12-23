@@ -47,7 +47,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
       <head>
         <meta name="theme-color" content="#F5FAFC" />
         <script dangerouslySetInnerHTML={{ __html: `(function(){try{var q=new URLSearchParams(location.search).get('lang');var l=q||localStorage.getItem('rojfresh-language');if(l==='en'||l==='hi'||l==='bn')document.documentElement.lang=l}catch(e){}})();` }} />
-        <script dangerouslySetInnerHTML={{ __html: `(function(){try{var p=localStorage.getItem('rojfresh-appearance');var d=p==='dark'||(p==='system'&&matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.dataset.appearance=d?'dark':'light';var m=document.querySelector('meta[name="theme-color"]');if(m)m.content=d?'#081D29':'#F5FAFC'}catch(e){}})();` }} />
+        <script dangerouslySetInnerHTML={{ __html: `(function(){try{var p=localStorage.getItem('rojfresh-appearance');var d=p==='dark';document.documentElement.dataset.appearance=d?'dark':'light';var m=document.querySelector('meta[name="theme-color"]');if(m)m.content=d?'#081D29':'#F5FAFC'}catch(e){}})();` }} />
       </head>
       <body className="antialiased">
         {origin && !isPreview() && <JsonLd data={[

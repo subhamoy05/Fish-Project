@@ -104,3 +104,46 @@
 @media (prefers-reduced-motion: reduce) {
   .hero *, .hero *::after { animation: none !important; transition: none !important; }
 }
+
+@media (max-width: 767px) {
+  .hero { height: auto; min-height: clamp(200px, 54vw, 300px); margin-top: 8px; border-radius: 14px; }
+  .copy {
+    position: relative; top: auto; bottom: auto; left: auto; max-width: 85%;
+    min-height: clamp(200px, 54vw, 300px); padding: 12px 12px 42px;
+  }
+  .copy h1 { font-size: clamp(23px, 6.4vw, 33px); line-height: 1.08; }
+  .actions a { white-space: normal; }
+  .layer img { object-position: 65% center; }
+  .navigation { height: 38px; padding-right: 32px; }
+  .dots button { width: 17px; }
+  .dots span { width: 5px; height: 5px; }
+  .dots [aria-current] span { width: 18px; }
+  .hero .toggle { right: 8px; width: 34px; }
+}
+
+@media (max-width: 767px) {
+  .navigation { height: 36px; gap: 2px; padding-right: 30px; }
+  .hero .arrow, .hero .toggle {
+    position: relative;
+    width: 32px;
+    height: 36px;
+    border: 0;
+    background: transparent;
+    isolation: isolate;
+  }
+  .hero .arrow::before, .hero .toggle::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    width: 25px;
+    height: 25px;
+    border: 1px solid #ffffff70;
+    border-radius: 50%;
+    background: #062d4070;
+  }
+  .hero .toggle { position: absolute; right: 6px; }
+  .hero .arrow svg, .hero .toggle svg { width: 14px; height: 14px; }
+  .dots button { width: 13px; }
+  .dots span { width: 4px; height: 4px; }
+  .dots [aria-current] span { width: 14px; }
+}

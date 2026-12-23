@@ -4,7 +4,7 @@ import { createContext, useContext, useEffect, useState, type KeyboardEvent, typ
 import { flushSync } from 'react-dom'
 import { Sun, Moon } from 'lucide-react'
 
-type Preference = 'light' | 'dark' | 'system'
+type Preference = 'light' | 'dark'
 const key = 'rojfresh-appearance'
 const ThemeContext = createContext<{ preference: Preference; change: (value: Preference, origin?: { x: number; y: number }) => void }>({
   preference: 'light', change: () => {},
@@ -13,12 +13,12 @@ const ThemeContext = createContext<{ preference: Preference; change: (value: Pre
 function readPreference(): Preference {
   try {
     const value = localStorage.getItem(key)
-    return value === 'dark' || value === 'system' ? value : 'light'
+    return value === 'dark' ? value : 'light'
   } catch { return 'light' }
 }
 
 function applyPreference(preference: Preference) {
-  const dark = preference === 'dark' || (preference === 'system' && matchMedia('(prefers-color-scheme: dark)').matches)
+  const dark = preference === 'dark'
   document.documentElement.dataset.appearance = dark ? 'dark' : 'light'
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#081D29' : '#F5FAFC')
 }
@@ -32,12 +32,8 @@ export function StorefrontTheme({ children }: { children: ReactNode }) {
       applyPreference(value)
     }
     sync()
-    const media = matchMedia('(prefers-color-scheme: dark)')
-    const systemChange = () => { if (readPreference() === 'system') applyPreference('system') }
-    media.addEventListener('change', systemChange)
     window.addEventListener('storage', sync)
     return () => {
-      media.removeEventListener('change', systemChange)
       window.removeEventListener('storage', sync)
     }
   }, [])
@@ -70,15 +66,7 @@ export function StorefrontTheme({ children }: { children: ReactNode }) {
 
 export function AppearanceSelector() {
   const { preference, change } = useContext(ThemeContext)
-  const [systemDark, setSystemDark] = useState(false)
-  useEffect(() => {
-    const media = matchMedia('(prefers-color-scheme: dark)')
-    const sync = () => setSystemDark(media.matches)
-    sync()
-    media.addEventListener('change', sync)
-    return () => media.removeEventListener('change', sync)
-  }, [])
-  const active = preference === 'system' ? (systemDark ? 'dark' : 'light') : preference
+  const active = preference
   const options = [
     { value: 'light', label: 'Light', Icon: Sun },
     { value: 'dark', label: 'Dark', Icon: Moon },
@@ -90,10 +78,10 @@ export function AppearanceSelector() {
   }
   function navigate(event: KeyboardEvent<HTMLButtonElement>, index: number) {
     let next: number
-    if (event.key === 'ArrowRight' || event.key === 'ArrowDown') next = (index + 1) % 2
-    else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') next = (index + 1) % 2
+    if (event.key === 'ArrowRight' || event.key === 'ArrowDown') next = (index + 1) % options.length
+    else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') next = (index + options.length - 1) % options.length
     else if (event.key === 'Home') next = 0
-    else if (event.key === 'End') next = 1
+    else if (event.key === 'End') next = options.length - 1
     else return
     event.preventDefault()
     const button = event.currentTarget.parentElement!.querySelectorAll('button')[next]

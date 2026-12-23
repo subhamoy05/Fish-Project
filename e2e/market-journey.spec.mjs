@@ -9,7 +9,7 @@ for (const width of [320, 360, 375, 390, 430, 768, 1024, 1280, 1366, 1440, 1920]
   test(`Market journey at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 850 })
     await openStorefront(page)
-    await expect(page.locator('.rf-start')).toHaveAttribute('inert', '')
+    await expect(page.locator('.desktop-header-slot')).toHaveAttribute('data-interactive', '')
     const intro = page.locator('#how')
     const story = page.locator('#about')
     const faq = page.locator('#faq')
@@ -43,7 +43,7 @@ for (const width of [320, 360, 375, 390, 430, 768, 1024, 1280, 1366, 1440, 1920]
 test('Homepage shopping controls stay connected', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 850 })
   await openStorefront(page)
-  await expect(page.locator('.rf-start')).toHaveAttribute('inert', '')
+  await expect(page.locator('.desktop-header-slot')).toHaveAttribute('data-interactive', '')
   const hero = page.getByRole('region', { name: 'Fresh fish selection' })
   await expect(hero).toBeVisible()
   await hero.getByRole('button', { name: /Slide 2:/ }).click()
@@ -53,7 +53,7 @@ test('Homepage shopping controls stay connected', async ({ page }) => {
   await hero.getByRole('button', { name: 'Pause slideshow' }).click()
   const categories = page.getByRole('navigation', { name: 'Fish categories' })
   await expect(categories).toBeVisible()
-  const cards = page.locator('.counter-card')
+  const cards = page.locator('.product-card')
   await expect(cards.first()).toBeVisible()
   const save = cards.first().getByRole('button', { name: /^Save / })
   if (await save.count()) {
@@ -67,21 +67,21 @@ test('Homepage shopping controls stay connected', async ({ page }) => {
     await expect(categories.getByRole('button').nth(1)).toHaveAttribute('aria-pressed', 'true')
     await categories.getByRole('button', { name: 'All Fish' }).click()
   }
-  await cards.first().getByRole('button', { name: 'Choose Cut' }).click()
+  await cards.first().getByRole('button', { name: /Choose cut and weight for/ }).click()
   await expect(page.getByRole('dialog', { name: 'Choose options' })).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog', { name: 'Choose options' })).toHaveCount(0)
   await expect(page.getByRole('navigation', { name: 'Mobile navigation' })).toBeVisible()
   const search = page.getByRole('combobox', { name: 'Search fish by name' })
   await search.fill('Katla')
-  await expect(page.locator('.counter-card').first()).toContainText(/Katla|Catla|কাতলা/i)
+  await expect(page.locator('.product-card').first()).toContainText(/Katla|Catla|কাতলা/i)
   await page.getByRole('button', { name: 'Clear search' }).click()
 })
 
 test('Market journey respects reduced motion', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await openStorefront(page, { waitUntil: 'networkidle' })
-  await expect(page.locator('.rf-start')).toHaveAttribute('inert', '')
+  await expect(page.locator('.desktop-header-slot')).toHaveAttribute('data-interactive', '')
   await page.locator('#how').scrollIntoViewIfNeeded()
   for (const image of await page.locator('#how img').all()) {
     await expect(image).toHaveCSS('animation-name', 'none')

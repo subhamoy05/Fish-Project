@@ -180,7 +180,7 @@ function MobileSection({ title, children }: { title: string; children: React.Rea
     <h3><button type="button" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>
       {title}<Plus size={18} className={open ? 'living-plus is-open' : 'living-plus'} aria-hidden="true" />
     </button></h3>
-    <div id={id} className="living-section-content" data-open={open} inert={!open}>
+    <div id={id} className="living-section-content" data-open={open} aria-hidden={!open} inert={!open}>
       <div><div className="living-section-inner">{children}</div></div>
     </div>
   </div>

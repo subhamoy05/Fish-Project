@@ -68,7 +68,10 @@ export function AnimatedSearchPlaceholder({ active, items }: { active: boolean; 
   }, [active, focused, inView, phrases])
   if (!active) return null
   const display = text || phrases[0]
-  return <span ref={placeholder} className="search-placeholder" aria-hidden="true">{focused
-    ? t('Search fish in English, Hindi or Bengali')
-    : display.replace('Search for', t('Search for'))}</span>
+  return <>
+    <span ref={placeholder} className="search-placeholder search-placeholder-animated" aria-hidden="true">{focused
+      ? t('Search fish in English, Hindi or Bengali')
+      : display.replace('Search for', t('Search for'))}</span>
+    <span className="search-placeholder search-placeholder-mobile" aria-hidden="true">{t('Search fish')}</span>
+  </>
 }

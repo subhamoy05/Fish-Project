@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import LeafletMap from '../map/LeafletMap'
 import {
   areaPolygons, isPointInGeoJsonPolygon, isValidCoordinates, isValidPolygon,
@@ -35,10 +35,10 @@ export default function AdminBoundaryMap({ zoneName, zoneId, zoneActive = true, 
   const [inspection, setInspection] = useState('')
   const [inspecting, setInspecting] = useState(false)
   const [savedParts, setSavedParts] = useState<number[][][][] | null>(null)
-  const initialParts = useRef(parts)
+  const [initialParts] = useState(parts)
   useEffect(() => {
-    onUnsavedChange?.(parts !== (savedParts ?? initialParts.current))
-  }, [parts, savedParts, onUnsavedChange])
+    onUnsavedChange?.(parts !== (savedParts ?? initialParts))
+  }, [parts, savedParts, initialParts, onUnsavedChange])
 
   async function inspectGeocoder() {
     if (!tested || inspecting) return
@@ -75,7 +75,7 @@ export default function AdminBoundaryMap({ zoneName, zoneId, zoneActive = true, 
     if (!valid || !draft) { setError('Each ring must be closed, have at least three distinct vertices and have no crossings.'); return }
     onSavePolygon(draft); setError(''); setSavedParts(parts)
   }
-  const center = initialParts.current[0]?.[0]?.[0]
+  const center = initialParts[0]?.[0]?.[0]
   const testMatches = tested ? zones.filter(z => z.id !== zoneId && z.active && !z.archived &&
     isPointInGeoJsonPolygon(tested.lat, tested.lng, z.boundaryGeometry)).map(z => z.name) : []
   const inDraft = !!tested && valid && isPointInGeoJsonPolygon(tested.lat, tested.lng, draft)

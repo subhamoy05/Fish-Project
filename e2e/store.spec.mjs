@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test'
+import { test, expect, devices } from '@playwright/test'
 
 test('delivery map stays opt-in and supports manual selection without GPS', async ({ page }) => {
   const hydrationErrors = []
@@ -22,11 +22,11 @@ test('delivery map stays opt-in and supports manual selection without GPS', asyn
   await page.goto('/')
   const location = page.locator('.market-location').first()
   await expect(location).toBeVisible()
-  await expect(location.locator('strong')).toHaveText('Select location')
+  await expect(location.locator('strong')).toHaveText('Select your delivery location')
   const map = page.locator('.geoapify-frame')
   await expect(map).toHaveCount(0)
   await page.reload()
-  await expect(location.locator('strong')).toHaveText('Select location')
+  await expect(location.locator('strong')).toHaveText('Select your delivery location')
   await location.click()
   const dialog = page.getByRole('dialog', { name: 'Select Delivery Location' })
   await expect(dialog).toBeVisible()
@@ -133,7 +133,7 @@ test('low-accuracy GPS moves the center pin and offers manual adjustment', async
   const dialog = page.getByRole('dialog', { name: 'Select Delivery Location' })
   await dialog.getByRole('button', { name: 'Use my current location' }).click()
   await expect(dialog.getByText(/Low GPS accuracy/)).toBeVisible()
-  await expect(dialog.getByText(/GPS accuracy Â±800 m/)).toBeVisible()
+  await expect(dialog.getByText(/GPS accuracy ±800 m/)).toBeVisible()
   await expect(dialog.locator('.geoapify-frame')).toBeVisible()
   await expect(dialog.getByText('Move map to adjust pin')).toBeVisible()
 })
@@ -208,5 +208,90 @@ test('location search fits light and dark mobile and desktop layouts', async ({ 
     }
     // Each subsequent initialization should use the latest preference.
     await page.evaluate(() => localStorage.clear())
+  }
+})
+
+test('responsive storefront layouts stay within the viewport', async ({ page }) => {
+  test.setTimeout(180000)
+  const errors = []
+  page.on('pageerror', error => errors.push(error.message))
+  await page.goto('/')
+  await expect(page.locator('.market-row')).toBeVisible()
+  for (const width of [320, 360, 375, 390, 393, 414, 430, 480, 768, 1024, 1280, 1440]) {
+    await page.setViewportSize({ width, height: 844 })
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
+      { message: 'Horizontal overflow at ' + width }).toBeLessThanOrEqual(1)
+    if (width < 768) {
+      const search = await page.locator('.market-row .fish-search-box').boundingBox()
+      const language = await page.locator('.market-row .language-selector').boundingBox()
+      expect(search).toBeTruthy()
+      expect(language).toBeTruthy()
+      expect(search.x + search.width).toBeLessThanOrEqual(language.x + 1)
+      await expect(page.getByRole('navigation', { name: 'Mobile navigation' })).toBeVisible()
+    }
+  }
+  expect(errors).toEqual([])
+})
+
+test('responsive customer routes and overlays fit a narrow viewport', async ({ page }) => {
+  test.setTimeout(180000)
+  await page.setViewportSize({ width: 390, height: 844 })
+  const errors = []
+  page.on('pageerror', error => errors.push(error.message))
+  for (const path of ['/', '/shop', '/product/pabda', '/cart', '/checkout', '/account',
+    '/account/wishlist', '/orders', '/policies/terms']) {
+    await page.goto(path)
+    await expect(page.locator('main').first()).toBeVisible()
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
+      { message: 'Horizontal overflow on ' + path }).toBeLessThanOrEqual(1)
+  }
+  await page.goto('/')
+  await page.locator('.account-trigger').click()
+  const account = page.getByRole('dialog', { name: 'Account' })
+  await expect(account).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(account).toHaveCount(0)
+  await page.locator('.market-location').click()
+  const location = page.getByRole('dialog', { name: 'Select Delivery Location' })
+  await expect(location).toBeVisible()
+  await expect.poll(() => location.evaluate(el => el.getBoundingClientRect().width))
+    .toBeLessThanOrEqual(390)
+  await page.keyboard.press('Escape')
+  await expect(location).toHaveCount(0)
+  expect(errors).toEqual([])
+})
+
+for (const device of ['iPhone 13', 'Pixel 5']) {
+  test('responsive emulation on ' + device, async ({ browser, baseURL }) => {
+    const { defaultBrowserType, ...settings } = devices[device]
+    const context = await browser.newContext({ ...settings, baseURL })
+    try {
+      const page = await context.newPage()
+      await page.goto('/')
+      await expect(page.locator('.market-row')).toBeVisible()
+      await expect(page.getByRole('navigation', { name: 'Mobile navigation' })).toBeVisible()
+      await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1)
+      await page.locator('.account-trigger').click()
+      await expect(page.getByRole('dialog', { name: 'Account' })).toBeVisible()
+    } finally { await context.close() }
+  })
+}
+
+test('responsive language and appearance combinations', async ({ page }) => {
+  test.setTimeout(120000)
+  for (const width of [390, 1280]) {
+    await page.setViewportSize({ width, height: 844 })
+    for (const lang of ['en', 'bn', 'hi']) {
+      await page.goto('/?lang=' + lang)
+      await expect(page.locator('html')).toHaveAttribute('lang', lang)
+      await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1)
+      if (width === 1280) {
+        for (const theme of ['Dark', 'Light']) {
+          await page.getByRole('radio', { name: theme }).click()
+          await expect(page.getByRole('radio', { name: theme })).toHaveAttribute('aria-checked', 'true')
+          await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1)
+        }
+      }
+    }
   }
 })

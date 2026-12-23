@@ -83,9 +83,24 @@ export function MobileBottomNavigation({
     : NAV_ITEMS.find(item => activePath === item.path || activePath.startsWith(item.path + '/'))?.id
   const currentIndex = NAV_ITEMS.findIndex(item => item.id === current)
   const [replay, setReplay] = useState(0)
+  const navContainerRef = useRef<HTMLDivElement>(null)
   const barRef = useRef<HTMLElement>(null)
   const indicatorRef = useRef<HTMLSpanElement>(null)
   const mounted = useRef(false)
+  useLayoutEffect(() => {
+    const container = navContainerRef.current
+    if (!container) return
+    const root = document.documentElement
+    const measure = () => {
+      const height = container.getBoundingClientRect().height
+      if (height > 0) root.style.setProperty('--mobile-nav-height', height + 'px')
+    }
+    measure()
+    if (typeof ResizeObserver === 'undefined') return () => { root.style.removeProperty('--mobile-nav-height') }
+    const observer = new ResizeObserver(measure)
+    observer.observe(container)
+    return () => { observer.disconnect(); root.style.removeProperty('--mobile-nav-height') }
+  }, [])
   useLayoutEffect(() => {
     // Storefront pages can remount the shell. Continue the slide across that boundary.
     if (!mounted.current && lastNavigationIndex >= 0 && currentIndex >= 0 && lastNavigationIndex !== currentIndex &&
@@ -145,7 +160,7 @@ export function MobileBottomNavigation({
       </AnimatePresence>
 
       {/* Mobile bottom cart bar + navigation */}
-      <div className="shopping-bottom-navigation fixed inset-x-0 bottom-0 z-40 min-[769px]:hidden" data-has-cart={cartCount > 0}>
+      <div ref={navContainerRef} className="shopping-bottom-navigation fixed inset-x-0 bottom-0 z-40 min-[769px]:hidden" data-has-cart={cartCount > 0}>
         <AnimatePresence>
           {cartCount > 0 && (
             <motion.div

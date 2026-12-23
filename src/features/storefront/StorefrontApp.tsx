@@ -1722,7 +1722,7 @@ export function App() {
   const categories = live.data.categories.filter(c => allProducts.some(p => belongsTo(p, c)))
   const offers = allProducts.some(p => p.effectivePricePaise > 0 && p.effectivePricePaise < p.sellingPricePaise && portions(p).length)
   const categoryLinks = Array.from(new Map(categories.map(c => [c.slug, c])).values()).map(c => <Link key={c.slug} to={'/shop?category=' + encodeURIComponent(c.slug)}>
-    <Fish size={17}/>{c.nameEn}
+    <Fish size={17} aria-hidden="true"/><span>{c.nameEn}</span>
   </Link>)
   const zone = commerce.zone
   const deliveryFee = zone && (cartSubtotal ? computeLiveCharge(cartSubtotal, zone).fee : zone.deliveryFeePaise / 100)
@@ -1909,7 +1909,7 @@ export function App() {
           <div className="market-delivery" aria-label="Delivery schedule">
             <Truck size={22} aria-hidden="true"/><span><strong>{t('Morning Delivery')}</strong>
               <small>{commerce.date ? dateLabel(commerce.date) + ' · ' + commerce.window +
-                (zone && deliveryFee === 0 ? ' · Free delivery' : '') : 'Select location for availability'}</small>
+                (zone && deliveryFee === 0 ? ' · ' + t('Free delivery') : '') : t('Select location for availability')}</small>
               {zone && !!deliveryFee && deliveryGap > 0 && <small>Add {money(deliveryGap)} more for free delivery</small>}
             </span>
           </div>
@@ -2130,6 +2130,7 @@ export function App() {
           }}>
             {customerUser && <strong className="mobile-menu-greeting">Hello, {firstName}</strong>}
             <div className="mobile-menu-group">
+              <h3 className="mobile-menu-heading">Explore RojFresh</h3>
               {[
                 ['/', 'Home'],
                 ['/shop', 'Shop Fish'],
@@ -2156,7 +2157,10 @@ export function App() {
               </section>
             )}
             <div className="mobile-menu-divider" role="separator" aria-hidden="true" />
-            <AppearanceSelector />
+            <div className="mobile-menu-appearance">
+              <span>Appearance</span>
+              <AppearanceSelector />
+            </div>
             <div className="mobile-menu-auth">
               {customerUser ? (
                 <>

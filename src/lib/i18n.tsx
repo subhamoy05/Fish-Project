@@ -8,6 +8,9 @@ export type Language = typeof languages[number]
 const labels = ['English', 'हिन्दी', 'বাংলা']
 const storageKey = 'rojfresh-language'
 const translations: Record<string, [string, string]> = {
+  "Select location for availability": ["उपलब्धता के लिए स्थान चुनें","উপলব্ধতা জানতে এলাকা বেছে নিন"],
+  "Free delivery": ["मुफ़्त डिलीवरी","বিনামূল্যে ডেলিভারি"],
+
   'Select another location to check delivery.': ['डिलीवरी जाँचने के लिए दूसरी जगह चुनें।', 'ডেলিভারি যাচাই করতে অন্য লোকেশন বেছে নিন।'],
   "Welcome to RojFresh": ["RojFresh में आपका स्वागत है","RojFresh-এ স্বাগতম"],
   "Freshness starts here.": ["ताज़गी यहाँ से शुरू होती है।","এখান থেকেই সতেজতার শুরু।"],
@@ -53,6 +56,7 @@ const translations: Record<string, [string, string]> = {
   'OUTSIDE SERVICE AREA': ['सेवा क्षेत्र से बाहर', 'পরিষেবা এলাকার বাইরে'],
   'SERVICE AVAILABLE': ['सेवा उपलब्ध है', 'পরিষেবা উপলব্ধ'],
   'Freshness is not far away.': ['ताज़गी आपसे दूर नहीं है।', 'সতেজতা আপনার থেকে দূরে নয়।'],
+  'Delivery is currently unavailable at your selected location.': ['आपके चुने हुए स्थान पर अभी डिलीवरी उपलब्ध नहीं है।', 'আপনার নির্বাচিত এলাকায় এখন ডেলিভারি উপলব্ধ নেই।'],
   'Delivery unavailable at this location.': ['इस स्थान पर डिलीवरी उपलब्ध नहीं है।', 'এই এলাকায় ডেলিভারি উপলব্ধ নেই।'],
   'Delivery available at your location.': ['आपके स्थान पर डिलीवरी उपलब्ध है।', 'আপনার এলাকায় ডেলিভারি উপলব্ধ।'],
   'Select location': ['स्थान चुनें', 'এলাকা বেছে নিন'],
