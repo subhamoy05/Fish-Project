@@ -87,6 +87,29 @@
   border-radius: 8px;
   font-size: 14px;
 }
+.boundary-selection-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  padding: 10px 14px;
+  border: 1px solid #8fcac0;
+  border-radius: 10px;
+  background: #e3f4ef;
+  color: #135c50;
+  font-size: 14px;
+}
+.boundary-number-marker {
+  display: grid;
+  place-items: center;
+  border: 2px solid white;
+  border-radius: 50%;
+  background: #006b60;
+  color: white;
+  box-shadow: 0 1px 5px #123c4a66;
+  font: 700 13px/1 Arial, sans-serif;
+}
+.boundary-number-marker span { pointer-events: none; }
 @media (max-width: 640px) {
   .delivery-zone-editor .ops-form-grid { grid-template-columns: minmax(0, 1fr); }
   .boundary-toolbar > button { flex: 1 1 auto; }

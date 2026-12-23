@@ -75,13 +75,20 @@ export default function AdminBoundaryMap({ zoneName, zoneId, zoneActive = true, 
     if (!valid || !draft) { setError('Each ring must be closed, have at least three distinct vertices and have no crossings.'); return }
     onSavePolygon(draft); setError(''); setSavedParts(parts)
   }
-  const center = parts[0]?.[0]?.[0]
+  const center = initialParts.current[0]?.[0]?.[0]
   const testMatches = tested ? zones.filter(z => z.id !== zoneId && z.active && !z.archived &&
     isPointInGeoJsonPolygon(tested.lat, tested.lng, z.boundaryGeometry)).map(z => z.name) : []
   const inDraft = !!tested && valid && isPointInGeoJsonPolygon(tested.lat, tested.lng, draft)
+  const currentPoints = parts[part][ring]
+  const previewLine = currentPoints.map(([lng, lat]) => [lat, lng] as [number, number])
+  if (previewLine.length >= 3) previewLine.push([...previewLine[0]])
   return <div className="boundary-editor">
     <h3>Delivery map — {zoneName}</h3>
-    <p className="boundary-help">Click the map to outline the delivery area. Drag a point to adjust it. Save the boundary, then save the zone.</p>
+    <p className="boundary-help">Click around the edge of the delivery area in order. The numbered points connect automatically. Drag a point to adjust it.</p>
+    <div className="boundary-selection-status" role="status">
+      <strong>{currentPoints.length} points selected</strong>
+      <span>{currentPoints.length < 3 ? 'Add at least 3 points to outline an area.' : valid ? 'Area outlined. Save the boundary when ready.' : 'Adjust points so the boundary does not cross itself.'}</span>
+    </div>
     <div className="boundary-toolbar">
       <button type="button" disabled={!parts[part][ring].length} onClick={() => updateRing(p => p.slice(0, -1))}>Undo point</button>
       <button type="button" onClick={save} className="boundary-primary">Save boundary</button>
@@ -110,13 +117,14 @@ export default function AdminBoundaryMap({ zoneName, zoneId, zoneActive = true, 
     <div className="boundary-map">
       <LeafletMap center={{ lat: center?.[1] ?? DEFAULT_MAP_CENTER[0], lng: center?.[0] ?? DEFAULT_MAP_CENTER[1] }}
         zoom={DEFAULT_MAP_ZOOM}
+        boundaryLine={previewLine}
         polygons={[
           ...zones.filter(z => z.id !== zoneId && z.active && !z.archived && isValidPolygon(z.boundaryGeometry))
             .map(z => ({ geometry: z.boundaryGeometry!, muted: true })),
           ...(draft && valid ? [{ geometry: draft }] : []),
         ]}
         markers={[
-          ...parts[part][ring].map(([x, y]) => ({ lat: y, lng: x, draggable: true, kind: 'vertex' as const })),
+          ...currentPoints.map(([x, y], index) => ({ lat: y, lng: x, draggable: true, kind: 'vertex' as const, number: index + 1 })),
           ...(tested ? [{ ...tested, kind: 'selected' as const }] : []),
         ]}
         onClick={p => updateRing(points => [...points, [p.lng, p.lat]])}

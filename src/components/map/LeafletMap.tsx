@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Circle, CircleMarker, MapContainer, Marker, Polygon, Polyline, TileLayer, useMap, useMapEvents } from 'react-leaflet'
 import { divIcon, type LeafletEvent } from 'leaflet'
 import { MapPin } from 'lucide-react'
@@ -9,13 +9,14 @@ import { areaPolygons, MAP_TILE_ATTRIBUTION, MAP_TILE_URL, type GeoJsonArea } fr
 import { createDeliveryPinIcon, createGpsDotIcon } from '@/lib/leaflet-setup'
 
 type Position = { lat: number; lng: number }
-type MarkerPoint = Position & { draggable?: boolean; kind?: 'vertex' | 'partner' | 'selected' }
+type MarkerPoint = Position & { draggable?: boolean; kind?: 'vertex' | 'partner' | 'selected'; number?: number }
 type Props = {
   center: Position
   zoom?: number
   markers?: MarkerPoint[]
   polygons?: { geometry: GeoJsonArea; muted?: boolean }[]
   route?: [number, number][]
+  boundaryLine?: [number, number][]
   fit?: boolean
   centerPin?: boolean
   accuracy?: number
@@ -86,6 +87,13 @@ export default function LeafletMap(props: Props) {
   const [loading, setLoading] = useState(true)
   const [tileAttempt, setTileAttempt] = useState(0)
   const failedTiles = useRef(new Set<string>())
+  const markerCount = props.markers?.length ?? 0
+  const numberedIcons = useMemo(() => Array.from({ length: markerCount }, (_, i) => divIcon({
+    className: 'boundary-number-marker',
+    html: `<span>${i + 1}</span>`,
+    iconSize: [28, 28],
+    iconAnchor: [14, 14],
+  })), [markerCount])
   const [icons] = useState(() => ({
     selected: createDeliveryPinIcon(),
     partner: createGpsDotIcon(),
@@ -103,7 +111,9 @@ export default function LeafletMap(props: Props) {
       {(props.polygons ?? []).flatMap((p, i) => areaPolygons(p.geometry).map((rings, j) =>
         <Polygon key={i + ':' + j} positions={rings.map(r => r.map(([x, y]) => [y, x] as [number, number]))}
           pathOptions={{ color: p.muted ? '#64748b' : '#0f766e', fillOpacity: .15, weight: 2 }} />))}
-      {(props.markers ?? []).map((p, i) => <Marker key={i} position={[p.lat, p.lng]} icon={icons[p.kind ?? 'selected']}
+      {!!props.boundaryLine && props.boundaryLine.length > 1 && <Polyline positions={props.boundaryLine}
+        pathOptions={{ color: '#00776d', weight: 4, dashArray: '8 5' }} />}
+      {(props.markers ?? []).map((p, i) => <Marker key={i} position={[p.lat, p.lng]} icon={p.number ? numberedIcons[p.number - 1] ?? icons.vertex : icons[p.kind ?? 'selected']}
         draggable={p.draggable} eventHandlers={{ dragend: (e: LeafletEvent) => props.onMarkerDrag?.(i, round(e.target.getLatLng())) }} />)}
       {!!props.accuracy && <Circle center={[props.center.lat, props.center.lng]} radius={props.accuracy}
         pathOptions={{ color: '#2563eb', weight: 1, fillOpacity: .08 }} />}
