@@ -38,6 +38,7 @@ import { isPointInGeoJsonPolygon, isValidCoordinates } from '@/lib/map-config'
 import type { StorefrontProduct } from '@/features/products/hooks/useStorefrontData'
 import { defaultWindow, lineTotal, money, weight, type Line } from '@/store'
 import { timedFetch } from '@/lib/timed-fetch'
+import { PREP_LABEL_MAP } from '@/lib/preparation-labels'
 import AddressFormModal from './AddressFormModal'
 
 type DrawerStep = 'cart' | 'address' | 'payment'
@@ -307,9 +308,9 @@ export default function CartCheckoutDrawer({
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Idempotency-Key': idempotencyKeyRef.current,
         },
         body: JSON.stringify({
+          idempotencyKey: idempotencyKeyRef.current,
           customerName:
             ((selectedAddress as Record<string, unknown>).receiver_name as string) ||
             customerProfile.fullName ||
@@ -326,7 +327,8 @@ export default function CartCheckoutDrawer({
           landmark: selectedAddress.landmark,
           instructions: selectedAddress.instructions,
           pin: selectedAddress.pin,
-          locality: selectedAddress.locality,
+          localityId: selectedAddress.confirmed_locality_key ?? selectedAddress.locality_id,
+          localityName: selectedAddress.locality,
           serviceAreaId: selectedAddress.service_area_id,
           latitude: selectedAddress.latitude,
           longitude: selectedAddress.longitude,
@@ -334,9 +336,10 @@ export default function CartCheckoutDrawer({
           paymentMethod: 'cod',
           couponCode: appliedCoupon?.code ?? null,
           items: lines.map(l => ({
-            productId: l.product.id,
+            productId: (l.product as StorefrontProduct).uuid || l.product.id,
             grams: l.grams,
-            cut: l.cut,
+            preparationCode: Object.keys(PREP_LABEL_MAP).find(code => PREP_LABEL_MAP[code] === l.cut) ?? l.cut,
+            preparationLabel: l.cut,
             quantity: l.qty,
           })),
         }),
