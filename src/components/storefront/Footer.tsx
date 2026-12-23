@@ -3,7 +3,7 @@
 
 import { StoreImage } from '@/components/shared/StoreImage'
 import { Overlay } from '@/components/ui/Overlay'
-import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties } from 'react'
+import { lazy, Suspense, useEffect, useImperativeHandle, useRef, useState, type CSSProperties, type Ref } from 'react'
 import { motion, useReducedMotion } from 'framer-motion'
 import {
   ArrowRight,
@@ -33,6 +33,8 @@ type FooterPopup = 'about' | 'process' | 'areas' | 'contact' | 'support'
 
 
 export interface FooterProps {
+  compact?: boolean
+  supportActionRef?: Ref<(trigger: HTMLButtonElement) => void>
   businessName?: string
   tagline?: string
   email?: string
@@ -261,6 +263,8 @@ function AreaList({ areas, loading, error, check }: {
 }
 
 export function OceanFreshFooter({
+  compact = false,
+  supportActionRef,
   businessName = 'RojFresh',
   tagline = 'Order Today. Fresh Tomorrow.',
   email,
@@ -284,10 +288,12 @@ export function OceanFreshFooter({
   const year = new Date().getFullYear()
   const [popup, setPopup] = useState<FooterPopup | null>(null)
   const [legal, setLegal] = useState<PolicySlug | null>(null)
+  const [combined, setCombined] = useState(false)
   const [aboutLoaded, setAboutLoaded] = useState(false)
   const afterAbout = useRef<FooterPopup | null>(null)
   const [contactContext, setContactContext] = useState({ subject: '', order: '' })
   const trigger = useRef<HTMLElement>(null)
+  const legalScroll = useRef(0)
   const footerRef = useRef<HTMLElement>(null)
   const mobileRef = useRef<HTMLDivElement>(null)
   const checkAfterClose = useRef(false)
@@ -331,6 +337,8 @@ export function OceanFreshFooter({
       if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
       event.preventDefault()
       trigger.current = event.currentTarget
+      legalScroll.current = window.scrollY
+      setCombined(false)
       setLegal(item.slug)
     }}>{item.label}</a>
   const openPopup = (button: HTMLButtonElement, next: FooterPopup) => {
@@ -339,6 +347,7 @@ export function OceanFreshFooter({
     if (next === 'contact') setContactContext({ subject: '', order: '' })
     setPopup(next)
   }
+  useImperativeHandle(supportActionRef, () => button => openPopup(button, 'support'))
   const leaveAbout = (next: FooterPopup) => {
     afterAbout.current = next
     if (next === 'contact') setContactContext({ subject: '', order: '' })
@@ -349,6 +358,16 @@ export function OceanFreshFooter({
       ? <button type="button" aria-haspopup="dialog" className={className} onClick={e => openPopup(e.currentTarget, 'support')}>{item.label}</button>
       : item.label === 'Contact Us'
       ? <button type="button" aria-haspopup="dialog" className={className} onClick={e => openPopup(e.currentTarget, 'contact')}>{item.label}</button>
+      : item.label === 'Refund and Cancellation Policy' || item.label === 'Shipping and Delivery Policy'
+      ? <a href={item.label === 'Refund and Cancellation Policy' ? '/policies/cancellation' : '/policies/delivery'}
+          className={className} aria-haspopup="dialog" onClick={event => {
+            if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+            event.preventDefault()
+            trigger.current = event.currentTarget
+            legalScroll.current = window.scrollY
+            setLegal(item.label === 'Refund and Cancellation Policy' ? 'cancellation' : 'delivery')
+            setCombined(item.label === 'Refund and Cancellation Policy')
+          }}>{item.label}</a>
       : <Link to={item.to} className={className}>{item.label}</Link>
   const usefulLinks = (className: string) => USEFUL_LINKS.map(item => (
     <li key={item.label}>
@@ -378,9 +397,18 @@ export function OceanFreshFooter({
   return (
     <footer
       ref={footerRef}
+      data-compact={compact || undefined}
 
       className="living-footer relative mt-16 bg-[#003B73] text-white pb-24 lg:pb-10"
     >
+      {compact && <div className="orders-compact-footer">
+        <div><Link to="/" className="orders-footer-brand">{businessName === 'RojFresh' ? <>Roj<span>Fresh</span></> : businessName}</Link>
+          <p>{businessName === 'RojFresh' ? 'From fresh waters to your kitchen.' : tagline}</p></div>
+        <nav aria-label="Footer support and policies">
+          <button type="button" onClick={event => openPopup(event.currentTarget, 'support')}>Help &amp; Support</button>
+          {LEGAL_LINKS.map(item => <span key={item.label}>{legalLink(item)}</span>)}
+        </nav>
+      </div>}
       {/* Thin animated ocean-blue accent line */}
       <div
         className="animate-footer-gradient hidden h-1 w-full bg-gradient-to-r from-[#00A8E8] via-[#0066CC] to-[#00A8E8] lg:block"
@@ -602,8 +630,9 @@ export function OceanFreshFooter({
           </div>
         </div>
       </div>
-      {legal && <Suspense fallback={null}><LegalPopup slug={legal} areas={legalDeliveryAreas} schedule={legalSchedule} trigger={trigger} close={() => setLegal(null)}
-        contact={() => { setLegal(null); setContactContext({ subject: '', order: '' }); setPopup('contact') }} /></Suspense>}
+      {legal && <Suspense fallback={null}><LegalPopup slug={legal} combined={combined} scrollPosition={legalScroll} areas={legalDeliveryAreas} schedule={legalSchedule} trigger={trigger} close={() => { setLegal(null); setCombined(false) }}
+        viewAreas={() => { setLegal(null); setCombined(false); setPopup('areas') }}
+        contact={() => { setLegal(null); setCombined(false); setContactContext({ subject: '', order: '' }); setPopup('contact') }} /></Suspense>}
       {aboutLoaded && <Suspense fallback={null}>
         <AboutPopup open={popup === 'about'} close={close} returnFocus={trigger}
           areas={deliveryAreas} areasLoading={areasLoading} areasError={areasError}

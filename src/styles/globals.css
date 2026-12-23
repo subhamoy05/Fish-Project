@@ -3865,3 +3865,50 @@ body .scrim[data-variant=about] {
   .about-scroll { scroll-behavior: auto; }
   .about-benefits li > svg { transition: none; }
 }
+
+footer.living-footer[data-compact="true"] {
+  margin-top: 0;
+  padding: 0 0 calc(86px + env(safe-area-inset-bottom, 0px));
+  background: #174c3c;
+}
+footer.living-footer[data-compact="true"] .living-footer-card,
+footer.living-footer[data-compact="true"] .animate-footer-gradient { display: none; }
+.orders-compact-footer {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 22px 16px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+}
+.orders-footer-brand { color: white; font-size: 24px; font-weight: 800; letter-spacing: -.05em; }
+.orders-footer-brand span { color: #b4e98c; }
+.orders-compact-footer p { margin: 2px 0 0; color: #d2e5d8; font-size: 13px; }
+.orders-compact-footer nav { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; }
+.orders-compact-footer nav a, .orders-compact-footer nav button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: #e2f0e4;
+  font-size: 13px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.mobile-route-header .orders-support { margin-left: auto; }
+@media (min-width: 768px) {
+  body:has(.orders-welcome) .site-head { display: none; }
+  body:has(.orders-welcome) .mobile-route-header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 60px;
+    padding: 6px max(24px, calc((100vw - 1120px) / 2));
+    background: white;
+    border-bottom: 1px solid #e1e9e0;
+    color: #153b34;
+  }
+  body:has(.orders-welcome) .mobile-route-title { flex: 1; font-size: 20px; font-weight: 800; }
+  footer.living-footer[data-compact="true"] { padding-bottom: 0; }
+}

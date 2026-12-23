@@ -1182,6 +1182,8 @@ export function App() {
     setAccount(true)
   }
   const [locationPicker, setLocationPicker] = useState(false)
+  const supportAction = useRef<((trigger: HTMLButtonElement) => void) | null>(null)
+  const openSupport = (trigger: HTMLButtonElement) => supportAction.current?.(trigger)
   const [mega, setMega] = useState(false)
   const [toast, setToast] = useState<{ message: string; id: number }>()
 
@@ -1654,7 +1656,7 @@ export function App() {
         <MobileRouteHeader onBack={isAccount && section !== 'overview' ? () => {
           if (fromMenu.current) router.back()
           else router.replace('/account', { scroll: false })
-        } : undefined} config={headerVisibility} checkout={isCheckout} count={count} onCart={() => setDrawer(true)} />
+        } : undefined} onSupport={pathname === '/orders' ? openSupport : undefined} config={headerVisibility} checkout={isCheckout} count={count} onCart={() => setDrawer(true)} />
       )}
       {headerVisibility.variant === 'full' && !search && (
         <ShoppingScrollBar key={pathname} headerRef={headerRef} count={count}
@@ -1730,7 +1732,7 @@ export function App() {
       {(home || shop) && !search && zone && <button className="market-delivery" onClick={selectLocation}>
         <Truck size={17}/>{commerce.date ? <span>{dateLabel(commerce.date)} · {commerce.window} · {deliveryFee === 0 ? 'Free delivery' : money(deliveryFee ?? 0) + ' delivery'}{deliveryFee && deliveryGap > 0 ? ' · Add ' + money(deliveryGap) + ' more for free delivery' : ''}</span> : commerce.reason}
       </button>}
-      {!isCheckout && !isAccount && !((home || shop) && zone) && deliveryBanner}
+      {!isCheckout && !isAccount && !(pathname === '/orders' && !customerUser) && !((home || shop) && zone) && deliveryBanner}
       {maintenance && (
         <div className="delivery-banner" role="status">
           <strong>Store Notice:</strong> {live.data.featureFlags.maintenanceMessage}
@@ -1842,6 +1844,8 @@ export function App() {
                 onLogout={handleCustomerLogout}
                 openAuth={openLoginModal}
               />
+            ) : pathname === '/orders' && !authReady ? (
+              <DashboardSkeleton orders />
             ) : pathname === '/orders' ? (
               <OrderHistory
                 onReorder={ref => {
@@ -1854,6 +1858,10 @@ export function App() {
                 loading={ordersLoading && !customerOrders.length}
                 error={ordersError}
                 onSignIn={() => openLoginModal('signin', '/orders')}
+                onSignUp={() => openLoginModal('signup', '/orders')}
+                onSelectLocation={selectLocation}
+                onSupport={openSupport}
+                locationUnavailable={!live.loading && !live.error && !!selection && !resolved}
               />
             ) : pathname.startsWith('/order/') ? (
               <Confirmation key={pathname} customerUser={customerUser} authReady={authReady} openAuth={() => router.push('/login?next=' + encodeURIComponent(pathname))} />
@@ -1869,6 +1877,8 @@ export function App() {
         </motion.div>
       </main>
       <OceanFreshFooter
+        compact={pathname === '/orders'}
+        supportActionRef={supportAction}
         businessName={currentBrandText(live.data.delivery.operating.businessName || BRAND.name)}
         tagline={content.contact.footerTagline || 'Order Today. Fresh Tomorrow.'}
         email={content.contact.email}

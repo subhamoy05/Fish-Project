@@ -12,7 +12,7 @@ const routes: Array<{ match: RegExp; config: HeaderVisibility }> = [
   { match: /^\/product(\/|$)/, config: { variant: 'compact', title: 'Product details', action: 'cart' } },
   { match: /^\/cart(\/|$)/, config: { variant: 'compact', title: 'Your cart', action: 'none' } },
   { match: /^\/checkout(\/|$)/, config: { variant: 'compact', title: 'Checkout', action: 'none' } },
-  { match: /^\/orders(\/|$)/, config: { variant: 'compact', title: 'My orders', action: 'none' } },
+  { match: /^\/orders(\/|$)/, config: { variant: 'compact', title: 'My Orders', action: 'none' } },
   { match: /^\/(order|tracking)(\/|$)/, config: { variant: 'compact', title: 'Order details', action: 'none' } },
   { match: /^\/(account|profile)(\/|$)/, config: { variant: 'compact', title: 'My account', action: 'none' } },
   { match: /^\/settings(\/|$)/, config: { variant: 'compact', title: 'Settings', action: 'none' } },

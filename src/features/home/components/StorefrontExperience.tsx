@@ -1,6 +1,6 @@
 import { StoreImage } from '@/components/shared/StoreImage'
 import { DashboardSkeleton } from '@/components/loading'
-import { useState, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { OrderReviews } from '@/components/Reviews'
 import { matchingFishImage } from '@/lib/fish-images'
 import { Link } from '@/components/shared/Link'
@@ -9,14 +9,20 @@ import {
 
   ArrowRight,
   Fish,
+  Headset,
+  History,
   Leaf,
+  MapPin,
+  Package,
   PackageCheck,
   Scissors,
   ShoppingBag,
+  ShieldCheck,
 
   Truck,
   Waves,
 } from 'lucide-react'
+import ordersStyles from './orders-welcome.module.css'
 import { defaultWebsiteContent, resolveProductImageSrc } from '@/lib/platform-defaults'
 import type { LiveCategory, WebsiteContentConfig } from '@/lib/platform-types'
 import { dateLabel, money } from '@/store'
@@ -174,6 +180,110 @@ export type CustomerOrderSummary = {
   }>
 }
 
+function DeliveryIllustration() {
+  return <svg className={ordersStyles.art} viewBox="0 0 340 240" aria-hidden="true" focusable="false">
+    <defs>
+      <linearGradient id="orders-box-front" x1="0" y1="0" x2="1" y2="1">
+        <stop stopColor="#eac48d" /><stop offset="1" stopColor="#c99151" />
+      </linearGradient>
+      <linearGradient id="orders-box-side" x1="0" y1="0" x2="1" y2="1">
+        <stop stopColor="#c59152" /><stop offset="1" stopColor="#a87039" />
+      </linearGradient>
+    </defs>
+    <path d="M13 180C48 151 70 201 109 194S163 165 208 186 287 211 327 174" fill="none" stroke="#a2bfa5" strokeWidth="2" strokeDasharray="3 7" strokeLinecap="round" className={ordersStyles.route} />
+    <ellipse cx="177" cy="196" rx="89" ry="12" fill="#294b35" opacity=".14" className={ordersStyles.shadow} />
+    <g className={ordersStyles.parcel}>
+      <path d="M92 83 178 56 262 79 175 109Z" fill="#f2d4a5" />
+      <path d="M92 83 175 106 175 185 92 163Z" fill="url(#orders-box-front)" />
+      <path d="M175 106 262 79 262 157 175 185Z" fill="url(#orders-box-side)" />
+      <path d="M126 72 145 66 231 89 211 96Z" fill="#dbad73" />
+      <path d="M211 96 231 89 231 110 211 117Z" fill="#b58149" />
+      <g transform="translate(101 114) skewY(15)" fill="#62431f">
+        <text fontSize="13" fontWeight="800" fontFamily="system-ui, sans-serif">RojFresh</text>
+        <path d="M53 -4q0-8 8-9-1 8-8 9m-1 1q-6-2-6-8 6 1 6 8" />
+      </g>
+      <path d="m239 131 10-3m-10 7 10-3m-10 7 7-2" stroke="#80572e" strokeWidth="2" strokeLinecap="round" />
+    </g>
+    <g className={ordersStyles.pin}>
+      <circle cx="267" cy="58" r="24" fill="none" stroke="#318456" strokeWidth="2" className={ordersStyles.pulse} />
+      <path d="M267 30c-15 0-26 11-26 25 0 19 26 41 26 41s26-22 26-41c0-14-11-25-26-25Z" fill="#12603e" stroke="#f5faef" strokeWidth="4" />
+      <circle cx="267" cy="54" r="9" fill="#e3f5d8" />
+    </g>
+    <g className={ordersStyles.motionLines} stroke="#39865b" strokeWidth="3.5" strokeLinecap="round">
+      <path d="m78 69-12-6m19-5-8-12m17 8-3-13" />
+    </g>
+  </svg>
+}
+
+function OrdersWelcome({ onSignIn, onSignUp, onSelectLocation, onSupport, locationUnavailable }: {
+  onSignIn: () => void
+  onSignUp: () => void
+  onSelectLocation: () => void
+  onSupport: (trigger: HTMLButtonElement) => void
+  locationUnavailable: boolean
+}) {
+  const root = useRef<HTMLElement>(null)
+  useEffect(() => {
+    const element = root.current
+    if (!element || !('IntersectionObserver' in window)) return
+    let visible = false
+    const visibility = () => { element.dataset.running = String(visible && !document.hidden) }
+    const visibilityObserver = new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; visibility() })
+    visibilityObserver.observe(element.querySelector('[data-illustration]') ?? element)
+    document.addEventListener('visibilitychange', visibility)
+    const benefits = element.querySelector('[data-benefits]')
+    const reveal = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) {
+        entry.target.setAttribute('data-revealed', 'true')
+        reveal.disconnect()
+      }
+    })
+    if (benefits) reveal.observe(benefits)
+    return () => {
+      visibilityObserver.disconnect()
+      reveal.disconnect()
+      document.removeEventListener('visibilitychange', visibility)
+    }
+  }, [])
+
+  return <section ref={root} className={`orders-welcome ${ordersStyles.page}`}>
+    {locationUnavailable && <div className={ordersStyles.warning} role="status">
+      <MapPin size={23} aria-hidden="true" />
+      <span>Delivery is currently unavailable at your selected location.</span>
+      <button type="button" onClick={onSelectLocation}>Change Location</button>
+    </div>}
+    <div className={ordersStyles.layout}>
+      <div className={ordersStyles.hero}>
+        <div className={ordersStyles.copy}>
+          <span className={ordersStyles.eyebrow}>Order status updates</span>
+          <h1>Your Orders</h1>
+          <p>Track your orders, view details, and manage your purchases.</p>
+        </div>
+        <div className={ordersStyles.illustration} data-illustration><DeliveryIllustration /></div>
+      </div>
+      <div className={ordersStyles.actions}>
+        <div className={ordersStyles.card}>
+          <span className={ordersStyles.bag}><ShoppingBag size={30} aria-hidden="true" /></span>
+          <h2>Sign in to view your orders</h2>
+          <p>Your RojFresh orders are securely linked to your account.</p>
+          <div className={ordersStyles.buttons}>
+            <button type="button" onClick={onSignIn}>Sign In</button>
+            <button type="button" onClick={onSignUp}>Create New Account</button>
+          </div>
+        </div>
+        <div className={ordersStyles.benefits} data-benefits>
+          <div><span><Package size={23} aria-hidden="true" /></span>Track Your Orders</div>
+          <div><span><History size={23} aria-hidden="true" /></span>Order History</div>
+          <div><span><ShieldCheck size={23} aria-hidden="true" /></span>Secure &amp; Private</div>
+        </div>
+        <button type="button" className={ordersStyles.support} onClick={event => onSupport(event.currentTarget)} aria-haspopup="dialog">
+          <Headset size={18} aria-hidden="true" /> Help &amp; Support
+        </button>
+      </div>
+    </div>
+  </section>
+}
+
 export function OrderHistory({
   onReorder,
   orders,
@@ -181,6 +291,10 @@ export function OrderHistory({
   loading,
   error,
   onSignIn,
+  onSignUp,
+  onSelectLocation,
+  onSupport,
+  locationUnavailable,
 }: {
   onReorder: (reference: string) => void
   orders: CustomerOrderSummary[]
@@ -188,6 +302,10 @@ export function OrderHistory({
   loading: boolean
   error: string
   onSignIn: () => void
+  onSignUp: () => void
+  onSelectLocation: () => void
+  onSupport: (trigger: HTMLButtonElement) => void
+  locationUnavailable: boolean
 }) {
   const [tab, setTab] = useState<'all' | 'active' | 'delivered' | 'cancelled'>('all')
   const [cancelTarget, setCancelTarget] = useState<CancelOrderModalOrder | null>(null)
@@ -206,6 +324,8 @@ export function OrderHistory({
     if (tab === 'cancelled') return s === 'cancelled'
     return true
   })
+
+  if (!signedIn) return <OrdersWelcome {...{ onSignIn, onSignUp, onSelectLocation, onSupport, locationUnavailable }} />
 
   return (
     <section className="wrap page history">
@@ -242,16 +362,7 @@ export function OrderHistory({
         </div>
       )}
 
-      {!signedIn ? (
-        <div className="empty">
-          <ShoppingBag />
-          <h2>Sign in to view your orders</h2>
-          <p>Your RojFresh orders are linked securely to your customer account.</p>
-          <button className="btn primary" onClick={onSignIn}>
-            Sign In / Create Account
-          </button>
-        </div>
-      ) : loading ? (
+      {loading ? (
         <DashboardSkeleton orders />
       ) : error ? (
         <p className="notice" role="alert">

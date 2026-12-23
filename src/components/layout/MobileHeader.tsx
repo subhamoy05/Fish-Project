@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type RefObject } from 'react'
 import { useRouter } from 'next/navigation'
-import { ArrowLeft, Search, ShieldCheck, ShoppingBag } from 'lucide-react'
+import { ArrowLeft, Headset, Search, ShieldCheck, ShoppingBag } from 'lucide-react'
 import { StorefrontBrand } from './StorefrontBrand'
 import type { HeaderVisibility } from './header-visibility'
 
@@ -58,7 +58,8 @@ export function ShoppingScrollBar({ headerRef, onMenu, onSearch, onCart, count }
   )
 }
 
-export function MobileRouteHeader({ config, checkout, onCart, count, onBack }: {
+export function MobileRouteHeader({ config, checkout, onCart, count, onBack, onSupport }: {
+  onSupport?: (trigger: HTMLButtonElement) => void
   onBack?: () => void
   config: HeaderVisibility
   checkout: boolean
@@ -78,6 +79,7 @@ export function MobileRouteHeader({ config, checkout, onCart, count, onBack }: {
         ? <StorefrontBrand />
         : <span className="mobile-route-title">{config.title}</span>}
       {config.action === 'cart' && <button className="icon" type="button" data-cart-trigger aria-label={`Open cart, ${count} items`} onClick={onCart}><ShoppingBag size={20} />{count > 0 && <sup>{count}</sup>}</button>}
+      {onSupport && <button type="button" className="icon orders-support" aria-label="Help and Support" aria-haspopup="dialog" onClick={event => onSupport(event.currentTarget)}><Headset size={21} /></button>}
       {checkout && <ShieldCheck className="mobile-secure-icon" size={19} aria-label="Secure checkout" />}
     </header>
   )

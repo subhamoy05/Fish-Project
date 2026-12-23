@@ -45,11 +45,11 @@ export const policySections: Record<PolicySlug, Section[]> = {
     ['Eligibility', 'Eligible refunds may cover approved cancellations, orders cancelled by RojFresh, missing or incorrect products, approved quality complaints and failed orders with a successfully collected payment.'],
     ['Request a review', 'Contact Customer Care with your order reference and details. Eligibility is reviewed under applicable business rules and consumer rights.'],
     ['Payment verification', 'Unpaid cash-on-delivery orders and payments never collected do not require a refund. Refunds cannot exceed the amount collected.'],
-    ['Refund method', 'The original payment method is used where supported or required by the provider. Where permitted and necessary, a verified UPI ID or bank account may be requested. Never share a PIN, OTP, CVV or banking password.'],
+    ['Refund method', 'Eligible prepaid amounts are refunded through the original payment method where supported or required. Where permitted and necessary, a verified UPI ID or bank account may be used. Never share a PIN, OTP, CVV or banking password.'],
     ['Track your refund', 'Check My Orders for the refund status and available transaction reference. Contact Customer Care if you need assistance.'],
   ],
   delivery: [
-    ['Morning delivery', 'Order today for the next available morning delivery. The checkout schedule determines the actual delivery date and window based on the order placement cutoff, stock and capacity.'],
+    ['Morning delivery', 'Order today to receive fresh fish the next morning, subject to availability. The checkout schedule determines the actual delivery date and estimated window based on the order placement cutoff, stock and capacity.'],
     ['Service areas and charges', 'Confirm your PIN code and locality to see active delivery areas. Checkout displays the applicable delivery fee, minimum order and any free-delivery threshold.'],
     ['Address and handover', 'Provide a complete address and accurate location. Keep your delivery code private until handover and verify the order when receiving it.'],
     ['Handling', 'Fish is prepared to the selected preferences and hygienically packed for delivery.'],
