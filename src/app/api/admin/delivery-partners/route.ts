@@ -59,7 +59,7 @@ export async function POST(request: Request) {
     const { admin: supabase, user } = auth
 
     const body = (await request.json()) as {
-      action?: 'resend' | 'create_partner' | 'assign_order' | 'edit_partner'
+      action?: 'resend' | 'create_partner' | 'assign_order' | 'edit_partner' | 'link_partner'
       email?: string
 
       capacity?: number | null
@@ -179,6 +179,35 @@ export async function POST(request: Request) {
         body.deliveryPartnerId ?? null,
       )
       return NextResponse.json({ ok: true })
+    }
+    if (body.action === 'link_partner') {
+      if (!body.deliveryPartnerId || !body.userId || !/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(body.userId))
+        return NextResponse.json({ error: 'Partner and verified user ID are required.' }, { status: 400 })
+      const { data: partner, error: partnerError } = await supabase.from('delivery_partners')
+        .select('id,user_id,invite_email').eq('id', body.deliveryPartnerId).single()
+      const { data: target, error: targetError } = await supabase.auth.admin.getUserById(body.userId)
+      if (partnerError || targetError || !partner || !target.user?.email_confirmed_at || !target.user.email ||
+          !partner.invite_email || partner.invite_email.toLowerCase() !== target.user.email.toLowerCase())
+        return NextResponse.json({ error: 'The verified account email must match the partner invitation.' }, { status: 409 })
+      const oldId = partner.user_id
+      if (oldId && oldId !== body.userId) {
+        const { data: old, error } = await supabase.auth.admin.getUserById(oldId)
+        if (error || !old.user || old.user.email_confirmed_at)
+          return NextResponse.json({ error: 'The current linked account is verified. Contact support before changing it.' }, { status: 409 })
+      }
+      const role = await supabase.from('user_roles').upsert(
+        { user_id: body.userId, role: 'delivery_staff' }, { onConflict: 'user_id,role' })
+      if (role.error) return NextResponse.json({ error: 'Could not assign delivery role.' }, { status: 409 })
+      const change = supabase.from('delivery_partners').update({ user_id: body.userId }).eq('id', partner.id)
+      const update = await (oldId ? change.eq('user_id', oldId) : change.is('user_id', null)).select('id').maybeSingle()
+      if (update.error || !update.data)
+        return NextResponse.json({ error: 'Partner changed or could not be linked. Refresh and retry.' }, { status: 409 })
+      if (oldId && oldId !== body.userId) {
+        const cleanup = await supabase.from('user_roles').delete().eq('user_id', oldId).eq('role', 'delivery_staff')
+        if (cleanup.error) console.error('Previous delivery role cleanup failed', cleanup.error.code)
+      }
+      await writeAuditLog(supabase, user.id, 'partner.link', 'delivery_partners', partner.id, { userId: body.userId, previousUserId: oldId })
+      return NextResponse.json({ message: 'Verified account linked. Sign in again to open the delivery panel.' })
     }
     if (!body.name?.trim() || !/^\+?[\d -]{10,16}$/.test(body.phone ?? '')) {
       return NextResponse.json(

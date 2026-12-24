@@ -73,6 +73,21 @@ export function OrderPanel({
   const [savingPartner,setSavingPartner]=useState(false)
   const [partnerMessage,setPartnerMessage]=useState('')
   const [existingId,setExistingId]=useState('')
+  async function linkPartnerAccount() {
+    if (!partner || !existingId.trim() || savingPartner) return
+    setSavingPartner(true)
+    setError('')
+    setPartnerMessage('')
+    try {
+      const result = await adminFetch<{message:string}>(supabase, '/api/admin/delivery-partners', {
+        method: 'POST', body: JSON.stringify({ action: 'link_partner', deliveryPartnerId: partner.id, userId: existingId.trim() }),
+      })
+      setPartnerMessage(result.message)
+      setExistingId('')
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not link the account.')
+    } finally { setSavingPartner(false) }
+  }
   async function savePartner(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if(savingPartner)return
@@ -235,6 +250,10 @@ export function OrderPanel({
           {partners.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
         </select></label>
         {partner && <p>{orders.filter(o=>o.deliveryPartnerId===partner.id && o.status==='delivered').length} completed · {orders.filter(o=>o.deliveryPartnerId===partner.id && o.status==='delivery_failed').length} failed among loaded orders</p>}
+        {partner && <div className="grid gap-2">
+          <label>Verified account user ID<input value={existingId} onChange={e=>setExistingId(e.target.value)} placeholder="Supabase Auth user ID" /></label>
+          <button type="button" className="btn secondary" disabled={savingPartner || !existingId.trim()} onClick={()=>void linkPartnerAccount()}>Link verified account</button>
+        </div>}
         <form key={editingPartner} onSubmit={savePartner} className="admin-form-grid">
           <label>{<LocalizedText>{"Name"}</LocalizedText>}<input name="name" required defaultValue={partner?.name}/></label>
           <label>{<LocalizedText>{"Mobile"}</LocalizedText>}<input name="phone" type="tel" required defaultValue={partner?.phone}/></label>

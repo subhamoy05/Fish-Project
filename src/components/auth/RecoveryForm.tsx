@@ -1,11 +1,12 @@
 'use client'
-import { Text as LocalizedText } from '@/lib/i18n'
-
 import { BusyLabel } from '@/components/loading'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { establishRecovery, recoveryUrl } from '@/lib/recovery'
 import { supabaseBrowser } from '@/lib/supabase-browser'
-import { ArrowLeft, ArrowRight, CheckCircle2, KeyRound, Mail, ShieldAlert, ShieldCheck } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Eye, EyeOff, Mail } from 'lucide-react'
+import Image from 'next/image'
+import Link from 'next/link'
+import { RecoveryIllustration, RecoveryWaves } from './RecoveryIllustration'
 import styles from './RecoveryForm.module.css'
 
 type Stage = 'checking' | 'invalid' | 'request' | 'sent' | 'ready' | 'logout' | 'done'
@@ -20,6 +21,17 @@ export default function RecoveryForm() {
   const [visible, setVisible] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [confirm, setConfirm] = useState('')
+  const [email, setEmail] = useState('')
+  const [resendAt, setResendAt] = useState(0)
+  const [now, setNow] = useState(0)
+  const submitting = useRef(false)
+
+  useEffect(() => {
+    if (stage !== 'sent') return
+    const timer = window.setInterval(() => setNow(Date.now()), 1000)
+    return () => window.clearInterval(timer)
+  }, [stage])
 
   useEffect(() => {
     // Strict Mode can replay effects. Consume the one-time code just once.
@@ -57,7 +69,6 @@ export default function RecoveryForm() {
       const client = supabaseBrowser()
       if (!client || (await client.auth.signOut()).error) throw new Error()
       setStage('done')
-      setTimeout(() => location.replace(login), 1200)
     } catch {
       setError('Password updated. Sign out failed. Please retry.')
     } finally {
@@ -67,17 +78,25 @@ export default function RecoveryForm() {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (submitting.current) return
     const form = new FormData(event.currentTarget)
     const client = supabaseBrowser()
     if (!client) return setError('Authentication is unavailable.')
+    submitting.current = true
     setBusy(true)
     setError('')
     try {
-      if (stage === 'request') {
-        const { error } = await client.auth.resetPasswordForEmail(String(form.get('email')).trim(), {
+      if (stage === 'request' || stage === 'sent') {
+        if (stage === 'sent' && Date.now() < resendAt) return
+        const address = stage === 'sent' ? email : String(form.get('email')).trim()
+        const { error } = await client.auth.resetPasswordForEmail(address, {
           redirectTo: recoveryUrl(admin.current),
         })
         if (error) throw error
+        setEmail(address)
+        const time = Date.now()
+        setNow(time)
+        setResendAt(time + 60_000)
         setStage('sent')
         return
       }
@@ -98,54 +117,77 @@ export default function RecoveryForm() {
     } catch {
       setError('Could not complete your request. Please try again.')
     } finally {
+      submitting.current = false
       setBusy(false)
     }
   }
 
   const strength = password.length < 8 ? 1 : password.length >= 12 && /[^a-zA-Z]/.test(password) ? 3 : 2
-  const status = stage === 'invalid' ? 'This link is invalid, expired or already used.'
-    : stage === 'sent' ? 'If the email matches an account, a link is on its way. Open it in this browser.'
-    : stage === 'checking' ? 'Checking your link…'
-    : stage === 'done' ? 'Password updated. Returning to sign in…'
-    : ''
-  const StatusIcon = stage === 'invalid' ? ShieldAlert : stage === 'sent' ? Mail : ShieldCheck
+  const cooldown = Math.max(0, Math.ceil((resendAt - now) / 1000))
+  const content = {
+    invalid: ['This link can’t be used', 'Your password reset link may have expired or already been used. Request a new one to continue.'],
+    request: ['Reset your password', 'Enter your email address and we’ll send you a link to reset your password.'],
+    sent: ['Check your inbox', 'If an account exists for this email, you’ll receive a password reset link shortly.'],
+    ready: ['Create a new password', 'Choose a new password to keep your account secure.'],
+    done: ['Password updated!', 'Your password has been changed successfully. You can now sign in with your new password.'],
+    checking: ['Checking your link', 'Please wait while we verify your recovery link.'],
+    logout: ['Finish signing out', 'Your password has been updated. Sign out to continue.'],
+  }[stage]
+  function changeEmail() {
+    setError('')
+    setStage('request')
+  }
+  const primary = (label: string) => <>{label} <ArrowRight size={18} aria-hidden="true" /></>
+  const passwordField = (isConfirm: boolean) => <div className={styles.field}>
+    <label htmlFor={isConfirm ? 'recovery-confirm' : 'recovery-password'}>{isConfirm ? 'Confirm new password' : 'New password'}</label>
+    <span className={styles.inputWrap}>
+      <input required id={isConfirm ? 'recovery-confirm' : 'recovery-password'} name={isConfirm ? 'confirm' : 'password'} minLength={8} type={visible ? 'text' : 'password'} autoComplete="new-password"
+        value={isConfirm ? confirm : password}
+        onChange={e => isConfirm ? setConfirm(e.target.value) : setPassword(e.target.value)} />
+      <button type="button" className={styles.eye} aria-label={visible ? 'Hide passwords' : 'Show passwords'}
+        aria-pressed={visible} onClick={() => setVisible(!visible)}>{visible ? <EyeOff size={19} /> : <Eye size={19} />}</button>
+    </span>
+  </div>
   return <main className={styles.page}>
-    <div className={styles.atmosphere} aria-hidden="true" />
-    <section className={styles.card} aria-labelledby="recovery-title">
-      <div className={styles.brand}><span className={styles.brandMark}><KeyRound size={17} /></span> RojFresh</div>
-      <div className={styles.heroIcon} aria-hidden="true"><ShieldCheck size={30} strokeWidth={1.7} /></div>
-      <div className={styles.intro}>
-        <span className={styles.kicker}>Account security</span>
-        <h1 id="recovery-title">Reset your password</h1>
-        {(stage === 'ready' || stage === 'request') && <p>{stage === 'request' ? 'Enter your email to receive a new reset link.' : 'Choose a new password to secure your account.'}</p>}
-      </div>
-      {status && <div className={styles.status} data-kind={stage} role={stage === 'invalid' ? 'alert' : 'status'}>
-        <StatusIcon size={20} aria-hidden="true" /><span>{status}</span>
-      </div>}
-      {(stage === 'sent' || stage === 'invalid') &&
-        <button className={styles.primary} onClick={() => setStage('request')}>Request New Link <ArrowRight size={19} /></button>}
-      {(stage === 'ready' || stage === 'request') && <form className={styles.form} onSubmit={submit}>
-        {stage === 'request' ? <label className="field">{<LocalizedText>{"Email address"}</LocalizedText>}<input required name="email" type="email" autoComplete="email" /></label> : <>
-          <label className="field">New password
-            <input required minLength={8} type={visible ? 'text' : 'password'} autoComplete="new-password"
-              value={password} onChange={e => setPassword(e.target.value)} />
-          </label>
-          <div className={styles.strength} aria-live="polite">
-            {password ? <>Strength · {['', 'Weak', 'Fair', 'Strong'][strength]}
-              <meter className="block w-full" min={0} max={3} value={strength} aria-label="Password strength" /></> : 'Use at least 8 characters.'}
-          </div>
-          <label className="field">Confirm password
-            <input required name="confirm" type={visible ? 'text' : 'password'} autoComplete="new-password" />
-          </label>
-          <button type="button" className={styles.textButton} onClick={() => setVisible(!visible)}>
-            {visible ? 'Hide' : 'Show'} passwords
+    <header className={styles.header}>
+      <Link href="/" className={styles.logo} aria-label="RojFresh home">
+        <Image src="/logo.svg" width={145} height={30} alt="RojFresh" priority />
+      </Link>
+      <span>Account recovery</span>
+    </header>
+    <div className={styles.center}>
+      <section key={stage} className={styles.content} aria-labelledby="recovery-title">
+        <RecoveryIllustration kind={stage === 'done' ? 'success' : stage === 'sent' ? 'sent' : 'clock'} />
+        <h1 id="recovery-title" className={styles.heading}>{content[0]}</h1>
+        <p className={styles.description} role={stage === 'invalid' ? 'alert' : stage === 'checking' || stage === 'sent' || stage === 'done' ? 'status' : undefined}>{content[1]}</p>
+        {stage === 'invalid' && <button className={styles.primary} onClick={changeEmail}>{primary('Get a new link')}</button>}
+        {(stage === 'request' || stage === 'ready' || stage === 'sent') && <form className={styles.form} onSubmit={submit}>
+          {stage === 'request' && <label className={styles.field}>Email address
+            <span className={styles.inputWrap}><Mail size={19} aria-hidden="true" />
+              <input required name="email" type="email" autoComplete="email" value={email} onChange={e => setEmail(e.target.value)} />
+            </span>
+          </label>}
+          {stage === 'ready' && <>
+            {passwordField(false)}
+            <div className={styles.strength} aria-live="polite">
+              {password ? <>Strength · {['', 'Weak', 'Fair', 'Strong'][strength]}
+                <meter min={0} max={3} value={strength} aria-label="Password strength" /></> : 'Use at least 8 characters.'}
+            </div>
+            {passwordField(true)}
+            {confirm && <span className={styles.strength} aria-live="polite">{password === confirm ? 'Passwords match.' : 'Passwords do not match.'}</span>}
+          </>}
+          <button className={styles.primary} disabled={busy || (stage === 'sent' && cooldown > 0)}>
+            {busy ? <><span className={styles.spinner} /> Please wait…</> : stage === 'sent' && cooldown > 0
+              ? `Resend email in ${cooldown}s` : primary(stage === 'request' ? 'Send reset link' : stage === 'sent' ? 'Resend email' : 'Update password')}
           </button>
-        </>}
-        <button className={styles.primary} disabled={busy}>{busy ? 'Please wait…' : stage === 'request' ? 'Send reset link' : 'Update Password'} <ArrowRight size={19} /></button>
-      </form>}
-      {stage === 'logout' && <button className={styles.primary} disabled={busy} onClick={finish}><BusyLabel busy={busy}>Retry sign out</BusyLabel></button>}
-      {error && <p role="alert" className={styles.error}>{error}</p>}
-      {['invalid', 'request', 'sent'].includes(stage) && <a className={styles.back} href={login}><ArrowLeft size={17} /> Back to sign in</a>}
-    </section>
+        </form>}
+        {stage === 'logout' && <button className={styles.primary} disabled={busy} onClick={finish}><BusyLabel busy={busy}>Retry sign out</BusyLabel></button>}
+        {stage === 'done' && <a className={styles.primary} href={login}>{primary('Back to sign in')}</a>}
+        {error && <p role="alert" className={styles.error}>{error}</p>}
+        {stage === 'sent' ? <button className={styles.back} onClick={changeEmail}><ArrowLeft size={15} /> Change email</button>
+          : (stage === 'invalid' || stage === 'request') && <a className={styles.back} href={login}><ArrowLeft size={15} /> Back to sign in</a>}
+      </section>
+    </div>
+    <RecoveryWaves />
   </main>
 }
