@@ -1,7 +1,7 @@
 import {loadDeliveryDataset} from '../../../../lib/storefront-data'
 import {isValidCoordinates,isPointInGeoJsonPolygon} from '../../../../lib/map-config'
 import { isPostalPin, supportedPins } from '@/lib/address-resolution'
-import { resolveApprovedLocality } from '@/lib/approved-locality'
+import { isUuid, resolveApprovedLocality } from '@/lib/approved-locality'
 import { NextResponse } from 'next/server'
 import { requireAuthUser } from '../../../../lib/supabase-server'
 import { normalizeIndianMobile } from '@/business'
@@ -140,7 +140,7 @@ export async function POST(request: Request) {
     pin,
     latitude: typeof body.latitude === 'number' ? body.latitude : null,
     longitude: typeof body.longitude === 'number' ? body.longitude : null,
-    service_area_id: zoneCheck.area.id,
+    service_area_id: isUuid(zoneCheck.area.id) ? zoneCheck.area.id : null,
     is_default: shouldBeDefault,
     house_no: houseNo,
     floor: floor || null,
@@ -152,7 +152,7 @@ export async function POST(request: Request) {
     receiver_name: receiverName || null,
     receiver_phone: normalizeIndianMobile(receiverPhone),
     instructions,
-    confirmed_locality_key: zoneCheck.locality?.id ?? null,
+    confirmed_locality_key: zoneCheck.locality?.id && isUuid(zoneCheck.locality.id) ? zoneCheck.locality.id : null,
     location_confirmed_at: new Date().toISOString(),
   }
 
@@ -246,9 +246,9 @@ export async function PATCH(request: Request) {
     }
 
     updates.pin = pin
-    updates.service_area_id = zoneCheck.area.id
+    updates.service_area_id = isUuid(zoneCheck.area.id) ? zoneCheck.area.id : null
     updates.locality = locality || zoneCheck.locality?.name || zoneCheck.area.name
-    updates.confirmed_locality_key = zoneCheck.locality?.id ?? null
+    updates.confirmed_locality_key = zoneCheck.locality?.id && isUuid(zoneCheck.locality.id) ? zoneCheck.locality.id : null
     updates.house_no = houseNo
     updates.floor = floor || null
     updates.city = city
