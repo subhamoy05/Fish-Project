@@ -3,18 +3,14 @@ import { cookies } from 'next/headers'
 import { NextResponse } from 'next/server'
 import { sanitizeRedirectPath } from '../../../lib/auth-utils'
 import { resolveRoles, landing, createSupabaseAdmin, getSupabaseEnv } from '../../../lib/supabase-server'
+import { resolveAppOrigin } from '@/lib/app-origin'
 
 export const dynamic = 'force-dynamic'
 
 function getRequestOrigin(request: Request): string {
-  try {
-    if (process.env.NODE_ENV === 'production' && !process.env.APP_ORIGIN) throw new Error('Missing origin')
-    const configured = new URL(process.env.APP_ORIGIN || new URL(request.url).origin)
-    const local = ['localhost','127.0.0.1','[::1]'].includes(configured.hostname)
-    if ((!local && configured.protocol === 'https:') ||
-      (process.env.NODE_ENV === 'development' && local && configured.protocol === 'http:')) return configured.origin
-  } catch { /* invalid configuration */ }
-  throw new Error('Configure a secure APP_ORIGIN')
+  const origin = resolveAppOrigin(request.url)
+  if (!origin) throw new Error('Configure a secure public site origin')
+  return origin
 }
 
 export async function GET(request: Request) {

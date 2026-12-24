@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { findDeliveryAccount, normalizeDeliveryEmail } from '@/lib/delivery-account'
+import { resolveAppOrigin } from '@/lib/app-origin'
 import {
   writeAuditLog,
   requireStaffRole,
@@ -97,27 +98,9 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: true })
     }
 
-    const origin =
-      process.env.APP_ORIGIN?.trim().replace(/\/+$/, '') ||
-      (process.env.NODE_ENV === 'development' &&
-      /^https?:\/\/(localhost|127\.0\.1)(:\d+)?$/.test(
-        new URL(request.url).origin,
-      )
-        ? new URL(request.url).origin
-        : '')
+    const origin = resolveAppOrigin(request.url, process.env) ?? ''
     const inviting = body.action === 'resend'
-    let trusted = false
-    try {
-      const url = new URL(origin)
-      trusted =
-        url.origin === origin &&
-        (process.env.NODE_ENV === 'development'
-          ? ['http:', 'https:'].includes(url.protocol)
-          : url.protocol === 'https:' &&
-            !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname))
-    } catch {
-      /* fail closed for invalid server configuration */
-    }
+    const trusted = !!origin
     if (inviting && !trusted)
       return NextResponse.json(
         {

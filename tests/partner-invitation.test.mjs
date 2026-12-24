@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 import { runInNewContext } from 'node:vm'
 import ts from 'typescript'
 import { deliveryAccountState, findDeliveryAccount, normalizeDeliveryEmail } from '../src/lib/delivery-account.ts'
+import { resolveAppOrigin } from '../src/lib/app-origin.ts'
 
 const email = 'rider@example.invalid'
 const verified = { id: 'user-1', email, email_confirmed_at: '2026-01-01' }
@@ -68,6 +69,7 @@ async function post(f, body, { authorized = true, env = { APP_ORIGIN: 'https://s
   runInNewContext(js, {
     exports, URL, Response, console, process: { env },
     require: name => name === 'next/server' ? { NextResponse: Response }
+      : name === '@/lib/app-origin' ? { resolveAppOrigin }
       : name === '@/lib/delivery-account' ? { findDeliveryAccount, normalizeDeliveryEmail }
       : { requireStaffRole: async () => authorized ? { ok: true, user: { id: 'admin' }, admin: f.db }
         : { ok: false, response: Response.json({ error: 'Forbidden' }, { status: 403 }) },
