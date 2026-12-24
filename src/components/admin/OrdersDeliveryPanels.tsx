@@ -4,14 +4,15 @@ import { Text as LocalizedText } from '@/lib/i18n'
 import { BusyLabel } from '@/components/loading'
 import { DeliveryPartnerAccountForm } from './DeliveryPartnerAccountForm'
 import { PartnerAccessControls } from './PartnerAccessControls'
-import {useOrderBin} from './OrderBin'
+import { OrderFilterFields, useOrderDeletion } from './OrderDeletion'
+import { combinedOrderFilters, orderSearchTerm, type OrderDeletionFilters } from '@/lib/order-deletion-filters'
 import * as Dialog from '@radix-ui/react-dialog'
 import Operations from '@/components/delivery/Operations'
 import dynamic from 'next/dynamic'
 import { useState, useEffect } from 'react'
 import type { FormEvent } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { Download, Printer } from 'lucide-react'
+import { Download, Printer, Trash2 } from 'lucide-react'
 import type {
   DeliveryCapacityOverrideRecord,
   DeliveryClosureRecord,
@@ -118,8 +119,37 @@ export function OrderPanel({
       }).subscribe()
     return () => { clearTimeout(timer); void supabase.removeChannel(channel) }
   }, [remote, supabase])
-  const recycle = useOrderBin(supabase, notify, refreshList, () => setSelected(null))
-  const { bin, page, checked, setChecked } = recycle
+  const [page, setPage] = useState(0)
+  const bin = false
+  const [advanced, setAdvanced] = useState<OrderDeletionFilters>({})
+  const [chosen, setChosen] = useState<Map<string, AdminOrder>>(new Map())
+  const [matching, setMatching] = useState<{ id: string; total: number; impact: { value: number } } | null>(null)
+  const [membership, setMembership] = useState<{ job: string; ids: Set<string> } | null>(null)
+  const [selecting, setSelecting] = useState(false)
+  function clearSelection() { setChosen(new Map()); setMatching(null); setSelecting(false) }
+  const deletion = useOrderDeletion(supabase, async () => {
+    clearSelection(); setSelected(null); await refreshList()
+  }, notify)
+  function toggleOrder(o: AdminOrder, checked: boolean) {
+    if (matching) {
+      setMatching(null)
+      setChosen(new Map(rows.filter(row => row.id === o.id ? checked :
+        membership?.job === matching.id && membership.ids.has(row.id)).map(row => [row.id, row])))
+    } else setChosen(previous => { const next = new Map(previous); if (checked) next.set(o.id, o); else next.delete(o.id); return next })
+  }
+  async function selectMatching() {
+    if (query.trim() && !orderSearchTerm(query).trim()) { notify('Enter a valid search term.'); return }
+    const filters = combinedOrderFilters(advanced, query, statusFilter, dateFilter)
+    const result = await deletion.prepare(Object.keys(filters).length ? { mode: 'filter', filters } : { mode: 'all' }, false)
+    if (result) { setChosen(new Map()); setMatching(result) }
+  }
+  function resetFilters() { setPage(0); setSelected(null); clearSelection() }
+  function deleteOne(o: AdminOrder) { clearSelection(); void deletion.prepare({ mode: 'ids', ids: [o.id] }) }
+  function deleteButton(o: AdminOrder, label = false) {
+    return superAdmin ? <button type="button" className={label ? 'delete-danger' : 'delete-outline'}
+      title="Delete permanently" aria-label={'Delete ' + o.reference + ' permanently'} disabled={deletion.busy}
+      onClick={() => deleteOne(o)}><Trash2 size={18} />{label && 'Delete permanently'}</button> : null
+  }
   useEffect(() => {
     if (!remote) return
     const controller = new AbortController()
@@ -127,7 +157,8 @@ export function OrderPanel({
     const timer = setTimeout(async () => {
       setRemoteLoading(true)
       try {
-        const params = new URLSearchParams({ page: String(page), bin: bin ? '1' : '0',
+        const params = new URLSearchParams({ page: String(page), bin: bin ? '1' : '0', allHistory: superAdmin ? '1' : '0',
+          advanced: JSON.stringify(advanced),
           search: query, status: statusFilter, date: dateFilter, sort, direction: ascending ? 'asc' : 'desc' })
         const result = await adminFetch<{ orders: AdminOrder[]; total: number }>(supabase, '/api/admin/orders?' + params, { signal: controller.signal })
         if (active) { setRemoteOrders(result.orders); setRemoteTotal(result.total); setError('') }
@@ -136,10 +167,26 @@ export function OrderPanel({
       } finally { if (active) setRemoteLoading(false) }
     }, 300)
     return () => { active = false; clearTimeout(timer); controller.abort() }
-  }, [remote, supabase, page, bin, query, statusFilter, dateFilter, sort, ascending, revision, refreshKey])
+  }, [remote, supabase, page, bin, query, statusFilter, dateFilter, sort, ascending, revision, refreshKey, advanced, superAdmin])
   const orders = remote ? remoteOrders : suppliedOrders
+  const matchingId = matching?.id
+  useEffect(() => {
+    if (!matchingId) return
+    const controller = new AbortController()
+    const ids = (remote ? remoteOrders : suppliedOrders).map(o => o.id).slice(0, 100)
+    void adminFetch<{ ids: string[] }>(supabase, '/api/admin/orders/deletion', {
+      method: 'POST', signal: controller.signal, body: JSON.stringify({ action: 'membership', job: matchingId, ids }),
+    }).then(result => {
+      if (!controller.signal.aborted) setMembership({ job: matchingId, ids: new Set(result.ids) })
+    }).catch(() => { if (!controller.signal.aborted) setMembership(null) })
+    return () => controller.abort()
+  }, [matchingId, remote, remoteOrders, suppliedOrders, supabase])
+  function isChosen(id: string) {
+    return matching ? membership?.job === matching.id && membership.ids.has(id) : chosen.has(id)
+  }
   const visible = orders.filter((o) => {
-    if (Boolean(o.deletedAt) !== bin) return false
+    if (remote) return true
+    if (!superAdmin && Boolean(o.deletedAt) !== bin) return false
     const q = query.trim().toLowerCase()
     const matchQ =
       !q ||
@@ -163,12 +210,11 @@ export function OrderPanel({
   const total = remote ? remoteTotal : visible.length
   const current = Math.min(page, Math.max(0, Math.ceil(total / 25) - 1))
   const rows = remote ? visible : visible.slice(current * 25, current * 25 + 25)
-  const eligible = rows.filter((o) => bin || (superAdmin && o.canArchive))
-  const selection = eligible.filter((o) => checked.includes(o.id))
+  const eligible = superAdmin ? rows : []
+  const selection = [...chosen.values()]
   const details = rows.find((o) => o.id === selected)
   function changePage(next: number) {
-    setChecked([])
-    recycle.setPage(next)
+    setPage(next)
   }
   async function updateOrder(orderId: string, payload: { status?: string; paymentStatus?: string; note?: string }) {
     setBusyId(orderId)
@@ -199,6 +245,7 @@ export function OrderPanel({
       if (remote) {
         for (let index = 0; ; index++) {
           const params = new URLSearchParams({ page: String(index), export: '1', bin: bin ? '1' : '0',
+            allHistory: superAdmin ? '1' : '0', advanced: JSON.stringify(advanced),
             search: query, status: statusFilter, date: dateFilter, sort, direction: ascending ? 'asc' : 'desc' })
           const result = await adminFetch<{ orders: AdminOrder[]; total: number }>(supabase, '/api/admin/orders?' + params)
           all.push(...result.orders)
@@ -257,35 +304,23 @@ export function OrderPanel({
   )
   if (partnersOnly) return partnerForm
   return (
-    <div className="form-card delivery-print">
+    <div className={'form-card delivery-print' + (selecting ? ' delete-selecting' : '')}>
       {partnerForm}
-      {recycle.modal}
-      <div className="order-tools delivery-print-hide">
-        {['Order History', 'Recycle Bin'].map((label, index) => (
-          <button
-            key={label}
-            aria-pressed={bin === Boolean(index)}
-            className={bin === Boolean(index) ? 'btn' : 'btn secondary'}
-            onClick={() => {
-              recycle.reset()
-              recycle.setBin(Boolean(index))
-              setQuery('')
-              setStatusFilter('')
-              setDateFilter('')
-            }}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+      {deletion.modal}
+      {superAdmin && <details className="delivery-print-hide"><summary>Advanced order filters</summary>
+        <OrderFilterFields zones={zones} onApply={filters => {
+          resetFilters(); setAdvanced(filters); setQuery(''); setStatusFilter(''); setDateFilter('')
+        }} />
+        {!!Object.keys(advanced).length && <button className="btn secondary" onClick={() => { resetFilters(); setAdvanced({}) }}>Clear advanced filters</button>}
+      </details>}
 
       <div className="admin-filters delivery-print-hide">
         {remote && <label className="field">Sort by
-          <select value={sort} onChange={e => { recycle.reset(); setSort(e.target.value) }}>
+          <select value={sort} onChange={e => { resetFilters(); setSort(e.target.value) }}>
             <option value="created">Created date</option><option value="delivery">Delivery date</option><option value="total">Total</option>
           </select>
         </label>}
-        {remote && <button className="btn secondary" onClick={() => { recycle.reset(); setAscending(!ascending) }}>{ascending ? 'Ascending' : 'Descending'}</button>}
+        {remote && <button className="btn secondary" onClick={() => { resetFilters(); setAscending(!ascending) }}>{ascending ? 'Ascending' : 'Descending'}</button>}
         <label className="field">
           {<LocalizedText>{"Search orders"}</LocalizedText>}
           <input
@@ -293,7 +328,7 @@ export function OrderPanel({
             placeholder="Reference, customer, phone, PIN"
             value={query}
             onChange={(e) => {
-              recycle.reset()
+              resetFilters()
               setQuery(e.target.value)
             }}
           />
@@ -303,7 +338,8 @@ export function OrderPanel({
           <select
             value={statusFilter}
             onChange={(e) => {
-              recycle.reset()
+              resetFilters()
+              setAdvanced(previous => { const next = { ...previous }; delete next.status; return next })
               setStatusFilter(e.target.value)
             }}
           >
@@ -321,7 +357,7 @@ export function OrderPanel({
             type="date"
             value={dateFilter}
             onChange={(e) => {
-              recycle.reset()
+              resetFilters()
               setDateFilter(e.target.value)
             }}
           />
@@ -355,7 +391,7 @@ export function OrderPanel({
               <div className="order-info">
                 <div className="order-view-head">
                   <Dialog.Title>{<LocalizedText>{"Order"}</LocalizedText>} {details.reference}</Dialog.Title>
-                  {recycle.actions(details, superAdmin, true)}
+                  {deleteButton(details, true)}
                   <button type="button" className="btn secondary" onClick={() => setSelected(null)}>
                     {<LocalizedText>{"Close"}</LocalizedText>}
                   </button>
@@ -429,45 +465,46 @@ export function OrderPanel({
           </Dialog.Portal>
         </Dialog.Root>
       )}
-      {!!eligible.length && (
-        <div className="order-tools delivery-print-hide">
-          <label className="order-tools">
-            <input
-              type="checkbox"
-              checked={selection.length === eligible.length}
-              ref={(el) => {
-                if (el)
-                  el.indeterminate = selection.length > 0 && selection.length < eligible.length
-              }}
-              onChange={(e) => setChecked(e.target.checked ? eligible.map((o) => o.id) : [])}
-            />
-            Select All on this page
-          </label>
-          {!!selection.length && (
-            <>
-              <strong>
-                {selection.length} {selection.length === 1 ? 'order' : 'orders'} selected
-              </strong>
-              <button className="btn secondary" onClick={() => setChecked([])}>
-                Clear Selection
-              </button>
-              <button
-                disabled={recycle.busy}
-                className={bin ? 'btn' : 'order-danger'}
-                onClick={() => recycle.ask(bin ? 'restore' : 'delete', selection)}
-              >
-                {bin ? 'Restore Selected' : 'Delete Selected'}
-              </button>
-            </>
-          )}
-        </div>
-      )}
+      {superAdmin && <div className="order-tools delivery-print-hide">
+        <button className="btn secondary delete-mobile-select" onClick={() => { if (selecting) clearSelection(); else setSelecting(true) }}>
+          {selecting ? 'Exit selection' : 'Select orders'}
+        </button>
+        <button className="btn secondary" disabled={deletion.busy} onClick={() => void selectMatching()}>
+          {Object.keys(combinedOrderFilters(advanced, query, statusFilter, dateFilter)).length ? 'Select all matching orders' : 'Select all orders'}
+        </button>
+      </div>}
+      {superAdmin && (!!selection.length || matching) && <div className="delete-toolbar delivery-print-hide">
+        <strong>{matching?.total ?? selection.length} orders selected</strong>
+        <span>{formatInr(matching?.impact.value ?? selection.reduce((sum, o) => sum + o.totalPaise, 0))}</span>
+        <button className="btn secondary" onClick={clearSelection}>Clear selection</button>
+        <button className="delete-danger" disabled={deletion.busy} onClick={() => {
+          if (matching) deletion.showPreview()
+          else void deletion.prepare({ mode: 'ids', ids: selection.map(o => o.id) })
+        }}><Trash2 size={16} /> Delete selected</button>
+      </div>}
       {remoteLoading && <p role="status">Refreshing orders…</p>}
       <div className="table-scroller order-list">
         <table>
           <thead>
             <tr>
-              {!!eligible.length && <th aria-label="Selection" />}
+              {!!eligible.length && <th className="delete-select-cell" aria-label="Selection">
+                <input type="checkbox" aria-label="Select visible orders"
+                  checked={eligible.every(o => isChosen(o.id))}
+                  ref={el => { if (el) el.indeterminate = eligible.some(o => isChosen(o.id)) && !eligible.every(o => isChosen(o.id)) }}
+                  onChange={e => {
+                    const checked = e.target.checked
+                    if (matching) {
+                      setMatching(null)
+                      setChosen(new Map(checked ? eligible.map(o => [o.id, o]) : []))
+                      return
+                    }
+                    setChosen(previous => {
+                      const next = new Map(previous)
+                      for (const o of eligible) { if (checked) next.set(o.id, o); else next.delete(o.id) }
+                      return next
+                    })
+                  }} />
+              </th>}
               <th>Reference</th>
               <th>{<LocalizedText>{"Customer"}</LocalizedText>}</th>
               <th>{<LocalizedText>{"Delivery"}</LocalizedText>}</th>
@@ -482,19 +519,13 @@ export function OrderPanel({
             {rows.map((o) => (
               <tr key={o.id}>
                 {!!eligible.length && (
-                  <td>
+                  <td className="delete-select-cell">
                     {eligible.includes(o) && (
                       <input
                         type="checkbox"
                         aria-label={'Select ' + o.reference}
-                        checked={checked.includes(o.id)}
-                        onChange={(e) =>
-                          setChecked(
-                            e.target.checked
-                              ? [...checked, o.id]
-                              : checked.filter((id) => id !== o.id),
-                          )
-                        }
+                        checked={isChosen(o.id)}
+                        onChange={e => toggleOrder(o, e.target.checked)}
                       />
                     )}
                   </td>
@@ -557,7 +588,10 @@ export function OrderPanel({
                     >
                       {<LocalizedText>{"View Order"}</LocalizedText>}
                     </button>
-                    {recycle.actions(o, superAdmin)}
+                    {superAdmin && <>
+                      <span className="delete-desktop-action">{deleteButton(o)}</span>
+                      <details className="delete-mobile-actions"><summary>Actions</summary>{deleteButton(o, true)}</details>
+                    </>}
                   </div>
                 </td>
               </tr>

@@ -34,6 +34,7 @@ import {
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { adminFetch, type AdminDataset } from '@/components/admin/admin-types'
 import { DashboardOverview } from './DashboardOverview'
+import { OrderDataManagement } from '@/components/admin/OrderDeletion'
 const Operations = dynamic(() => import('@/components/delivery/Operations'))
 const ProductManagementPanel = dynamic(() => import('@/components/admin/ProductManagementPanel').then(m => m.ProductManagementPanel))
 const CancellationsPanel = dynamic(() => import('@/components/admin/CancellationsPanel').then(m => m.CancellationsPanel))
@@ -393,7 +394,10 @@ export function AdminDashboard({ supabase, section, role, onLogout }: DashboardP
         ) : section === 'customers' ? (
           <CustomersOperationsPanel supabase={supabase} data={data} onSaved={load} notify={notify} />
         ) : section === 'settings' ? (
-          <WebsiteContentSettingsPanel supabase={supabase} data={data} onSaved={load} notify={notify} />
+          <>
+            {isSuperAdmin && <OrderDataManagement supabase={supabase} zones={data.delivery.zones} notify={notify} />}
+            <WebsiteContentSettingsPanel supabase={supabase} data={data} onSaved={load} notify={notify} />
+          </>
         ) : section === 'reports' ? (
           <ReportsPanel orders={data.orders} products={data.catalog.products} />
         ) : section === 'features' && isSuperAdmin ? (

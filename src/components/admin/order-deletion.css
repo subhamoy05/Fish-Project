@@ -1,0 +1,37 @@
+.delete-overlay { position: fixed; inset: 0; z-index: 10000; background: rgb(8 25 36 / 55%); backdrop-filter: blur(3px); }
+.delete-dialog { position: fixed; z-index: 10001; top: 50%; left: 50%; transform: translate(-50%,-50%); width: min(520px,94vw); max-height: 92dvh; overflow: auto; background: white; color: #183338; padding: 24px; border-radius: 20px; box-shadow: 0 22px 64px #001b2638; }
+.delete-dialog h2 { font-size: 24px; font-weight: 750; margin: 12px 0 8px; }
+.delete-warning { display: inline-grid; place-items: center; width: 44px; height: 44px; border-radius: 14px; background: #fef2f2; color: #dc2626; }
+.delete-impact { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; padding: 14px; margin: 16px 0; border: 1px solid #fecaca; border-radius: 12px; background: #fef2f2; }
+.delete-impact span { display: flex; justify-content: space-between; gap: 6px; font-size: 13px; }
+.delete-note { font-size: 13px; color: #52676a; margin: 12px 0; }
+.delete-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; margin-top: 18px; }
+.delete-danger { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; min-width: 44px; border: 1px solid #fecaca; border-radius: 12px; padding: 9px 14px; background: #dc2626; color: white; font-weight: 650; cursor: pointer; }
+.delete-danger:hover { background: #b91c1c; }
+.delete-danger:disabled { opacity: .55; cursor: default; }
+.delete-outline { display: inline-flex; align-items: center; justify-content: center; width: 44px; min-height: 44px; border: 1px solid #fecaca; border-radius: 12px; color: #b91c1c; background: white; cursor: pointer; }
+.delete-outline:hover { background: #fef2f2; }
+.delete-reauth, .delete-dialog label { display: grid; gap: 6px; margin-top: 10px; }
+.delete-dialog [role=alert] { color: #b91c1c; }
+.delete-toolbar { position: sticky; bottom: 8px; z-index: 4; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px; border: 1px solid #d7e5e5; border-radius: 14px; background: white; box-shadow: 0 8px 24px #001b2620; }
+.delete-mobile-select, .delete-mobile-actions { display: none; }
+.delete-zone { border: 1px solid #fecaca; background: #fffafa; border-radius: 18px; padding: 20px; margin: 18px 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .delete-dialog { animation: delete-in .18s ease-out; }
+  @keyframes delete-in { from { opacity: 0; scale: .97; } to { opacity: 1; scale: 1; } }
+}
+@media (max-width: 720px) {
+  .delete-dialog { top: auto; left: 0; bottom: 0; transform: none; width: 100%; max-height: 90dvh; border-radius: 20px 20px 0 0; padding: 20px 16px max(20px,env(safe-area-inset-bottom)); }
+  .delete-mobile-select { display: inline-flex; }
+  .delete-mobile-actions { display: block; }
+  .delete-desktop-action { display: none; }
+  .order-list .delete-select-cell { display: none; }
+  .delete-selecting .order-list .delete-select-cell { display: block; }
+  .delete-select-cell input { width: 26px !important; height: 26px !important; }
+  .delete-actions > * { flex: 1; }
+  .delete-toolbar { bottom: 0; }
+  @media (prefers-reduced-motion: no-preference) {
+    .delete-dialog { animation: delete-up .2s ease-out; }
+    @keyframes delete-up { from { opacity: 0; translate: 0 24px; } to { opacity: 1; translate: 0 0; } }
+  }
+}

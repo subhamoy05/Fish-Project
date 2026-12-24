@@ -106,7 +106,7 @@ export default function DeliveryWorkspace() {
     const channel = db.channel('delivery-notices-' + data.user)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'notifications', filter: 'customer_id=eq.' + data.user },
         (payload: { new: Record<string, unknown> }) => {
-          if (['delivery_partner', 'delivery_partner_message'].includes(String(payload.new.template))) void load()
+          if (['delivery_partner', 'delivery_partner_message', 'delivery_orders_updated'].includes(String(payload.new.template))) void load()
         })
       .subscribe()
     return () => { void db.removeChannel(channel) }
