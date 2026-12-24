@@ -1,6 +1,7 @@
 import {loadDeliveryDataset} from '../../../../lib/storefront-data'
 import {isValidCoordinates,isPointInGeoJsonPolygon} from '../../../../lib/map-config'
-import { isPostalPin } from '@/lib/address-resolution'
+import { isPostalPin, supportedPins } from '@/lib/address-resolution'
+import { resolveApprovedLocality } from '@/lib/approved-locality'
 import { NextResponse } from 'next/server'
 import { isMissingColumnError, requireAuthUser } from '../../../../lib/supabase-server'
 
@@ -48,9 +49,8 @@ async function validateDeliveryZone(
   const area = serviceAreaId ? matches.find(z => z.id === serviceAreaId) : matches.length === 1 ? matches[0] : undefined
   if(!area) return {ok:false as const,error:'Delivery area unavailable.'}
   if (!isPostalPin(cleanPin)) return {ok:false as const,error:'Confirm a six-digit postal PIN code.'}
-  const candidates = localities.filter(l => l.zoneId === area.id)
-  const matchedLocality = localityId ? candidates.find(l => l.id === localityId) :
-    candidates.length === 1 ? candidates[0] : candidates.find(l => l.name === localityName.trim())
+  if (!supportedPins(area).includes(cleanPin)) return {ok:false as const,error:'PIN is not approved for this delivery area.'}
+  const matchedLocality = resolveApprovedLocality(localities, area.id, localityId, localityName)
   if ((area.coverage==='localities' || localityId) && !matchedLocality) return {ok:false as const,error:'Select an approved locality.'}
   return {
     ok: true as const,

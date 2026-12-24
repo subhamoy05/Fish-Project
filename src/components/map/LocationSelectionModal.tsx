@@ -75,7 +75,8 @@ export default function LocationSelectionModal({ open, onClose, zones, localitie
     : !matches.length ? 'Outside the configured delivery area.'
     : !zone ? 'Choose the delivery area for this boundary.'
     : zone.coverage === 'localities' && !locality ? 'Choose your locality to continue.' : ''
-  const confirmationReason = reason || (zone && !isPostalPin(pin) ? 'Confirm your six-digit postal PIN code.' : '')
+  const confirmationReason = reason || (zone && !isPostalPin(pin) ? 'Confirm your six-digit postal PIN code.' :
+    zone && !pins.includes(pin) ? 'This PIN is not approved for the selected delivery area.' : '')
   const nearBoundary = !!point && active.some(z => isValidPolygon(z.boundaryGeometry) &&
     nearAreaBoundary(point.lat, point.lng, z.boundaryGeometry, Math.min(200, Math.max(30, gps.accuracy ?? 0))))
 

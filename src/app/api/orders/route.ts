@@ -3,6 +3,7 @@ import { portionPaise } from '@/lib/portion'
 import { mapOrderRow, orderDetailsSelect } from '../../../lib/order-details'
 import { isPointInGeoJsonPolygon, isValidCoordinates } from '../../../lib/map-config'
 import { isPostalPin, supportedPins } from '@/lib/address-resolution'
+import { resolveApprovedLocality } from '@/lib/approved-locality'
 import { NextResponse } from 'next/server'
 import { normalizeIndianMobile } from '../../../business'
 import { defaultPaymentSettings } from '../../../lib/platform-defaults'
@@ -168,6 +169,9 @@ export async function POST(request: Request) {
   if (!isPostalPin(postalPin)) {
     return NextResponse.json({ error: 'Confirm a six-digit postal PIN code.' }, { status: 400 })
   }
+  if (!supportedPins(area).includes(postalPin)) {
+    return NextResponse.json({ error: 'This PIN is not approved for the selected delivery area.' }, { status: 400 })
+  }
   let postalLocality = String(body.address?.locality || body.localityName || area.name).trim().slice(0, 140) || area.name
 
   if (
@@ -181,11 +185,7 @@ export async function POST(request: Request) {
       { status: 400 },
     )
   }
-  const locality = body.localityId
-    ? deliveryData.localities.find(
-        (l) => l.id === body.localityId && l.zoneId === area.id && l.active && !l.archived,
-      )
-    : undefined
+  const locality = resolveApprovedLocality(deliveryData.localities, area.id, body.localityId, body.localityName)
   if ((area.coverage === 'localities' || body.localityId) && !locality) {
     return NextResponse.json({ error: 'Select an approved locality for this PIN code.' }, { status: 400 })
   }
@@ -381,8 +381,7 @@ export async function POST(request: Request) {
     if (
       !existingAddr ||
       existingAddr.pin !== postalPin ||
-      existingAddr.service_area_id !== area.id ||
-      (locality && existingAddr.locality !== locality.name)
+      existingAddr.service_area_id !== area.id
     )
       return NextResponse.json({ error: 'Select an address in this locality.' }, { status: 400 })
     if (

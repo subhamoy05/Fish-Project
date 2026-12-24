@@ -8,7 +8,7 @@ import type {
 } from '@/lib/platform-types'
 import { shiftDate } from '@/delivery'
 import { isValidCoordinates, isPointInGeoJsonPolygon } from '@/lib/map-config'
-import { isPostalPin } from '@/lib/address-resolution'
+import { isPostalPin, supportedPins } from '@/lib/address-resolution'
 
 export type LiveDestination = {
   zoneId: string
@@ -47,7 +47,7 @@ export function resolveLiveDestination(
 ): ResolvedArea | undefined {
   if (!selection || !('confirmed' in selection) || !selection.confirmed) return undefined
   const zone = ctx.zones.find(z => z.id === selection.zoneId && z.active && !z.archived)
-  if (!zone || !isPostalPin(selection.pin) || !isValidCoordinates(selection.latitude, selection.longitude) ||
+  if (!zone || !isPostalPin(selection.pin) || !supportedPins(zone).includes(selection.pin) || !isValidCoordinates(selection.latitude, selection.longitude) ||
     !isPointInGeoJsonPolygon(selection.latitude, selection.longitude!, zone.boundaryGeometry)) return undefined
   const activeLocalities = ctx.localities.filter(l => l.zoneId === zone.id && l.active && !l.archived)
   const locality = selection.localityId

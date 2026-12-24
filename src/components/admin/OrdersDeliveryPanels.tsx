@@ -12,7 +12,8 @@ import dynamic from 'next/dynamic'
 import { useState, useEffect } from 'react'
 import type { FormEvent } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { Download, Printer, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, ChevronDown, Download, PackageOpen, Printer, Search, SlidersHorizontal, Trash2, Truck } from 'lucide-react'
+import './order-workspace.css'
 import type {
   DeliveryCapacityOverrideRecord,
   DeliveryClosureRecord,
@@ -279,8 +280,11 @@ export function OrderPanel({
   }
 
   const partnerForm = (
-      <details open={partnersOnly}>
-        <summary>{<LocalizedText>{"Delivery partners"}</LocalizedText>}</summary>
+      <details className={partnersOnly ? undefined : 'ow-disclosure ow-partners'} open={partnersOnly}>
+        {partnersOnly ? <summary><LocalizedText>Delivery partners</LocalizedText></summary> : <summary><span className="ow-summary-icon"><Truck size={19} /></span><span className="ow-summary-copy">
+          <strong>{<LocalizedText>{"Delivery partners"}</LocalizedText>}</strong>
+          {!partnersOnly && <small>Manage partner accounts and delivery zones</small>}
+        </span><ChevronDown className="ow-chevron" size={18} /></summary>}
         <label>Partner <select disabled={savingPartner} value={editingPartner} onChange={e=>{setEditingPartner(e.target.value);setError("");setPartnerMessage("")}}>
           <option value="">Create delivery account</option>
           {partners.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
@@ -304,70 +308,39 @@ export function OrderPanel({
   )
   if (partnersOnly) return partnerForm
   return (
-    <div className={'form-card delivery-print' + (selecting ? ' delete-selecting' : '')}>
-      {partnerForm}
+    <div className={'order-workspace delivery-print' + (selecting ? ' delete-selecting' : '')}>
       {deletion.modal}
-      {superAdmin && <details className="delivery-print-hide"><summary>Advanced order filters</summary>
-        <OrderFilterFields zones={zones} onApply={filters => {
-          resetFilters(); setAdvanced(filters); setQuery(''); setStatusFilter(''); setDateFilter('')
-        }} />
-        {!!Object.keys(advanced).length && <button className="btn secondary" onClick={() => { resetFilters(); setAdvanced({}) }}>Clear advanced filters</button>}
-      </details>}
-
-      <div className="admin-filters delivery-print-hide">
-        {remote && <label className="field">Sort by
-          <select value={sort} onChange={e => { resetFilters(); setSort(e.target.value) }}>
+      <section className="ow-orders-card">
+      <header className="ow-card-header"><div><span className="ow-eyebrow">ORDER MANAGEMENT</span>
+        <h2>Order list <span className="ow-count">{total.toLocaleString('en-IN')}</span></h2>
+        <p>Search, review and manage customer orders.</p></div>
+        <div className="ow-header-actions delivery-print-hide">
+          <button type="button" className="ow-icon-button" title="Print orders" aria-label="Print orders" onClick={() => window.print()}><Printer size={17} /></button>
+          <button type="button" className="ow-button" onClick={() => void exportCsv()} disabled={exporting}><Download size={16} /> {exporting ? 'Exporting…' : 'Export CSV'}</button>
+        </div>
+      </header>
+      <div className="ow-filter-area delivery-print-hide">
+        <div className="admin-filters ow-filters">
+          <label className="field ow-search">Search orders<span className="ow-input-icon"><Search size={17} aria-hidden="true" />
+            <input type="search" placeholder="Reference, customer, phone or PIN" value={query}
+              onChange={e => { resetFilters(); setQuery(e.target.value) }} /></span></label>
+          <label className="field">Status<select value={statusFilter} onChange={e => {
+            resetFilters(); setAdvanced(previous => { const next = { ...previous }; delete next.status; return next }); setStatusFilter(e.target.value)
+          }}><option value="">All statuses</option>{ORDER_STATUSES.map(s => <option key={s} value={s}>{s.replaceAll('_', ' ')}</option>)}</select></label>
+          <label className="field">Delivery date<input type="date" value={dateFilter} onChange={e => { resetFilters(); setDateFilter(e.target.value) }} /></label>
+          {remote && <label className="field">Sort by<select value={sort} onChange={e => { resetFilters(); setSort(e.target.value) }}>
             <option value="created">Created date</option><option value="delivery">Delivery date</option><option value="total">Total</option>
-          </select>
-        </label>}
-        {remote && <button className="btn secondary" onClick={() => { resetFilters(); setAscending(!ascending) }}>{ascending ? 'Ascending' : 'Descending'}</button>}
-        <label className="field">
-          {<LocalizedText>{"Search orders"}</LocalizedText>}
-          <input
-            type="search"
-            placeholder="Reference, customer, phone, PIN"
-            value={query}
-            onChange={(e) => {
-              resetFilters()
-              setQuery(e.target.value)
-            }}
-          />
-        </label>
-        <label className="field">
-          {<LocalizedText>{"Status"}</LocalizedText>}
-          <select
-            value={statusFilter}
-            onChange={(e) => {
-              resetFilters()
-              setAdvanced(previous => { const next = { ...previous }; delete next.status; return next })
-              setStatusFilter(e.target.value)
-            }}
-          >
-            <option value="">{<LocalizedText>{"All statuses"}</LocalizedText>}</option>
-            {ORDER_STATUSES.map((s) => (
-              <option key={s} value={s}>
-                {s.replaceAll('_', ' ')}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="field">
-          {<LocalizedText>{"Delivery date"}</LocalizedText>}
-          <input
-            type="date"
-            value={dateFilter}
-            onChange={(e) => {
-              resetFilters()
-              setDateFilter(e.target.value)
-            }}
-          />
-        </label>
-        <button type="button" className="btn secondary" onClick={() => window.print()}>
-          <Printer size={16} /> {<LocalizedText>{"Print"}</LocalizedText>}
-        </button>
-        <button type="button" className="btn secondary" onClick={() => void exportCsv()} disabled={exporting}>
-          <Download size={16} /> {exporting ? 'Exporting…' : 'CSV'}
-        </button>
+          </select></label>}
+          {remote && <button type="button" className="ow-icon-button ow-sort-direction" title={ascending ? 'Sort descending' : 'Sort ascending'}
+            aria-label={ascending ? 'Sort descending' : 'Sort ascending'} onClick={() => { resetFilters(); setAscending(!ascending) }}>{ascending ? <ArrowUp size={17} /> : <ArrowDown size={17} />}</button>}
+        </div>
+        {superAdmin && <details className="ow-advanced"><summary><SlidersHorizontal size={16} /> Advanced filters
+          {!!Object.keys(advanced).length && <span className="ow-filter-active">Active</span>}<ChevronDown className="ow-chevron" size={16} /></summary>
+          <OrderFilterFields zones={zones} onApply={filters => {
+            resetFilters(); setAdvanced(filters); setQuery(''); setStatusFilter(''); setDateFilter('')
+          }} />
+          {!!Object.keys(advanced).length && <button className="ow-button" onClick={() => { resetFilters(); setAdvanced({}) }}>Clear advanced filters</button>}
+        </details>}
       </div>
       {error && (
         <p className="notice" role="alert">
@@ -465,7 +438,7 @@ export function OrderPanel({
           </Dialog.Portal>
         </Dialog.Root>
       )}
-      {superAdmin && <div className="order-tools delivery-print-hide">
+      {superAdmin && total > 0 && <div className="order-tools ow-selection-tools delivery-print-hide">
         <button className="btn secondary delete-mobile-select" onClick={() => { if (selecting) clearSelection(); else setSelecting(true) }}>
           {selecting ? 'Exit selection' : 'Select orders'}
         </button>
@@ -482,9 +455,9 @@ export function OrderPanel({
           else void deletion.prepare({ mode: 'ids', ids: selection.map(o => o.id) })
         }}><Trash2 size={16} /> Delete selected</button>
       </div>}
-      {remoteLoading && <p role="status">Refreshing orders…</p>}
-      <div className="table-scroller order-list">
-        <table>
+      {remoteLoading && <p className="ow-loading" role="status">Refreshing orders…</p>}
+      <div className="table-scroller order-list ow-table">
+        {!!rows.length && <table>
           <thead>
             <tr>
               {!!eligible.length && <th className="delete-select-cell" aria-label="Selection">
@@ -597,14 +570,16 @@ export function OrderPanel({
               </tr>
             ))}
           </tbody>
-        </table>
-        {!visible.length && (
-          <p className="table-empty">
-            {bin && !orders.some((o) => o.deletedAt)
-              ? 'Recycle Bin is empty.'
-              : 'No matching orders found.'}
-          </p>
-        )}
+        </table>}
+        {!rows.length && !remoteLoading && !error && <div className="ow-empty" role="status">
+          <span className="ow-empty-icon"><PackageOpen size={27} strokeWidth={1.6} /></span>
+          <h3>{query || statusFilter || dateFilter || Object.keys(advanced).length ? 'No matching orders' : 'No orders yet'}</h3>
+          <p>{query || statusFilter || dateFilter || Object.keys(advanced).length
+            ? 'Try adjusting your search or filters to find an order.' : 'Customer orders will appear here when they are placed.'}</p>
+          {(query || statusFilter || dateFilter || Object.keys(advanced).length > 0) && <button className="ow-button" onClick={() => {
+            resetFilters(); setQuery(''); setStatusFilter(''); setDateFilter(''); setAdvanced({})
+          }}>Clear filters</button>}
+        </div>}
       </div>
       {total > 25 && (
         <div className="order-tools delivery-print-hide">
@@ -625,6 +600,8 @@ export function OrderPanel({
           </button>
         </div>
       )}
+      </section>
+      {partnerForm}
     </div>
   )
 }

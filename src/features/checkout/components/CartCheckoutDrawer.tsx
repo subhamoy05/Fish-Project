@@ -40,6 +40,8 @@ import {
 import { computeLiveCharge, type LiveDeliveryContext, type LocationChoice } from '@/features/delivery/components/DeliveryLocationModal'
 import type { CustomerAddressRow } from '@/components/account/CustomerAccountDashboard'
 import { isPointInGeoJsonPolygon, isValidCoordinates } from '@/lib/map-config'
+import { resolveApprovedLocality } from '@/lib/approved-locality'
+import { supportedPins } from '@/lib/address-resolution'
 import type { StorefrontProduct } from '@/features/products/hooks/useStorefrontData'
 import { defaultWindow, lineTotal, money, weight, type Line } from '@/store'
 import { timedFetch } from '@/lib/timed-fetch'
@@ -178,6 +180,7 @@ export default function CartCheckoutDrawer({
   const addresses = fetchedAddresses ?? savedAddresses
   const [loadingAddresses, setLoadingAddresses] = useState(false)
   const [selectedAddressId, setSelectedAddressId] = useState<string>('')
+  const [localityChoice, setLocalityChoice] = useState<{ addressId: string; id: string } | null>(null)
   const [addressModalOpen, setAddressModalOpen] = useState(false)
   const [editingAddress, setEditingAddress] = useState<CustomerAddressRow | null>(null)
 
@@ -259,7 +262,7 @@ export default function CartCheckoutDrawer({
   const isAddressServiceable = useCallback(
     (addr: CustomerAddressRow) => {
       const zone = activeZones.find(z => z.id === addr.service_area_id)
-      if (!zone) return false
+      if (!zone || !supportedPins(zone).includes(addr.pin)) return false
       if (!isValidCoordinates(addr.latitude, addr.longitude)) return false
       return isPointInGeoJsonPolygon(addr.latitude!, addr.longitude!, zone.boundaryGeometry)
     },
@@ -309,6 +312,13 @@ export default function CartCheckoutDrawer({
     }
     return currentZone
   }, [selectedAddress, activeZones, currentZone])
+  const approvedLocalities = deliveryCtx.localities.filter(l => l.zoneId === effectiveZone?.id && l.active && !l.archived)
+  const selectedLocality = selectedAddress && effectiveZone ? resolveApprovedLocality(
+    deliveryCtx.localities, effectiveZone.id,
+    localityChoice?.addressId === selectedAddress.id ? localityChoice.id : selectedAddress.confirmed_locality_key || selectedAddress.locality_id,
+    selectedAddress.locality,
+  ) : undefined
+  const needsLocality = effectiveZone?.coverage === 'localities' && !selectedLocality
 
   const { amount, fee, total, minimumRemaining, savings } = computeLiveCharge(
     subtotalRupees,
@@ -387,7 +397,7 @@ export default function CartCheckoutDrawer({
   }
 
   const handlePlaceOrder = async () => {
-    if (busyRef.current || !selectedAddress || !isAddressServiceable(selectedAddress)) return
+    if (busyRef.current || !selectedAddress || !isAddressServiceable(selectedAddress) || needsLocality) return
     busyRef.current = true
     setPlacingOrder(true)
     setOrderError('')
@@ -423,7 +433,7 @@ export default function CartCheckoutDrawer({
           landmark: selectedAddress.landmark,
           instructions: selectedAddress.instructions,
           pin: selectedAddress.pin,
-          localityId: selectedAddress.confirmed_locality_key ?? selectedAddress.locality_id,
+          localityId: selectedLocality?.id,
           localityName: selectedAddress.locality,
           serviceAreaId: selectedAddress.service_area_id,
           latitude: selectedAddress.latitude,
@@ -955,6 +965,15 @@ export default function CartCheckoutDrawer({
                       <p className="mt-1 text-[12px] leading-relaxed text-slate-500">
                         {selectedAddress.address_line} - {selectedAddress.pin}
                       </p>
+                      {effectiveZone?.coverage === 'localities' && <label className="mt-3 grid gap-1 text-[13px] font-semibold">
+                        Approved delivery locality
+                        <select className="rounded-lg border border-slate-200 bg-white p-2" value={selectedLocality?.id || ''}
+                          onChange={e => { setLocalityChoice({ addressId: selectedAddress.id, id: e.target.value }); setOrderError('') }}>
+                          <option value="">Choose your locality</option>
+                          {approvedLocalities.map(l => <option key={l.id} value={l.id}>{l.name}</option>)}
+                        </select>
+                        {!approvedLocalities.length && <small role="alert">No approved localities are configured for this area. Please contact support.</small>}
+                      </label>}
                     </div>
 
                     {/* Delivery Schedule */}
@@ -1106,7 +1125,7 @@ export default function CartCheckoutDrawer({
                   {activeStep === 'payment' && (
                     <button
                       type="button"
-                      disabled={placingOrder}
+                      disabled={placingOrder || needsLocality}
                       onClick={handlePlaceOrder}
                       className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#0c831f] px-4 py-3 text-[14px] font-bold text-white shadow-sm transition hover:bg-[#0a6d19] disabled:opacity-60"
                     >

@@ -5,6 +5,7 @@ import { BusyLabel, DeliveryLoader } from '@/components/loading'
 import { OrderReviews } from '@/components/Reviews'
 import {DeliveryCode} from '@/components/delivery/Operations'
 import { isValidCoordinates } from '@/lib/map-config'
+import { resolveApprovedLocality } from '@/lib/approved-locality'
 import { PREP_LABEL_MAP } from '@/lib/preparation-labels'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from '@/components/shared/Link'
@@ -115,6 +116,7 @@ export function Checkout({
     instructions: '',
   })
   const [selectedAddressId, setSelectedAddressId] = useState<string>('')
+  const [localityChoice, setLocalityChoice] = useState<{ addressId: string; id: string } | null>(null)
   const paymentMethod = 'cod'
   const [couponInput, setCouponInput] = useState('')
   const [appliedCoupon, setAppliedCoupon] = useState<{ code: string; discountPaise: number } | null>(null)
@@ -155,12 +157,21 @@ export function Checkout({
     })
   }, [])
 
-  const resolved = resolveLiveDestination(deliveryCtx, destination)
+  const selectedSaved = savedAddresses.find(a => a.id === selectedAddressId)
+  const savedZone = deliveryCtx.zones.find(z => z.id === selectedSaved?.service_area_id && z.active && !z.archived)
+  const savedLocality = selectedSaved && savedZone ? resolveApprovedLocality(deliveryCtx.localities, savedZone.id,
+    localityChoice?.addressId === selectedSaved.id ? localityChoice.id : selectedSaved.confirmed_locality_key || selectedSaved.locality_id,
+    selectedSaved.locality) : undefined
+  const resolved = selectedSaved
+    ? resolveLiveDestination(deliveryCtx, { zoneId: selectedSaved.service_area_id || '', localityId: savedLocality?.id,
+        pin: selectedSaved.pin, latitude: selectedSaved.latitude, longitude: selectedSaved.longitude, area: selectedSaved.locality,
+        confirmed: true, validatedAt: '' })
+    : resolveLiveDestination(deliveryCtx, destination)
   const scheduleResult = computeLiveSchedule(deliveryCtx, time, resolved)
   const day = preferred || scheduleResult.dates[0] || ''
-  const savedPin = savedAddresses.find(a=>a.id===selectedAddressId && a.service_area_id===resolved?.zone.id)
+  const savedPin = selectedSaved
   const pin = savedPin && isValidCoordinates(savedPin.latitude,savedPin.longitude) ? {...savedPin,gpsAccuracy:null} : destination && 'confirmed' in destination ? destination : null
-  const addressKey = [resolved?.zone.id, resolved?.locality?.id, pin?.pin, pin?.latitude, pin?.longitude].join('/')
+  const addressKey = [selectedAddressId, resolved?.zone.id, resolved?.locality?.id, pin?.pin, pin?.latitude, pin?.longitude].join('/')
 
   const rawSubtotal = lines.reduce((sum, l) => sum + lineTotal(l), 0)
   const discountRupees = appliedCoupon ? appliedCoupon.discountPaise / 100 : 0
@@ -534,6 +545,19 @@ export function Checkout({
               )}
               {step === 1 && (
                 <>
+                  {selectedSaved && savedZone?.coverage === 'localities' && <label className="field">
+                    Approved delivery locality
+                    <select value={savedLocality?.id || ''} onChange={e => {
+                      setLocalityChoice({ addressId: selectedSaved.id, id: e.target.value })
+                      setReviewedDestination(''); setError('')
+                    }}>
+                      <option value="">Choose your locality</option>
+                      {deliveryCtx.localities.filter(l => l.zoneId === savedZone.id && l.active && !l.archived)
+                        .map(l => <option key={l.id} value={l.id}>{l.name}</option>)}
+                    </select>
+                    {!deliveryCtx.localities.some(l => l.zoneId === savedZone.id && l.active && !l.archived) &&
+                      <small role="alert">No approved localities are configured for this area. Please contact support.</small>}
+                  </label>}
                       {savedAddresses.filter(a => !resolved || a.service_area_id === resolved.zone.id).length > 0 && (
                     <div className="saved-address-picker">
                       <div className="saved-address-header">
