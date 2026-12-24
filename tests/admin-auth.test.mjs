@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { runInNewContext } from 'node:vm'
 import ts from 'typescript'
+import * as workspaces from '../src/lib/workspaces.ts'
 
 // Exercise the real request guard with isolated Supabase and cookie adapters.
 function guard(roles, lookupFailed = false) {
@@ -15,7 +16,7 @@ function guard(roles, lookupFailed = false) {
       data: { user: token === 'invalid' ? null : { id: 'verified', user_metadata: { role: 'super_admin' } } },
     }) },
     from(table) {
-      if(table==='profiles'||table==='delivery_partners') return {select(){return this},eq(){return this},single(){return {data:{status:'active'}}},maybeSingle(){return {data:{id:'partner'}}}}
+      if(table==='profiles'||table==='delivery_partners') return {select(){return this},eq(){return this},single(){return {data:{status:'active'}}},maybeSingle(){return {data:table==='profiles'?{status:'active'}:{id:'partner',is_active:true}}}}
       assert.equal(table, 'user_roles')
       return { select: () => ({ eq(column, value) {
         assert.equal(column, 'user_id')
@@ -25,6 +26,7 @@ function guard(roles, lookupFailed = false) {
     },
   }
   const modules = {
+    './workspaces': workspaces,
     'server-only': {},
     '@supabase/supabase-js': { createClient: () => client },
     '@supabase/ssr': { createServerClient: () => client },
@@ -55,14 +57,15 @@ test('invalid bearer cannot inherit a valid cookie and lookup errors fail closed
   assert.equal((await guard(['admin'], true).requireStaffRole(request)).ok, false)
 })
 
-test('shared role landing respects priority and allowed destinations',()=>{
+test('shared role landing selects workspaces and validates destinations',()=>{
  const {landing}=guard([])
  assert.equal(landing(['customer'],'/checkout'),'/checkout')
  assert.equal(landing(['customer'],'//example.com'),'/')
  assert.equal(landing(['customer'],'/admin/staff'),'/')
- assert.equal(landing(['delivery_staff','customer']),'/delivery/dashboard')
- assert.equal(landing(['admin','delivery_staff']),'/admin/dashboard')
+ assert.equal(landing(['delivery_staff','customer']),'/workspaces')
+ assert.equal(landing(['admin','delivery_staff']),'/workspaces')
  assert.equal(landing(['admin'],'/admin/staff'),'/admin/dashboard')
- assert.equal(landing(['super_admin','admin']),'/super-admin/dashboard')
+ assert.equal(landing(['super_admin','admin']),'/workspaces')
  assert.equal(landing(['super_admin'],'/admin/audit'),'/admin/audit')
+ assert.equal(landing(['customer'], '/delivery/dashboard', 'suspended'), '/delivery/status')
 })

@@ -58,7 +58,8 @@ export async function POST(request: Request) {
   }
 
   const auth = await getRequestUser(request)
-  if (auth.user) {
+  if (auth.pendingDeletion) return NextResponse.json({ error: 'Account recovery required.' }, { status: 423 })
+  if (auth.user && !auth.error) {
     const { data: existingRedemption } = await admin
       .from('coupon_redemptions')
       .select('id')

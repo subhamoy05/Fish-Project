@@ -153,6 +153,7 @@ export function LoginModal({
       const res = await timedFetch('/api/customer/account?next=' + encodeURIComponent(safeNext), {
         headers: { Authorization: `Bearer ${token}` },
       })
+      if (res.status === 423) { window.location.replace('/account/recover'); return }
       if (!res.ok) {
         setError('Account unavailable. Please try again.')
         return
@@ -161,7 +162,8 @@ export function LoginModal({
       if (
         data.destination?.startsWith('/admin/') ||
         data.destination?.startsWith('/super-admin/') ||
-        data.destination?.startsWith('/delivery/')
+        data.destination?.startsWith('/delivery/') ||
+        data.destination === '/workspaces'
       ) {
         window.location.replace(data.destination)
         return

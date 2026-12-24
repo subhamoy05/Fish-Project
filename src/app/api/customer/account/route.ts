@@ -4,7 +4,6 @@ import {
   landing, isMissingColumnError,
   isMissingTableError,
   requireAuthUser,
-  writeAuditLog,
 } from '../../../../lib/supabase-server'
 
 export const dynamic = 'force-dynamic'
@@ -52,7 +51,7 @@ export async function GET(request: Request) {
 
   return NextResponse.json(
     {
-      destination: landing(auth.roles,new URL(request.url).searchParams.get('next')??'/'),
+      destination: landing(auth.roles,new URL(request.url).searchParams.get('next')??'/',auth.deliveryStatus),
       user: {
         id: auth.user.id,
         email: auth.user.email ?? '',
@@ -127,29 +126,7 @@ export async function PATCH(request: Request) {
     return NextResponse.json({ ok: true })
   }
 
-  if (body.action === 'request_deletion') {
-    const reason = String(body.deletionReason ?? '').trim().slice(0, 500)
-    const nowIso = new Date().toISOString()
-    const { data, error } = await auth.admin
-      .from('profiles')
-      .update({
-        status: 'deletion_requested',
-        deletion_requested_at: nowIso,
-        deletion_reason: reason || 'Customer requested account deletion',
-        updated_at: nowIso,
-      })
-      .eq('id', auth.user.id)
-      .select('*')
-      .single()
-
-    if (error) {
-      return NextResponse.json({ error: error.message }, { status: 400 })
-    }
-    await writeAuditLog(auth.admin, auth.user.id, 'customer.deletion_requested', 'profiles', auth.user.id, {
-      reason: reason || 'Customer requested account deletion',
-    })
-    return NextResponse.json({ profile: data })
-  }
+  if (body.action === 'request_deletion') return NextResponse.json({ error: 'Use the verified account deletion flow.' }, { status: 410 })
 
   const { data: currentProfile,error: profileError } = await auth.admin
     .from('profiles')

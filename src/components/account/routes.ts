@@ -8,7 +8,7 @@ export const accountTitles = {
   notifications: 'Notifications',
   reviews: 'My Reviews',
   support: 'Help & Support',
-  privacy: 'Privacy & Data',
+  privacy: 'Privacy & Security',
 }
 
 export type AccountTab = keyof typeof accountTitles

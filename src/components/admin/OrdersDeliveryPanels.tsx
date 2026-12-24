@@ -3,6 +3,7 @@ import { Text as LocalizedText } from '@/lib/i18n'
 
 import { BusyLabel } from '@/components/loading'
 import { DeliveryPartnerAccountForm } from './DeliveryPartnerAccountForm'
+import { PartnerAccessControls } from './PartnerAccessControls'
 import {useOrderBin} from './OrderBin'
 import * as Dialog from '@radix-ui/react-dialog'
 import Operations from '@/components/delivery/Operations'
@@ -65,7 +66,7 @@ export function OrderPanel({
   const [busyId, setBusyId] = useState('')
   const [error, setError] = useState('')
 
-  const [partners,setPartners] = useState<Array<{id:string;name:string;phone:string;assigned_zone_ids:string[];is_active:boolean;capacity?:number}>>([])
+  const [partners,setPartners] = useState<Array<{id:string;user_id:string|null;name:string;phone:string;assigned_zone_ids:string[];is_active:boolean;capacity?:number}>>([])
   useEffect(() => {
     adminFetch<{partners:typeof partners}>(supabase,'/api/admin/delivery-partners').then(result=>setPartners(result.partners)).catch(err=>setError(err.message))
   },[supabase])
@@ -246,9 +247,10 @@ export function OrderPanel({
           <fieldset><legend>Delivery zones (leave empty for all)</legend>
             {zones.filter(z=>z.active && !z.archived).map(z=><label key={z.id}><input type="checkbox" name="zone" value={z.id}
               defaultChecked={partner?.assigned_zone_ids.includes(z.id)}/>{z.name}</label>)}</fieldset>
-          {partner && <label><input name="active" type="checkbox" defaultChecked={partner.is_active}/>{<LocalizedText>{"Active"}</LocalizedText>}</label>}
           <button disabled={savingPartner} className="btn primary" type="submit"><BusyLabel busy={savingPartner}>Save partner</BusyLabel></button>
         </form>}
+        {partner && <PartnerAccessControls key={partner.id} supabase={supabase} id={partner.id}
+          active={partner.is_active} linked={!!partner.user_id} onSaved={refreshPartners} />}
         {partnerMessage&&<p role="status" style={{color:'#006e61'}}>{partnerMessage}</p>}
         {error&&<p role="alert" style={{color:'#9b291c'}}>{error}</p>}
       </details>

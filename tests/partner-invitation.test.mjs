@@ -74,7 +74,7 @@ async function post(f, body, { authorized = true, env = { APP_ORIGIN: 'https://s
       writeAuditLog: async () => {} },
   })
   const response = await exports.POST(new Request('https://store.example.invalid/api/admin/delivery-partners', {
-    method: 'POST', body: JSON.stringify({ action: 'create_partner', email, name: 'Rider', phone: '9000000000', ...body }),
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'create_partner', email, name: 'Rider', phone: '9000000000', ...body }),
   }))
   return { status: response.status, ...await response.json() }
 }

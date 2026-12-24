@@ -1,6 +1,7 @@
 'use client'
 import { Text as LocalizedText } from '@/lib/i18n'
 
+import { DeleteAccountPanel } from './DeleteAccountPanel'
 import { GuestAccount } from './GuestAccount'
 import { AppearanceSelector } from '@/components/layout/StorefrontTheme'
 import { StoreImage } from '@/components/shared/StoreImage'
@@ -258,8 +259,6 @@ export function CustomerAccountDashboard({
   const [ticketDesc, setTicketDesc] = useState('')
 
   // Privacy & deletion state
-  const [deletionReason, setDeletionReason] = useState('')
-  const [confirmDelete, setConfirmDelete] = useState(false)
   const [copiedCode, setCopiedCode] = useState('')
 
   // Unauthenticated account view state
@@ -583,30 +582,6 @@ export function CustomerAccountDashboard({
       setFeedback('Privacy preference saved.')
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not update preference.')
-    }
-  }
-
-  async function requestAccountDeletion(e: React.FormEvent) {
-    e.preventDefault()
-    if (!confirmDelete) return
-    setBusy(true)
-    setError('')
-    try {
-      await authedFetch('/api/customer/account', {
-        method: 'PATCH',
-        body: JSON.stringify({
-          action: 'request_deletion',
-          deletionReason: deletionReason.trim(),
-        }),
-      })
-      await onReload()
-      setFeedback('Account deletion request recorded. Our privacy team will process it within 7 business days.')
-      setConfirmDelete(false)
-      setDeletionReason('')
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to submit deletion request.')
-    } finally {
-      setBusy(false)
     }
   }
 
@@ -1386,47 +1361,7 @@ export function CustomerAccountDashboard({
                 </div>
               </div>
 
-              <form className="form-card checkout-form danger-card" onSubmit={requestAccountDeletion}>
-                <h3>Request Account Deletion</h3>
-                {accountData.profile.deletion_requested_at ? (
-                  <p>
-                    Your deletion request was submitted on{' '}
-                    <strong>
-                      {new Date(accountData.profile.deletion_requested_at).toLocaleDateString('en-IN')}
-                    </strong>
-                    . Our team will process it shortly.
-                  </p>
-                ) : (
-                  <>
-                    <p>
-                      You can request permanent deletion of your RojFresh profile and saved addresses.
-                      Past order invoices required for tax compliance are retained anonymously.
-                    </p>
-                    <label className="field">
-                      Reason (Optional)
-                      <input
-                        value={deletionReason}
-                        onChange={e => setDeletionReason(e.target.value)}
-                        placeholder="Why are you leaving?"
-                      />
-                    </label>
-                    <label className="check-row">
-                      <input
-                        type="checkbox"
-                        checked={confirmDelete}
-                        onChange={e => setConfirmDelete(e.target.checked)}
-                      />
-                      <span>I understand this will schedule my account for deletion.</span>
-                    </label>
-                    <button
-                      className="btn secondary"
-                      disabled={!confirmDelete || busy}
-                    >
-                      <BusyLabel busy={busy}>Submit Deletion Request</BusyLabel>
-                    </button>
-                  </>
-                )}
-              </form>
+              <DeleteAccountPanel />
             </div>
           )}
         </div>

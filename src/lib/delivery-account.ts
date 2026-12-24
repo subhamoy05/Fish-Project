@@ -1,6 +1,6 @@
 import type { SupabaseClient, User } from '@supabase/supabase-js'
 
-export type DeliveryAccountState = 'new' | 'existing' | 'unverified' | 'active' | 'suspended' | 'pending' | 'conflict' | 'access_missing'
+export type DeliveryAccountState = 'new' | 'existing' | 'unverified' | 'active' | 'suspended' | 'pending' | 'conflict' | 'access_missing' | 'link_required'
 type Partner = { id: string; user_id: string | null; invite_email: string | null; invited_at: string | null; is_active: boolean }
 
 export function normalizeDeliveryEmail(value: unknown): string | null {
@@ -13,6 +13,7 @@ export function deliveryAccountState(user: Pick<User, 'id' | 'email_confirmed_at
   if (partner) {
     if (!partner.is_active) return 'suspended'
     if (user && partner.user_id && partner.user_id !== user.id) return 'conflict'
+    if (!partner.user_id && user?.email_confirmed_at) return 'link_required'
     return user?.email_confirmed_at && partner.user_id === user.id ? 'active' : 'pending'
   }
   return user ? user.email_confirmed_at ? 'existing' : 'unverified' : 'new'

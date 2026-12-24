@@ -1390,6 +1390,11 @@ export function App() {
           cache: 'no-store',
         }),
       ])
+      if (acctRes.status === 423) {
+        setCustomerUser(null); setCustomerAccountData(null); setCustomerOrders([]); setCustomerNotifications([])
+        window.location.replace('/account/recover')
+        return
+      }
       if (acctRes.ok) {
         const acct = (await acctRes.json()) as CustomerAccountData
         setCustomerAccountData(acct)
@@ -1817,6 +1822,7 @@ export function App() {
                 <nav className="account-user-options" aria-label={t('Account options')} onClick={() => setAccountMenuPath(null)}>
                   <Link to="/account">{t('My Account')}</Link>
                   <Link to="/account/profile">{t('My Profile')}</Link>
+                  <Link to="/workspaces">Switch Workspace</Link>
                   <Link to="/orders">{t('My Orders')} ({customerOrders.length})</Link>
                   <Link to="/account/addresses">{t('Saved Addresses')}</Link>
                   <Link to="/account/wishlist">{t('Wishlist')} ({saved.length})</Link>

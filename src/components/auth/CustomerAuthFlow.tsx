@@ -102,7 +102,7 @@ export function CustomerAuthFlow({
       if (!active) return
       if(!res.ok) return setError('Account unavailable. Reload to retry.')
       const data = await res.json()
-      if(data.destination?.startsWith('/admin/') || data.destination?.startsWith('/super-admin/') || data.destination?.startsWith('/delivery/')) return window.location.replace(data.destination)
+      if(data.destination?.startsWith('/admin/') || data.destination?.startsWith('/super-admin/') || data.destination?.startsWith('/delivery/') || data.destination === '/workspaces') return window.location.replace(data.destination)
         if (data.profile?.status === 'suspended') {
         await supabase.auth.signOut()
         setError('Your account has been suspended. Please contact support.')
@@ -139,7 +139,7 @@ export function CustomerAuthFlow({
       if (!res.ok) return setError('Account unavailable. Reload to retry.')
       if (res.ok) {
         const data = await res.json()
-        if(data.destination?.startsWith('/admin/') || data.destination?.startsWith('/super-admin/') || data.destination?.startsWith('/delivery/')) return window.location.replace(data.destination)
+        if(data.destination?.startsWith('/admin/') || data.destination?.startsWith('/super-admin/') || data.destination?.startsWith('/delivery/') || data.destination === '/workspaces') return window.location.replace(data.destination)
         if (data.profile?.status === 'suspended') {
           await supabase?.auth.signOut()
           setError('Your account has been suspended. Please contact customer support.')

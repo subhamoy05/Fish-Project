@@ -442,6 +442,7 @@ export function CustomersOperationsPanel({
   const [total, setTotal] = useState(0)
   const [page, setPage] = useState(0)
   const [sort, setSort] = useState('created')
+  const [accountStatus, setAccountStatus] = useState('all')
   const [revision, setRevision] = useState(0)
   const [activity, setActivity] = useState<AdminDataset | null>(null)
   const [activityLoading, setActivityLoading] = useState(false)
@@ -459,13 +460,13 @@ export function CustomersOperationsPanel({
       setLoading(true)
       try {
         const result = await adminFetch<{ customers: AdminDataset['customers']; total: number }>(supabase,
-          '/api/admin/customers?' + new URLSearchParams({ page: String(page), search: customerQuery, sort }), { signal: controller.signal })
+          '/api/admin/customers?' + new URLSearchParams({ page: String(page), search: customerQuery, sort, accountStatus }), { signal: controller.signal })
         if (active) { setCustomers(result.customers); setTotal(result.total); setError('') }
       } catch (err) { if (active) setError(err instanceof Error ? err.message : 'Unable to load customers.') }
       finally { if (active) setLoading(false) }
     }, 300)
     return () => { active = false; clearTimeout(timer); controller.abort() }
-  }, [supabase, tab, page, customerQuery, sort, revision])
+  }, [supabase, tab, page, customerQuery, sort, accountStatus, revision])
   useEffect(() => {
     if (tab === 'customers' || tab === 'reviews') return
     const controller = new AbortController()
@@ -535,6 +536,9 @@ export function CustomersOperationsPanel({
               style={{ maxWidth: 280 }}
             />
           </div>
+          <label>Account status <select value={accountStatus} onChange={e => { setAccountStatus(e.target.value); setPage(0) }}>
+            <option value="all">All</option><option value="active">Active</option><option value="pending_deletion">Pending Deletion</option><option value="deleting">Deletion Processing</option>
+          </select></label>
           <label>Sort by <select value={sort} onChange={e => { setSort(e.target.value); setPage(0) }}>
             <option value="created">Newest first</option><option value="name">Name</option>
           </select></label>
@@ -568,7 +572,9 @@ export function CustomersOperationsPanel({
                         </td>
                         <td>{new Date(c.createdAt).toLocaleDateString('en-IN')}</td>
                         <td>
-                          <span className="status-chip">{c.status ?? 'active'}</span>
+                          <span className={'status-chip erasure-status-' + (c.accountStatus ?? 'active')}>{c.accountStatus === 'pending_deletion' ? 'Pending Deletion' : c.accountStatus === 'deleting' ? 'Deletion Processing' : c.status ?? 'active'}</span>
+                          {c.deletionRequestedAt && <small>Requested {new Date(c.deletionRequestedAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}</small>}
+                          {c.scheduledDeletionAt && <small>Scheduled {new Date(c.scheduledDeletionAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}</small>}
                         </td>
                         <td>{c.orderCount}</td>
                         <td>{formatInr(c.lifetimeSpendPaise)}</td>

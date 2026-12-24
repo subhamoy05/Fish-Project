@@ -20,7 +20,10 @@ export async function GET(request: Request) {
   }
   const search = (params.get('search') ?? '').trim().slice(0,80).replace(/[^\p{L}\p{N} @+.-]/gu, '')
   let query = auth.admin.from('profiles')
-    .select('id,full_name,email,mobile_e164,preferred_language,status,terms_accepted_at,deletion_requested_at,created_at', { count: 'exact' })
+    .select('id,full_name,email,mobile_e164,preferred_language,status,account_status,terms_accepted_at,deletion_requested_at,scheduled_deletion_at,created_at', { count: 'exact' })
+  const filter = params.get('accountStatus')
+  if (filter === 'pending_deletion' || filter === 'deleting' || filter === 'active') query = query.eq('account_status', filter)
+  query = query.neq('status', 'deleted')
   if (search) {
     const pattern = '%'+search+'%'
     query = query.or('full_name.ilike."' + pattern + '",mobile_e164.ilike."' + pattern + '",email.ilike."' + pattern + '"')
@@ -49,7 +52,7 @@ export async function GET(request: Request) {
   }
   const customers = (data ?? []).map(p => ({
     id: p.id, fullName: p.full_name ?? '', email: p.email ?? '', mobileE164: p.mobile_e164 ?? '',
-    preferredLanguage: p.preferred_language ?? 'en', status: p.status ?? 'active',
+    preferredLanguage: p.preferred_language ?? 'en', status: p.status ?? 'active', accountStatus: p.account_status ?? 'active', scheduledDeletionAt: p.scheduled_deletion_at ?? null,
     termsAcceptedAt: p.terms_accepted_at ?? null, deletionRequestedAt: p.deletion_requested_at ?? null,
     createdAt: p.created_at, orderCount: totals.get(p.id)?.count ?? 0, lifetimeSpendPaise: totals.get(p.id)?.spend ?? 0,
     addresses: (addresses.data ?? []).filter(a => a.customer_id === p.id),
@@ -97,6 +100,7 @@ export async function PATCH(request: Request) {
       updated_at: new Date().toISOString(),
     })
     .eq('id', customerId)
+    .eq('account_status', 'active')
     .select('*')
     .single()
 

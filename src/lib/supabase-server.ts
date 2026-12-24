@@ -3,8 +3,9 @@ import { createClient, type SupabaseClient, type User } from '@supabase/supabase
 import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
 import { NextResponse } from 'next/server'
+import { deliveryStatusFor, workspacesFor, type AppRole, type DeliveryStatus } from './workspaces'
 
-export type AppRole = 'super_admin' | 'owner' | 'admin' | 'operations_manager' | 'delivery_staff' | 'customer'
+export type { AppRole } from './workspaces'
 
 export const STAFF_ROLES: AppRole[] = ['super_admin', 'admin']
 export const SUPER_ADMIN_ROLES: AppRole[] = ['super_admin']
@@ -34,7 +35,7 @@ export function isMissingColumnError(error: { code?: string; message?: string } 
   return error.code === 'PGRST204' || error.code === '42703' || (error.message ?? '').includes('column')
 }
 
-export async function getRequestUser(request?: Request): Promise<{ user: User | null; roles: AppRole[]; error?: string }> {
+export async function getRequestUser(request?: Request): Promise<{ user: User | null; roles: AppRole[]; deliveryStatus?: DeliveryStatus; pendingDeletion?: boolean; error?: string }> {
   const { url, publishableKey } = getSupabaseEnv()
   const admin = createSupabaseAdmin()
   if (!url || !publishableKey || !admin) {
@@ -88,8 +89,17 @@ export async function getRequestUser(request?: Request): Promise<{ user: User | 
 export async function resolveRoles(user: User) {
   const admin = createSupabaseAdmin()!
   if(user.banned_until && Date.parse(user.banned_until)>Date.now())return {user,roles:[] as AppRole[],error:'Account suspended'}
-  const profile = await admin.from('profiles').select('status').eq('id',user.id).single()
-  if(profile.error || profile.data?.status==='suspended') return {user,roles:[] as AppRole[],error:'Account unavailable. Retry or contact support.'}
+  let profile = await admin.from('profiles').select('status,account_status').eq('id',user.id).maybeSingle()
+  if (!profile.error && !profile.data) {
+    // Legacy Auth users can predate the profile trigger. Preserve existing rows.
+    const created = await admin.from('profiles').upsert({
+      id: user.id, email: user.email?.toLowerCase() ?? null,
+    }, { onConflict: 'id', ignoreDuplicates: true })
+    if (created.error) return { user, roles: [] as AppRole[], error: 'Account unavailable. Retry or contact support.' }
+    profile = await admin.from('profiles').select('status').eq('id',user.id).maybeSingle()
+  }
+  if (profile.data?.account_status && profile.data.account_status !== 'active') return { user, roles: [] as AppRole[], pendingDeletion: true, error: 'Account recovery required.' }
+  if(profile.error || !profile.data || ['suspended','deleted'].includes(profile.data.status)) return {user,roles:[] as AppRole[],error:'Account unavailable. Retry or contact support.'}
   const { data: roleRows, error: roleError } = await admin
     .from('user_roles')
     .select('role')
@@ -100,15 +110,24 @@ export async function resolveRoles(user: User) {
   }
 
   const roles = (roleRows ?? []).map(row => row.role as AppRole)
-  if(roles.includes('delivery_staff')){
-    const partner=await admin.from('delivery_partners').select('id').eq('user_id',user.id).eq('is_active',true).maybeSingle()
-    if(partner.error) return {user,roles:[] as AppRole[],error:'Retry membership lookup'}
-    if(!partner.data || !user.email_confirmed_at) roles.splice(roles.indexOf('delivery_staff'),1)
+  const partner = await admin.from('delivery_partners').select('id,is_active')
+    .eq('user_id', user.id).maybeSingle()
+  if (partner.error) return { user, roles: [] as AppRole[], error: 'Retry membership lookup' }
+  const deliveryStatus = deliveryStatusFor(partner.data, !!user.email_confirmed_at, roles.includes('delivery_staff'))
+  if (deliveryStatus !== 'accepted') {
+    const index = roles.indexOf('delivery_staff')
+    if (index !== -1) roles.splice(index, 1)
   }
-  return { user, roles }
+  return { user, roles, deliveryStatus }
 }
 
-export function landing(roles: AppRole[], next='/'){
+export function landing(roles: AppRole[], next='/', deliveryStatus: DeliveryStatus = 'none'){
+  if (next === '/workspaces') return '/workspaces'
+  if (deliveryStatus !== 'none' && deliveryStatus !== 'accepted') {
+    if (next.startsWith('/delivery')) return '/delivery/status'
+    return '/workspaces'
+  }
+  if (workspacesFor(roles).length > 1) return '/workspaces'
   const owner=roles.includes('super_admin')
   if(owner || roles.includes('admin')){
     if(/^\/admin\/(overview|orders|delivery|products|customers|settings|offers|inventory|combos|categories|cancellations|reports)$/.test(next) ||
@@ -128,6 +147,7 @@ export async function requireAuthUser(request: Request) {
     }
   }
   const auth = await getRequestUser(request)
+  if (auth.pendingDeletion) return { ok: false as const, response: NextResponse.json({ error: 'Account recovery required.', code: 'pending_deletion' }, { status: 423 }) }
   if (auth.error) {
     return {
       ok: false as const,
@@ -140,7 +160,7 @@ export async function requireAuthUser(request: Request) {
       response: NextResponse.json({ error: 'Authentication required.' }, { status: 401 }),
     }
   }
-  return { ok: true as const, user: auth.user, roles: auth.roles, admin }
+  return { ok: true as const, user: auth.user, roles: auth.roles, deliveryStatus: auth.deliveryStatus, admin }
 }
 
 export async function requireStaffRole(request: Request, allowedRoles: AppRole[] = STAFF_ROLES) {

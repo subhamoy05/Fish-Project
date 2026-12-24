@@ -12,6 +12,7 @@ const labels: Record<DeliveryAccountState, string> = {
   active: 'Already an active delivery partner', suspended: 'Suspended account',
   pending: 'Invitation pending', conflict: 'Account link needs review',
   access_missing: 'Delivery access needs restoring',
+  link_required: 'Existing partner needs an account link',
 }
 
 export function DeliveryPartnerAccountForm({ supabase, zones, onSaved }: {
@@ -53,8 +54,8 @@ export function DeliveryPartnerAccountForm({ supabase, zones, onSaved }: {
     event.preventDefault()
     if (!lookup || busy) return
     const fields = new FormData(event.currentTarget)
-    const action = ['suspended', 'access_missing'].includes(lookup.state) ? 'reactivate' : lookup.state === 'pending' ? 'resend' : 'create_partner'
-    if (lookup.state === 'existing' && !confirmed) return
+    const action = lookup.state === 'link_required' ? 'link_identity' : ['suspended', 'access_missing'].includes(lookup.state) ? 'reactivate' : lookup.state === 'pending' ? 'resend' : 'create_partner'
+    if (['existing', 'link_required'].includes(lookup.state) && !confirmed) return
     setBusy(true); setError(''); setMessage('')
     try {
       const result = await adminFetch<{ message?: string }>(supabase, '/api/admin/delivery-partners', {
@@ -73,7 +74,7 @@ export function DeliveryPartnerAccountForm({ supabase, zones, onSaved }: {
     } finally { setBusy(false) }
   }
   const canCreate = lookup && ['new', 'existing', 'unverified'].includes(lookup.state)
-  const canAct = canCreate || lookup?.state === 'suspended' || lookup?.state === 'pending' || lookup?.state === 'access_missing'
+  const canAct = canCreate || lookup?.state === 'suspended' || lookup?.state === 'pending' || lookup?.state === 'access_missing' || lookup?.state === 'link_required'
   return <form className="admin-form-grid" onSubmit={submit}>
     <label>Email <input type="email" required value={email} disabled={busy} onChange={e => changeEmail(e.target.value)} autoComplete="off" /></label>
     <div aria-live="polite">
@@ -91,9 +92,9 @@ export function DeliveryPartnerAccountForm({ supabase, zones, onSaved }: {
         {zones.filter(z => z.active && !z.archived).map(z => <label key={z.id}><input type="checkbox" name="zone" value={z.id} />{z.name}</label>)}
       </fieldset>
     </>}
-    {lookup?.state === 'existing' && <label><input type="checkbox" checked={confirmed} onChange={e => setConfirmed(e.target.checked)} /> Confirm linking this existing account</label>}
-    {canAct && <button className="btn primary" disabled={busy || (lookup?.state === 'existing' && !confirmed)}>
-      <BusyLabel busy={busy}>{lookup?.state === 'suspended' || lookup?.state === 'access_missing' ? 'Reactivate Account' : lookup?.state === 'pending' ? 'Resend Invitation' : lookup?.state === 'existing' ? 'Link existing account' : 'Send invitation'}</BusyLabel>
+    {(lookup?.state === 'existing' || lookup?.state === 'link_required') && <label><input type="checkbox" checked={confirmed} onChange={e => setConfirmed(e.target.checked)} /> Confirm linking this existing account</label>}
+    {canAct && <button className="btn primary" disabled={busy || (['existing', 'link_required'].includes(lookup?.state ?? '') && !confirmed)}>
+      <BusyLabel busy={busy}>{lookup?.state === 'suspended' || lookup?.state === 'access_missing' ? 'Reactivate Account' : lookup?.state === 'pending' ? 'Resend Invitation' : lookup?.state === 'existing' || lookup?.state === 'link_required' ? 'Link existing account' : 'Send invitation'}</BusyLabel>
     </button>}
     {lookup?.state === 'conflict' && <p>Contact support to review the existing account link.</p>}
     {message && <p role="status">{message}</p>}

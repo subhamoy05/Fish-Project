@@ -60,6 +60,8 @@ export type AdminCustomer = {
   status?: string
   termsAcceptedAt?: string | null
   deletionRequestedAt?: string | null
+  scheduledDeletionAt?: string | null
+  accountStatus?: 'active' | 'pending_deletion' | 'deleting'
   createdAt: string
   orderCount: number
   lifetimeSpendPaise: number

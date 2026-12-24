@@ -221,7 +221,7 @@ export async function POST(req: Request) {
       return fail('Forbidden', 403)
   } else if (op !== 'code' && !roles.includes('delivery_staff'))
     return fail('Forbidden', 403)
-  if(op==='code' && roles.includes('delivery_staff')) return fail('Customer access required.',403)
+  if(op==='code' && !roles.includes('customer')) return fail('Customer access required.',403)
   if (op === 'duty') {
     const result = await db
       .from('delivery_partners')

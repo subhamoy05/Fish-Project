@@ -55,12 +55,15 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
+    if (request.headers.get('sec-fetch-site') === 'cross-site' ||
+      !request.headers.get('content-type')?.startsWith('application/json'))
+      return NextResponse.json({ error: 'Forbidden.' }, { status: 403 })
     const auth = await requireStaffRole(request)
     if (!auth.ok) return auth.response
     const { admin: supabase, user } = auth
 
     const body = (await request.json()) as {
-      action?: 'resend' | 'create_partner' | 'assign_order' | 'edit_partner' | 'reactivate'
+      action?: 'resend' | 'create_partner' | 'assign_order' | 'edit_partner' | 'reactivate' | 'suspend' | 'link_identity'
       email?: string
 
       capacity?: number | null
@@ -179,6 +182,29 @@ export async function POST(request: Request) {
       )
       return NextResponse.json({ ok: true })
     }
+    if (body.action === 'link_identity') {
+      const email = normalizeDeliveryEmail(body.email)
+      if (!email || !body.deliveryPartnerId || body.confirmed !== true)
+        return NextResponse.json({ error: 'Confirm the partner and verified account.' }, { status: 400 })
+      const found = await findDeliveryAccount(supabase, email)
+      if (!found.user?.email_confirmed_at)
+        return NextResponse.json({ error: 'A verified Auth account is required.' }, { status: 409 })
+      const result = await supabase.rpc('link_delivery_identity', {
+        actor: user.id, partner_id: body.deliveryPartnerId, identity_id: found.user.id,
+      })
+      if (result.error) return NextResponse.json({ error: 'Link rejected. Check the partner, account and suspension status.' }, { status: 409 })
+      await writeAuditLog(supabase, user.id, 'partner.link', 'delivery_partners', body.deliveryPartnerId, { userId: found.user.id })
+      return NextResponse.json({ message: 'Existing account linked.' })
+    }
+    if (body.action === 'suspend' || (body.action === 'reactivate' && body.deliveryPartnerId && !body.email)) {
+      if (!body.deliveryPartnerId) return NextResponse.json({ error: 'Partner required.' }, { status: 400 })
+      const active = body.action === 'reactivate'
+      const result = await supabase.from('delivery_partners').update({ is_active: active, available: false })
+        .eq('id', body.deliveryPartnerId).eq('is_active', !active).select('id').maybeSingle()
+      if (result.error || !result.data) return NextResponse.json({ error: 'Partner changed. Refresh and retry.' }, { status: 409 })
+      await writeAuditLog(supabase, user.id, 'partner.' + body.action, 'delivery_partners', body.deliveryPartnerId)
+      return NextResponse.json({ ok: true })
+    }
     if (body.action === 'reactivate') {
       const email = normalizeDeliveryEmail(body.email)
       if (!email) return NextResponse.json({ error: 'Valid email required.' }, { status: 400 })
@@ -214,7 +240,6 @@ export async function POST(request: Request) {
           name: body.name.trim(),
           phone: body.phone,
           assigned_zone_ids: body.assignedZoneIds ?? [],
-          is_active: body.active === true,
         })
         .eq('id', body.deliveryPartnerId)
         .select('id')

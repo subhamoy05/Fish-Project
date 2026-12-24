@@ -50,7 +50,7 @@ export async function GET(request: Request) {
       id: user.id,
       email: user.email,
       role: role === 'delivery_staff' ? 'delivery_partner' : role,
-      destination: landing(roles),
+      destination: landing(roles, '/', auth.deliveryStatus),
     },
     { headers },
   )

@@ -7,17 +7,21 @@ import { resolveRoles, landing, createSupabaseAdmin, getSupabaseEnv } from '../.
 export const dynamic = 'force-dynamic'
 
 function getRequestOrigin(request: Request): string {
-  const incoming=new URL(request.url)
   try {
-    const configured=new URL(process.env.APP_ORIGIN || incoming.origin)
-    if(configured.protocol==='https:' && !['localhost','127.0.0.1','[::1]'].includes(configured.hostname)) return configured.origin
-  } catch { /* use the same origin for a malformed site setting */ }
-  return incoming.origin
+    if (process.env.NODE_ENV === 'production' && !process.env.APP_ORIGIN) throw new Error('Missing origin')
+    const configured = new URL(process.env.APP_ORIGIN || new URL(request.url).origin)
+    const local = ['localhost','127.0.0.1','[::1]'].includes(configured.hostname)
+    if ((!local && configured.protocol === 'https:') ||
+      (process.env.NODE_ENV === 'development' && local && configured.protocol === 'http:')) return configured.origin
+  } catch { /* invalid configuration */ }
+  throw new Error('Configure a secure APP_ORIGIN')
 }
 
 export async function GET(request: Request) {
   const requestUrl = new URL(request.url)
-  const origin = getRequestOrigin(request)
+  let origin: string
+  try { origin = getRequestOrigin(request) }
+  catch { return new Response('Authentication origin is not configured.', { status: 503 }) }
   const code = requestUrl.searchParams.get('code')
   const next = sanitizeRedirectPath(requestUrl.searchParams.get('next'), '/')
   if (next === '/auth/accept-invite' || requestUrl.searchParams.get('type')==='invite') {
@@ -86,7 +90,7 @@ export async function GET(request: Request) {
       if (admin) {
         let { data: profile, error: lookupError } = await admin
           .from('profiles')
-          .select('id,full_name,mobile_e164,terms_accepted_at,status')
+          .select('id,full_name,mobile_e164,terms_accepted_at,status,account_status')
           .eq('id', data.user.id)
           .maybeSingle()
 
@@ -116,13 +120,18 @@ export async function GET(request: Request) {
           )
           const refetch = await admin
             .from('profiles')
-            .select('id,full_name,mobile_e164,terms_accepted_at,status')
+            .select('id,full_name,mobile_e164,terms_accepted_at,status,account_status')
             .eq('id', data.user.id)
             .maybeSingle()
           profile = refetch.data
         }
 
-        if (profile?.status === 'suspended') {
+        if (profile?.account_status === 'pending_deletion') {
+          const response = NextResponse.redirect(new URL('/account/recover', origin))
+          pendingCookies.forEach(({ name, value, options }) => response.cookies.set(name, value, options as Parameters<typeof response.cookies.set>[2]))
+          return response
+        }
+        if (profile?.status === 'suspended' || profile?.status === 'deleted') {
           await supabase.auth.signOut()
           const suspendedRes = NextResponse.redirect(
             new URL('/?auth=login&error=Your+account+has+been+suspended.+Please+contact+support.', origin)
@@ -135,7 +144,7 @@ export async function GET(request: Request) {
 
         const isProfileComplete = Boolean(profile?.full_name?.trim() && profile?.mobile_e164?.trim())
         const resolved=await resolveRoles(data.user)
-        redirectTarget=resolved.error?'/?auth=login&error=Retry+account+lookup':landing(resolved.roles,next)
+        redirectTarget=resolved.error?'/?auth=login&error=Retry+account+lookup':landing(resolved.roles,next,resolved.deliveryStatus)
         if (!isProfileComplete && !resolved.error && !resolved.roles.some(r=>['delivery_staff','admin','super_admin'].includes(r))) {
           redirectTarget = `/?auth=complete&next=${encodeURIComponent(redirectTarget)}`
         }

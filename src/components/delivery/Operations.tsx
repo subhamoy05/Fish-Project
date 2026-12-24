@@ -464,6 +464,7 @@ export default function Operations({
               Allow camera in site settings and reopen over HTTPS. Use Report
               issue for dispatch help. Install with Add to Home Screen.
             </p>
+            <a href="/workspaces">Switch Workspace</a>
             <button
               onClick={async () => {
                 await supabaseBrowser()?.auth.signOut()

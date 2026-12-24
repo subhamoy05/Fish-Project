@@ -1,5 +1,5 @@
-import LaunchDashboard from '@/components/auth/LaunchDashboard'
-import {landing,getRequestUser} from '@/lib/supabase-server'
+import { redirect } from 'next/navigation'
+import {getRequestUser} from '@/lib/supabase-server'
 import { StorefrontShell } from '../../components/layout/StorefrontShell'
 import { homeTitle, homeDescription, siteUrl } from '@/lib/seo'
 import type { Metadata } from 'next'
@@ -26,8 +26,8 @@ export async function generateMetadata({ searchParams }: PageProps): Promise<Met
 export default async function StorefrontPage({ searchParams }: PageProps) {
   const params = await searchParams
   const language = languageOf(params.lang)
-  const {user,roles,error}=await getRequestUser()
+  const {user,error,pendingDeletion}=await getRequestUser()
+  if (pendingDeletion) redirect('/account/recover')
   if(user && error)return <form action="/"><button>Account unavailable. Retry</button></form>
-  if(user && params.view !== 'storefront' && landing(roles)!=='/')return <LaunchDashboard destination={landing(roles)}/>
   return <StorefrontShell initialLanguage={language} />
 }
