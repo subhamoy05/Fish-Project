@@ -132,6 +132,7 @@ export async function POST(request: Request) {
       .is('deleted_at', null)
   }
 
+  const resolvedLocalityId = zoneCheck.locality?.id && isUuid(zoneCheck.locality.id) ? zoneCheck.locality.id : null
   const insertPayload = {
     customer_id: auth.user.id,
     label,
@@ -141,6 +142,7 @@ export async function POST(request: Request) {
     latitude: typeof body.latitude === 'number' ? body.latitude : null,
     longitude: typeof body.longitude === 'number' ? body.longitude : null,
     service_area_id: isUuid(zoneCheck.area.id) ? zoneCheck.area.id : null,
+    locality_id: resolvedLocalityId,
     is_default: shouldBeDefault,
     house_no: houseNo,
     floor: floor || null,
@@ -148,11 +150,10 @@ export async function POST(request: Request) {
     street,
     landmark,
     city: city || zoneCheck.area.city || null,
-    state: state || zoneCheck.area.state || null,
     receiver_name: receiverName || null,
     receiver_phone: normalizeIndianMobile(receiverPhone),
     instructions,
-    confirmed_locality_key: zoneCheck.locality?.id && isUuid(zoneCheck.locality.id) ? zoneCheck.locality.id : null,
+    confirmed_locality_key: resolvedLocalityId,
     location_confirmed_at: new Date().toISOString(),
   }
 
@@ -251,14 +252,15 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ error: 'Complete the map address and provide a name and valid Indian mobile number.' }, { status: 400 })
     }
 
+    const resolvedLocalityId = zoneCheck.locality?.id && isUuid(zoneCheck.locality.id) ? zoneCheck.locality.id : null
     updates.pin = pin
     updates.service_area_id = isUuid(zoneCheck.area.id) ? zoneCheck.area.id : null
+    updates.locality_id = resolvedLocalityId
     updates.locality = locality || zoneCheck.locality?.name || zoneCheck.area.name
-    updates.confirmed_locality_key = zoneCheck.locality?.id && isUuid(zoneCheck.locality.id) ? zoneCheck.locality.id : null
+    updates.confirmed_locality_key = resolvedLocalityId
     updates.house_no = houseNo
     updates.floor = floor || null
     updates.city = city
-    updates.state = state
     updates.receiver_name = receiverName
     updates.receiver_phone = receiverPhone
     updates.building = building
