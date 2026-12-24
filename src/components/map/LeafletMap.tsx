@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Circle, CircleMarker, MapContainer, Marker, Polygon, Polyline, TileLayer, useMap, useMapEvents } from 'react-leaflet'
+import { Circle, CircleMarker, MapContainer, Marker, Polygon, Polyline, TileLayer, ZoomControl, useMap, useMapEvents } from 'react-leaflet'
 import { divIcon, type LeafletEvent } from 'leaflet'
 import { MapPin } from 'lucide-react'
 import 'leaflet/dist/leaflet.css'
@@ -100,7 +100,8 @@ export default function LeafletMap(props: Props) {
     vertex: divIcon({ className: 'delivery-boundary-vertex', html: '<span></span>', iconSize: [14, 14], iconAnchor: [7, 7] }),
   }))
   return <div className="geoapify-frame relative h-full w-full">
-    <MapContainer center={[props.center.lat, props.center.lng]} zoom={props.zoom ?? 15} scrollWheelZoom={false} className="h-full w-full">
+    <MapContainer center={[props.center.lat, props.center.lng]} zoom={props.zoom ?? 15} scrollWheelZoom={false} zoomControl={false} className="h-full w-full">
+      <ZoomControl position="bottomright" />
       <TileLayer key={tileAttempt} url={MAP_TILE_URL} attribution={MAP_TILE_ATTRIBUTION} eventHandlers={{
         load: () => setLoading(false),
         tileerror: e => { failedTiles.current.add(`${e.coords.z}/${e.coords.x}/${e.coords.y}`); setTileError(true) },

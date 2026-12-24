@@ -6413,3 +6413,123 @@ html[data-appearance=dark] .erasure-outline,html[data-appearance=dark] .erasure-
   min-width: 22px; height: 22px; padding: 0 6px; border-radius: 999px;
   background: #e1f3e9; color: #126040; font-size: 12px; font-weight: 700; line-height: 1;
 }
+
+/* Add Address modal compact layout & map focus fixes */
+.address-panel .location-search-floating .location-search-bar:focus-within {
+  outline: none;
+  border-color: #0c831f;
+  box-shadow: 0 0 0 3px rgb(12 131 31 / 0.18), 0 4px 16px rgb(5 24 39 / 0.14);
+}
+.address-panel .location-search-floating .location-search-bar input,
+.address-panel .location-search-floating .location-search-bar input:focus {
+  outline: none;
+  box-shadow: none;
+}
+.address-panel .leaflet-bottom.leaflet-right {
+  bottom: 22px;
+  right: 8px;
+}
+.address-panel .leaflet-control-zoom {
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  overflow: hidden;
+  box-shadow: 0 2px 10px rgb(5 24 39 / 0.14);
+}
+.address-panel-header {
+  padding: 12px 20px;
+}
+.address-panel-body {
+  padding: 12px 20px 14px;
+  gap: 10px;
+}
+.address-panel-row-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  min-width: 0;
+}
+.address-panel-field {
+  gap: 4px;
+}
+.address-panel-input {
+  height: 42px;
+  padding: 0 12px;
+  border-radius: 9px;
+}
+.address-panel-phone-box {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  height: 42px;
+  border: 1px solid var(--color-border);
+  border-radius: 9px;
+  background: var(--color-card);
+  overflow: hidden;
+  transition: border-color 160ms ease, box-shadow 160ms ease;
+}
+.address-panel-phone-box:focus-within {
+  border-color: #0c831f;
+  box-shadow: 0 0 0 3px rgb(12 131 31 / 0.14);
+}
+.address-panel-phone-prefix {
+  flex: none;
+  padding: 0 8px 0 11px;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--color-muted-ink);
+  border-right: 1px solid var(--color-border);
+  line-height: 1;
+}
+.address-panel-phone-input {
+  flex: 1 1 0%;
+  min-width: 0;
+  width: 0;
+  height: 100%;
+  padding: 0 10px;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--color-ink);
+  font-size: 14px;
+  font-weight: 400;
+}
+.address-panel-phone-input::placeholder {
+  font-size: 13px;
+  color: var(--color-muted-ink);
+}
+.address-panel-footer {
+  padding: 10px 20px max(12px, env(safe-area-inset-bottom));
+  border-top: 1px solid var(--color-border);
+  background: var(--color-card);
+}
+.address-panel-save-btn {
+  height: 46px;
+  border: 0;
+}
+html[data-appearance=dark] .address-panel-phone-box {
+  background: #1b2d40;
+  border-color: #3a5066;
+}
+html[data-appearance=dark] .address-panel-phone-prefix {
+  color: #a9bdd1;
+  border-right-color: #3a5066;
+}
+html[data-appearance=dark] .address-panel-phone-input {
+  color: #eef6ff;
+}
+html[data-appearance=dark] .address-panel-phone-input::placeholder {
+  color: #93abc2;
+}
+html[data-appearance=dark] .address-panel .leaflet-control-zoom a {
+  background: #1b2d40;
+  color: #eef6ff;
+  border-color: #3a5066;
+}
+@media (max-width: 639px) {
+  .address-panel-row-2 {
+    grid-template-columns: 1fr;
+  }
+  .address-panel-phone-input {
+    font-size: 16px;
+  }
+}

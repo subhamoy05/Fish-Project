@@ -1,13 +1,14 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import dynamic from 'next/dynamic'
-import { AlertCircle, Briefcase, Building2, Home, Loader2, MapPin, X } from 'lucide-react'
+import { AlertCircle, Briefcase, Building2, Home, Loader2, MapPin, RefreshCw, X } from 'lucide-react'
 import { Text } from '@/lib/i18n'
 import type { DeliveryLocalityRecord, ServiceAreaRecord } from '@/lib/platform-types'
 import type { CustomerAddressRow } from '@/components/account/CustomerAccountDashboard'
-import type { PostalAddress } from '@/lib/address-resolution'
-import { isPointInGeoJsonPolygon, isValidCoordinates } from '@/lib/map-config'
+import type { ConfirmedMapLocation } from '@/components/map/LocationSelectionModal'
+import { isPostalPin, supportedPins, type PostalAddress } from '@/lib/address-resolution'
+import { isValidCoordinates, matchingDeliveryZones } from '@/lib/map-config'
 import { normalizeIndianMobile } from '@/business'
 import { timedFetch } from '@/lib/timed-fetch'
 
@@ -22,6 +23,7 @@ export type AddressFormModalProps = {
   zones: ServiceAreaRecord[]
   localities: DeliveryLocalityRecord[]
   editingAddress?: CustomerAddressRow | null
+  initialLocation?: ConfirmedMapLocation | null
   customerProfile: { fullName: string; mobile: string }
   onSaved: (saved: CustomerAddressRow, isServiceable: boolean) => void
 }
@@ -36,7 +38,7 @@ export default function AddressFormModal(props: AddressFormModalProps) {
   return <AddressPanel key={props.editingAddress?.id || 'new'} {...props} />
 }
 
-function AddressPanel({ onClose, zones, editingAddress: a, customerProfile, onSaved }: AddressFormModalProps) {
+function AddressPanel({ onClose, zones, localities, editingAddress: a, initialLocation, customerProfile, onSaved }: AddressFormModalProps) {
   const [label, setLabel] = useState(a?.label || 'Home')
   const [house, setHouse] = useState(a?.house_no || '')
   const [floor, setFloor] = useState(String((a as Record<string, unknown> | null)?.floor || ''))
@@ -44,26 +46,87 @@ function AddressPanel({ onClose, zones, editingAddress: a, customerProfile, onSa
   const [landmark, setLandmark] = useState(a?.landmark || '')
   const [name, setName] = useState(String((a as Record<string, unknown> | null)?.receiver_name || customerProfile.fullName || ''))
   const [phone, setPhone] = useState(() => String((a as Record<string, unknown> | null)?.receiver_phone || customerProfile.mobile || '').replace(/^\+91/, '').replace(/\D/g, '').slice(-10))
-  const [point, setPoint] = useState<{ lat: number; lng: number } | null>(
-    isValidCoordinates(a?.latitude, a?.longitude) ? { lat: a!.latitude!, lng: a!.longitude! } : null
-  )
+  const [point, setPoint] = useState<{ lat: number; lng: number } | null>(() => {
+    if (isValidCoordinates(a?.latitude, a?.longitude)) return { lat: a!.latitude!, lng: a!.longitude! }
+    if (isValidCoordinates(initialLocation?.latitude, initialLocation?.longitude)) return { lat: initialLocation!.latitude!, lng: initialLocation!.longitude! }
+    return null
+  })
   const [postal, setPostal] = useState<PostalAddress | null>(null)
-  const [formatted, setFormatted] = useState('')
+  const [formatted, setFormatted] = useState(() => {
+    if (a?.address_line) return a.address_line
+    if (initialLocation?.confirmed && initialLocation.area) {
+      return initialLocation.pin ? `${initialLocation.area}, ${initialLocation.pin}` : initialLocation.area
+    }
+    return ''
+  })
+  const [preferredZoneId, setPreferredZoneId] = useState(a?.service_area_id || initialLocation?.zoneId || '')
+  const [preferredLocalityId, setPreferredLocalityId] = useState(
+    String((a as Record<string, unknown> | null)?.confirmed_locality_key || initialLocation?.localityId || '')
+  )
   const [validation, setValidation] = useState<{ key: string; zoneId: string; localityId: string | null } | null>(null)
   const [locationError, setLocationError] = useState('')
+  const [validationNetworkError, setValidationNetworkError] = useState(false)
+  const [retryTick, setRetryTick] = useState(0)
+  const [refreshCount, setRefreshCount] = useState(0)
+  const [live, setLive] = useState<{ source: ServiceAreaRecord[]; zones: ServiceAreaRecord[]; localities: DeliveryLocalityRecord[]; failure?: string } | null>(null)
   const [gpsError, setGpsError] = useState('')
   const [locating, setLocating] = useState(false)
+  const [moving, setMoving] = useState(false)
   const [saving, setSaving] = useState(false)
   const [submitted, setSubmitted] = useState(false)
   const [error, setError] = useState('')
   const dialog = useRef<HTMLDialogElement>(null)
   const gpsRequest = useRef(0)
-  const key = point && postal ? JSON.stringify([point.lat, point.lng, postal]) : ''
-  const complete = Boolean(postal?.road && postal.locality && postal.municipality && postal.state && /^\d{6}$/.test(postal.pin || ''))
+
+  const fresh = live?.source === zones ? live : null
+  const activeZones = useMemo(() => (fresh?.zones ?? zones).filter(z => z.active && !z.archived), [fresh, zones])
+  const allLocalities = useMemo(() => fresh?.localities ?? localities, [fresh, localities])
+  const boundaries = useMemo(() => activeZones.flatMap(z => z.boundaryGeometry
+    ? [{ id: z.id, name: z.name, polygon: z.boundaryGeometry, active: true }] : []), [activeZones])
+  const matches = useMemo(() => point ? matchingDeliveryZones(point.lat, point.lng, activeZones) : [], [activeZones, point])
+  const zone = matches.find(z => z.id === preferredZoneId) ?? (matches.length === 1 ? matches[0] : undefined)
+  const zonePins = useMemo(() => zone ? supportedPins(zone) : [], [zone])
+  const resolvedPin = useMemo(() => {
+    if (postal?.pin && isPostalPin(postal.pin) && (!zonePins.length || zonePins.includes(postal.pin))) return postal.pin
+    if (initialLocation?.pin && isPostalPin(initialLocation.pin) && initialLocation.zoneId === zone?.id && (!zonePins.length || zonePins.includes(initialLocation.pin))) return initialLocation.pin
+    if (a?.pin && isPostalPin(a.pin) && (!zonePins.length || zonePins.includes(a.pin))) return a.pin
+    return zonePins.length === 1 ? zonePins[0] : (postal?.pin || a?.pin || initialLocation?.pin || '')
+  }, [postal?.pin, initialLocation?.pin, initialLocation?.zoneId, a?.pin, zone?.id, zonePins])
+  const localityOptions = useMemo(
+    () => allLocalities.filter(l => l.zoneId === zone?.id && l.active && !l.archived),
+    [allLocalities, zone?.id]
+  )
+  const resolvedLocality = localityOptions.find(l => l.id === preferredLocalityId) ?? (localityOptions.length === 1 ? localityOptions[0] : undefined)
+  const outside = Boolean(point && activeZones.length > 0 && !matches.length)
+  const key = point && zone && isPostalPin(resolvedPin)
+    ? JSON.stringify([point.lat, point.lng, zone.id, resolvedPin, resolvedLocality?.id ?? null])
+    : ''
   const verified = Boolean(key && validation?.key === key)
-  const outside = Boolean(point && zones.length && !zones.some(z => z.active && !z.archived &&
-    isPointInGeoJsonPolygon(point.lat, point.lng, z.boundaryGeometry)))
   const phoneValid = Boolean(normalizeIndianMobile(phone) && /^\d{10}$/.test(phone))
+
+  useEffect(() => {
+    let request: AbortController | undefined
+    function refresh() {
+      request?.abort()
+      const controller = new AbortController()
+      request = controller
+      void fetch('/api/delivery/validate', { cache: 'no-store', signal: controller.signal })
+        .then(async res => {
+          const data = await res.json()
+          if (!res.ok) {
+            if (!controller.signal.aborted) setLive({ source: zones, zones: [], localities: [], failure: data.error || 'Delivery areas are unavailable. Please try again.' })
+            return
+          }
+          if (!Array.isArray(data.zones) || !Array.isArray(data.localities)) throw Error()
+          if (!controller.signal.aborted) setLive({ source: zones, zones: data.zones, localities: data.localities })
+        }).catch(() => {
+          if (!controller.signal.aborted) setLive({ source: zones, zones: [], localities: [], failure: 'Unable to load delivery areas. Please check your connection and try again.' })
+        })
+    }
+    refresh()
+    window.addEventListener('focus', refresh)
+    return () => { request?.abort(); window.removeEventListener('focus', refresh) }
+  }, [zones, refreshCount])
 
   useEffect(() => {
     const el = dialog.current
@@ -79,36 +142,52 @@ function AddressPanel({ onClose, zones, editingAddress: a, customerProfile, onSa
   }, [])
 
   useEffect(() => {
-    if (!point || !postal || !complete) return
+    if (!point || !zone || !isPostalPin(resolvedPin) || moving) return
     const controller = new AbortController()
     const timer = setTimeout(() => {
-      void fetch('/api/delivery/validate', {
+      void timedFetch('/api/delivery/validate', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ latitude: point.lat, longitude: point.lng, pin: postal.pin, localityName: postal.locality }),
+        body: JSON.stringify({
+          zoneId: zone.id,
+          pin: resolvedPin,
+          localityId: resolvedLocality?.id,
+          latitude: point.lat,
+          longitude: point.lng,
+        }),
         signal: controller.signal,
       }).then(async res => {
-        if (!res.ok) throw Error()
-        return res.json() as Promise<{ eligible: boolean; zoneId?: string; localityId?: string | null; code?: string }>
-      }).then(data => {
+        const data = await res.json().catch(() => ({})) as { eligible?: boolean; zoneId?: string; localityId?: string | null; reason?: string }
+        if (!res.ok) {
+          if (!controller.signal.aborted) {
+            setValidationNetworkError(true)
+            setLocationError(data.reason || 'Unable to verify delivery availability right now.')
+          }
+          return
+        }
         if (controller.signal.aborted) return
+        setValidationNetworkError(false)
         if (data.eligible && data.zoneId) {
-          setValidation({ key, zoneId: data.zoneId, localityId: data.localityId ?? null })
+          setValidation({ key, zoneId: data.zoneId, localityId: data.localityId ?? resolvedLocality?.id ?? null })
           setLocationError('')
         } else {
-          setLocationError('Sorry, we don’t deliver to this location yet. Please select another delivery address.')
+          setValidation(null)
+          setLocationError(data.reason || 'Sorry, we don’t deliver to this location yet. Please select another delivery address.')
         }
       }).catch(() => {
-        if (!controller.signal.aborted) setLocationError('Unable to verify delivery availability. Move the pin or search again.')
+        if (!controller.signal.aborted) {
+          setValidationNetworkError(true)
+          setLocationError('Unable to verify delivery availability. Check your connection and retry.')
+        }
       })
-    }, 350)
+    }, 250)
     return () => { clearTimeout(timer); controller.abort() }
-  }, [point, postal, complete, key])
+  }, [point, zone, resolvedPin, resolvedLocality?.id, moving, key, retryTick])
 
   function selectPoint(lat: number, lng: number) {
     gpsRequest.current++
     setLocating(false)
     if (point?.lat === lat && point.lng === lng) return
-    setPoint({ lat, lng }); setPostal(null); setFormatted(''); setValidation(null); setLocationError(''); setGpsError('')
+    setPoint({ lat, lng }); setPostal(null); setFormatted(''); setValidation(null); setLocationError(''); setValidationNetworkError(false); setGpsError('')
   }
 
   function useGps() {
@@ -128,16 +207,20 @@ function AddressPanel({ onClose, zones, editingAddress: a, customerProfile, onSa
   async function save(e: React.FormEvent) {
     e.preventDefault()
     setSubmitted(true); setError('')
-    if (!verified || !point || !postal || !validation || !house.trim() || !name.trim() || !phoneValid || saving) return
+    if (!verified || !point || !zone || !validation || !house.trim() || !name.trim() || !phoneValid || saving) return
     setSaving(true)
+    const street = postal?.road || a?.street || formatted || zone.name
+    const locality = postal?.locality || resolvedLocality?.name || zone.name
+    const city = postal?.municipality || String((a as Record<string, unknown> | null)?.city || '') || zone.city || ''
+    const state = postal?.state || String((a as Record<string, unknown> | null)?.state || '') || zone.state || ''
     try {
       const res = await timedFetch('/api/customer/addresses', {
         method: a ? 'PATCH' : 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           id: a?.id, label, houseNo: house.trim(), floor: floor.trim(), building: building.trim(),
           landmark: landmark.trim(), receiverName: name.trim(), receiverPhone: phone,
-          street: postal.road, locality: postal.locality, city: postal.municipality, state: postal.state,
-          pin: postal.pin, latitude: point.lat, longitude: point.lng, serviceAreaId: validation.zoneId,
+          street, locality, city, state,
+          pin: resolvedPin, latitude: point.lat, longitude: point.lng, serviceAreaId: validation.zoneId,
           localityId: validation.localityId, isDefault: a?.is_default ?? false, instructions: a?.instructions || '',
         }),
       })
@@ -170,7 +253,7 @@ function AddressPanel({ onClose, zones, editingAddress: a, customerProfile, onSa
     )
   }
 
-  const addressTitle = postal?.locality || (formatted ? formatted.split(',')[0] : '') || ''
+  const addressTitle = zone ? `${zone.name}${resolvedPin ? ` · ${resolvedPin}` : ''}` : (postal?.locality || (formatted ? formatted.split(',')[0] : '') || '')
   const addressDescription = formatted || ''
 
   return (
@@ -195,10 +278,14 @@ function AddressPanel({ onClose, zones, editingAddress: a, customerProfile, onSa
             <CustomerLocationMap
               selectedLat={point?.lat ?? null}
               selectedLng={point?.lng ?? null}
+              boundaries={boundaries}
               onSelectLocation={selectPoint}
               onAddress={setFormatted}
               onPostalAddress={setPostal}
-              onMoving={moving => { if (moving) { setPostal(null); setValidation(null); setFormatted(''); setLocationError('') } }}
+              onMoving={value => {
+                setMoving(value)
+                if (value) { setPostal(null); setValidation(null); setFormatted(''); setLocationError(''); setValidationNetworkError(false) }
+              }}
               onRecenterGps={useGps}
               locating={locating}
               floatingSearch
@@ -219,21 +306,33 @@ function AddressPanel({ onClose, zones, editingAddress: a, customerProfile, onSa
               </div>
             </div>
             {gpsError && <p role="alert" className="address-panel-alert is-warning">{gpsError}</p>}
-            {point && !complete && postal && (
-              <p role="status" className="address-panel-alert is-warning">
-                <Text>Address details are incomplete. Adjust the pin or search for a more precise location.</Text>
+            {fresh?.failure && (
+              <p role="alert" className="address-panel-alert is-warning">
+                <span>{fresh.failure}</span>
+                <button type="button" className="ml-2 inline-flex items-center gap-1 underline" onClick={() => { setLive(null); setRefreshCount(n => n + 1) }}>
+                  <RefreshCw size={12} aria-hidden /> Retry
+                </button>
               </p>
             )}
-            {(outside || locationError) && (
+            {(outside || (!validationNetworkError && locationError)) && (
               <p role="alert" className="address-panel-alert is-error">
                 <AlertCircle size={15} className="shrink-0" aria-hidden />
                 <span><Text>{outside ? 'Sorry, we don’t deliver to this location yet. Please select another delivery address.' : locationError}</Text></span>
               </p>
             )}
-            {point && complete && !verified && !locationError && (
+            {validationNetworkError && locationError && (
+              <p role="alert" className="address-panel-alert is-warning">
+                <AlertCircle size={15} className="shrink-0" aria-hidden />
+                <span>{locationError}</span>
+                <button type="button" className="ml-2 inline-flex items-center gap-1 underline" onClick={() => setRetryTick(n => n + 1)}>
+                  <RefreshCw size={12} aria-hidden /> Retry
+                </button>
+              </p>
+            )}
+            {point && zone && isPostalPin(resolvedPin) && !verified && !locationError && !outside && (
               <p role="status" className="address-panel-alert is-muted"><Text>Checking delivery availability…</Text></p>
             )}
-            {!zones.length && (
+            {!activeZones.length && !fresh?.failure && (
               <p role="alert" className="address-panel-alert is-error">Delivery zones are currently unavailable.</p>
             )}
           </div>
@@ -269,35 +368,39 @@ function AddressPanel({ onClose, zones, editingAddress: a, customerProfile, onSa
             </fieldset>
 
             {field('House / Flat Number', house, setHouse, { required: true, placeholder: 'Flat / House no. / Street' })}
-            {field('Floor (Optional)', floor, setFloor, { placeholder: 'Floor (optional)' })}
-            {field('Tower / Block (Optional)', building, setBuilding, { placeholder: 'Tower / Block (optional)' })}
+            <div className="address-panel-row-2">
+              {field('Floor (Optional)', floor, setFloor, { placeholder: 'Floor (optional)' })}
+              {field('Tower / Block (Optional)', building, setBuilding, { placeholder: 'Tower / Block (optional)' })}
+            </div>
             {field('Nearby Landmark (Optional)', landmark, setLandmark, { placeholder: 'Nearby landmark (optional)' })}
-            {field('Your Name', name, setName, { required: true, placeholder: 'Receiver full name' })}
+            <div className="address-panel-row-2">
+              {field('Your Name', name, setName, { required: true, placeholder: 'Receiver full name' })}
 
-            <label className="address-panel-field">
-              <span className="address-panel-label">
-                <Text>Phone Number</Text>
-                <span className="address-panel-required" aria-hidden>*</span>
-              </span>
-              <span className="address-panel-phone-row">
-                <span className="address-panel-country-code">+91</span>
-                <input
-                  type="tel"
-                  inputMode="numeric"
-                  autoComplete="tel-national"
-                  placeholder="10-digit mobile number"
-                  className="address-panel-input"
-                  value={phone}
-                  onChange={e => setPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
-                  aria-invalid={submitted && !phoneValid}
-                />
-              </span>
-              {submitted && !phoneValid && (
-                <small role="alert" className="address-panel-validation">
-                  <Text>Enter a valid 10-digit Indian mobile number.</Text>
-                </small>
-              )}
-            </label>
+              <label className="address-panel-field">
+                <span className="address-panel-label">
+                  <Text>Phone Number</Text>
+                  <span className="address-panel-required" aria-hidden>*</span>
+                </span>
+                <span className="address-panel-phone-box">
+                  <span className="address-panel-phone-prefix" aria-hidden>+91</span>
+                  <input
+                    type="tel"
+                    inputMode="numeric"
+                    autoComplete="tel-national"
+                    placeholder="10-digit mobile"
+                    className="address-panel-phone-input"
+                    value={phone}
+                    onChange={e => setPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
+                    aria-invalid={submitted && !phoneValid}
+                  />
+                </span>
+                {submitted && !phoneValid && (
+                  <small role="alert" className="address-panel-validation">
+                    <Text>Enter a valid 10-digit Indian mobile number.</Text>
+                  </small>
+                )}
+              </label>
+            </div>
 
             {error && <p role="alert" className="address-panel-alert is-error">{error}</p>}
           </div>
