@@ -12,7 +12,7 @@ export function AdminWorkspace({ role, section }: { role: 'admin' | 'super_admin
     const sub=supabase?.auth.onAuthStateChange((event:string,session:{user:{id:string}}|null)=>{
       if(event==='SIGNED_OUT'||id&&id!==session?.user.id) {
         clearAdminRequests()
-        window.location.replace('/login')
+        window.location.replace('/?auth=login')
       }
       id=session?.user.id
     })
@@ -24,7 +24,7 @@ export function AdminWorkspace({ role, section }: { role: 'admin' | 'super_admin
     clearAdminRequests()
     const result = await supabase!.auth.signOut({ scope: 'local' })
     if (result.error) return window.alert('Sign out failed. Please retry.')
-    window.location.replace('/login')
+    window.location.replace('/?auth=login')
   }
 
   return <AdminDashboard key={section} supabase={supabase} role={role} section={section} onLogout={logout} />
