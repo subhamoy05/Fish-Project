@@ -7,6 +7,7 @@ import { Text } from '@/lib/i18n'
 import type { DeliveryLocalityRecord, ServiceAreaRecord } from '@/lib/platform-types'
 import type { CustomerAddressRow } from '@/components/account/CustomerAccountDashboard'
 import type { ConfirmedMapLocation } from '@/components/map/LocationSelectionModal'
+import DeliveryAlertPopup from '@/components/map/DeliveryAlertPopup'
 import { isPostalPin, supportedPins, type PostalAddress } from '@/lib/address-resolution'
 import { isValidCoordinates, matchingDeliveryZones } from '@/lib/map-config'
 import { normalizeIndianMobile } from '@/business'
@@ -66,6 +67,7 @@ function AddressPanel({ onClose, zones, localities, editingAddress: a, initialLo
   const [validation, setValidation] = useState<{ key: string; zoneId: string; localityId: string | null } | null>(null)
   const [locationError, setLocationError] = useState('')
   const [validationNetworkError, setValidationNetworkError] = useState(false)
+  const [dismissedAlertKey, setDismissedAlertKey] = useState('')
   const [retryTick, setRetryTick] = useState(0)
   const [refreshCount, setRefreshCount] = useState(0)
   const [live, setLive] = useState<{ source: ServiceAreaRecord[]; zones: ServiceAreaRecord[]; localities: DeliveryLocalityRecord[]; failure?: string } | null>(null)
@@ -314,21 +316,6 @@ function AddressPanel({ onClose, zones, localities, editingAddress: a, initialLo
                 </button>
               </p>
             )}
-            {(outside || (!validationNetworkError && locationError)) && (
-              <p role="alert" className="address-panel-alert is-error">
-                <AlertCircle size={15} className="shrink-0" aria-hidden />
-                <span><Text>{outside ? 'Sorry, we don’t deliver to this location yet. Please select another delivery address.' : locationError}</Text></span>
-              </p>
-            )}
-            {validationNetworkError && locationError && (
-              <p role="alert" className="address-panel-alert is-warning">
-                <AlertCircle size={15} className="shrink-0" aria-hidden />
-                <span>{locationError}</span>
-                <button type="button" className="ml-2 inline-flex items-center gap-1 underline" onClick={() => setRetryTick(n => n + 1)}>
-                  <RefreshCw size={12} aria-hidden /> Retry
-                </button>
-              </p>
-            )}
             {point && zone && isPostalPin(resolvedPin) && !verified && !locationError && !outside && (
               <p role="status" className="address-panel-alert is-muted"><Text>Checking delivery availability…</Text></p>
             )}
@@ -413,6 +400,32 @@ function AddressPanel({ onClose, zones, localities, editingAddress: a, initialLo
           </footer>
         </form>
       </div>
+      {(() => {
+        const alertVariant = !moving && outside
+          ? 'unavailable'
+          : !moving && validationNetworkError && locationError
+            ? 'verification_failed'
+            : !moving && locationError
+              ? 'unavailable'
+              : null
+        const alertKey = alertVariant && point ? `${alertVariant}:${point.lat},${point.lng}:${locationError}` : ''
+        const showAlert = Boolean(alertVariant && alertKey && dismissedAlertKey !== alertKey)
+        return (
+          <DeliveryAlertPopup
+            open={showAlert}
+            variant={alertVariant ?? 'unavailable'}
+            onPrimary={() => {
+              setDismissedAlertKey(alertKey)
+              if (alertVariant === 'verification_failed') {
+                setLocationError('')
+                setValidationNetworkError(false)
+                setRetryTick(n => n + 1)
+              }
+            }}
+            onSecondary={() => setDismissedAlertKey(alertKey)}
+          />
+        )
+      })()}
     </dialog>
   )
 }
