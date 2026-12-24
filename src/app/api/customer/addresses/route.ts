@@ -159,7 +159,8 @@ export async function POST(request: Request) {
   const res = await auth.admin.from('customer_addresses').insert(insertPayload).select('*').single()
 
   if (res.error) {
-    return NextResponse.json({ error: res.error.message }, { status: 400 })
+    console.error('[customer_addresses POST failed]', { code: res.error.code })
+    return NextResponse.json({ error: 'Unable to save your address right now. Please try again.' }, { status: 500 })
   }
 
   return NextResponse.json({ address: res.data }, { status: 201 })
@@ -274,7 +275,8 @@ export async function PATCH(request: Request) {
     .single()
 
   if (updErr) {
-    return NextResponse.json({ error: updErr.message }, { status: 400 })
+    console.error('[customer_addresses PATCH failed]', { code: updErr.code })
+    return NextResponse.json({ error: 'Unable to update your address right now. Please try again.' }, { status: 500 })
   }
 
   return NextResponse.json({ address: updated })
@@ -315,7 +317,8 @@ export async function DELETE(request: Request) {
     .is('deleted_at', null)
 
   if (deleteErr) {
-    return NextResponse.json({ error: deleteErr.message }, { status: 400 })
+    console.error('[customer_addresses DELETE failed]', { code: deleteErr.code })
+    return NextResponse.json({ error: 'Unable to delete this address right now. Please try again.' }, { status: 500 })
   }
 
   if (target.is_default) {
