@@ -161,6 +161,23 @@ export async function POST(request: Request) {
     loadDeliveryDataset(auth.admin, false, config),
   ])
 
+  // Saved addresses belong to the authenticated customer. Use their stored
+  // coordinates and locality for all subsequent pricing and eligibility checks.
+  const addressId = String(body.addressId ?? '').trim()
+  let existingAddr: Record<string, unknown> | null = null
+  if (addressId) {
+    const { data, error } = await auth.admin.from('customer_addresses').select('*')
+      .eq('id', addressId).eq('customer_id', auth.user.id).maybeSingle()
+    if (error || !data) return NextResponse.json({ error: 'Select a valid saved address.' }, { status: 400 })
+    existingAddr = data
+    body = { ...body, serviceAreaId: String(data.service_area_id ?? ''), pin: String(data.pin ?? ''),
+      latitude: data.latitude == null ? undefined : Number(data.latitude),
+      longitude: data.longitude == null ? undefined : Number(data.longitude),
+      localityId: String(data.confirmed_locality_key ?? data.locality_id ?? '') || undefined,
+      localityName: String(data.locality ?? ''),
+    }
+  }
+
   const area = deliveryData.zones.find((z) => z.id === body.serviceAreaId && z.active && !z.archived)
   if (!area) {
     return NextResponse.json({ error: 'Selected delivery area is unavailable.' }, { status: 400 })
@@ -172,7 +189,7 @@ export async function POST(request: Request) {
   if (!supportedPins(area).includes(postalPin)) {
     return NextResponse.json({ error: 'This PIN is not approved for the selected delivery area.' }, { status: 400 })
   }
-  let postalLocality = String(body.address?.locality || body.localityName || area.name).trim().slice(0, 140) || area.name
+  let postalLocality = String(body.localityName || body.address?.locality || area.name).trim().slice(0, 140) || area.name
 
   if (
     typeof body.longitude !== 'number' ||
@@ -369,34 +386,16 @@ export async function POST(request: Request) {
 
   let addressVersion
   let newAddress
-  const addressId = String(body.addressId ?? '').trim()
   let addressFields = body.address
-  if (addressId) {
-    const { data: existingAddr } = await auth.admin
-      .from('customer_addresses')
-      .select('*')
-      .eq('id', addressId)
-      .eq('customer_id', auth.user.id)
-      .maybeSingle()
-    if (
-      !existingAddr ||
-      existingAddr.pin !== postalPin ||
-      existingAddr.service_area_id !== area.id
-    )
-      return NextResponse.json({ error: 'Select an address in this locality.' }, { status: 400 })
-    if (
-      existingAddr.latitude != null &&
-      (Number(existingAddr.latitude) !== body.latitude || Number(existingAddr.longitude) !== body.longitude)
-    )
-      return NextResponse.json({ error: 'Confirm the pin for this saved address.' }, { status: 400 })
+  if (existingAddr) {
     addressVersion = existingAddr.updated_at
-    postalLocality = existingAddr.locality || postalLocality
+    postalLocality = String(existingAddr.locality || postalLocality)
     addressFields = {
-      house: existingAddr.house_no ?? existingAddr.address_line,
-      building: existingAddr.building,
-      street: existingAddr.street,
-      landmark: existingAddr.landmark,
-      instructions: existingAddr.instructions,
+      house: String(existingAddr.house_no || existingAddr.address_line || ''),
+      building: String(existingAddr.building || ''),
+      street: String(existingAddr.street || ''),
+      landmark: String(existingAddr.landmark || ''),
+      instructions: String(existingAddr.instructions || ''),
     }
   }
 
@@ -457,11 +456,12 @@ export async function POST(request: Request) {
     delivery_pincode: postalPin,
     delivery_address_snapshot: {
       ...addressFields,
+      address_line: existingAddr?.address_line || newAddress?.address_line,
       area: area.name,
       locality: postalLocality,
       pin: postalPin,
-      city: area.city,
-      state: area.state,
+      city: existingAddr?.city || area.city,
+      state: existingAddr?.state || area.state,
       customerName: body.customerName,
       phone: body.phone,
       paymentMethod,
@@ -535,8 +535,14 @@ export async function POST(request: Request) {
     .from('orders')
     .select(orderDetailsSelect)
     .eq('id', orderRow.id)
+    .eq('customer_id', auth.user.id)
     .single()
 
-  if (!hydrated) return NextResponse.json({ error: 'Check My Orders for confirmation.' }, { status: 503 })
+  if (!hydrated) {
+    const { data: confirmed } = await auth.admin.from('orders').select('reference')
+      .eq('id', orderRow.id).eq('customer_id', auth.user.id).maybeSingle()
+    if (confirmed?.reference) return NextResponse.json({ order: { reference: confirmed.reference } }, { status: 201 })
+    return NextResponse.json({ error: 'Check My Orders for confirmation.' }, { status: 503 })
+  }
   return NextResponse.json({ order: mapOrderRow(hydrated as Record<string, unknown>) }, { status: 201 })
 }

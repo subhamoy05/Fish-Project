@@ -1,6 +1,7 @@
 'use client'
 import { Text as LocalizedText } from '@/lib/i18n'
 
+import AddressFormModal from '@/features/checkout/components/AddressFormModal'
 import { DeleteAccountPanel } from './DeleteAccountPanel'
 import { GuestAccount } from './GuestAccount'
 import { AppearanceSelector } from '@/components/layout/StorefrontTheme'
@@ -8,7 +9,6 @@ import { StoreImage } from '@/components/shared/StoreImage'
 import { MyReviews, OrderReviews } from '@/components/Reviews'
 import { timedFetch } from '@/lib/timed-fetch'
 import { UploadProgress, BusyLabel, AuthLoader } from '@/components/loading'
-import dynamic from 'next/dynamic'
 import { useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import NextLink from 'next/link'
@@ -23,7 +23,6 @@ import {
   ArrowLeft,
   ArrowRight,
   Bell,
-  Briefcase,
   Camera,
   Check,
   Copy,
@@ -35,7 +34,6 @@ import {
   Home,
   ChevronRight, Star,
   Link2,
-  LocateFixed,
   LogOut,
   Mail,
   MapPin,
@@ -58,7 +56,6 @@ import { dateLabel, money, weight } from '../../store'
 import { Link } from '../shared/Link'
 import { OrderTrackingTimeline, type OrderHistoryRow } from './OrderTrackingTimeline'
 
-const AddressMap = dynamic(() => import('../map/CustomerLocationMap'), {ssr:false})
 
 export type CustomerAddressRow = {
   id: string
@@ -232,26 +229,7 @@ export function CustomerAccountDashboard({
   const [orderFilter, setOrderFilter] = useState<'all' | 'active' | 'past'>('all')
   const [expandedOrderId, setExpandedOrderId] = useState<string | null>(null)
 
-  // Address form state
-  const addressForm = useRef<HTMLFormElement>(null)
-  const [addrFormOpen, setAddrFormOpen] = useState(false)
-  const [editingAddrId, setEditingAddrId] = useState<string | null>(null)
-  const [addrLabel, setAddrLabel] = useState<'Home' | 'Work' | 'Other'>('Home')
-  const [addrZoneId, setAddrZoneId] = useState(deliveryCtx.zones.find(z => z.active && !z.archived)?.id ?? '')
-  const [addrLocalityId, setAddrLocalityId] = useState('')
-  const [addrPin, setAddrPin] = useState(deliveryCtx.zones.find(z => z.active && !z.archived)?.pin ?? '')
-  const [addrHouse, setAddrHouse] = useState('')
-  const [addrBuilding, setAddrBuilding] = useState('')
-  const [addrStreet, setAddrStreet] = useState('')
-  const [addrLandmark, setAddrLandmark] = useState('')
-  const [addrInstructions, setAddrInstructions] = useState('')
-  const [mapOpen, setMapOpen] = useState(false)
-  const [addrLat, setAddrLat] = useState<number | null>(null)
-  const [addrLng, setAddrLng] = useState<number | null>(null)
-  const [addrDefault, setAddrDefault] = useState(false)
-  const gpsRequest = useRef(0)
-  const [gpsStatus, setGpsStatus] = useState('')
-
+  const [addressEditor, setAddressEditor] = useState<CustomerAddressRow | null | undefined>(undefined)
   // Support ticket state
   const [ticketSubject, setTicketSubject] = useState('')
   const [ticketCategory, setTicketCategory] = useState('order')
@@ -304,12 +282,6 @@ export function CustomerAccountDashboard({
   const filteredOrders = orderFilter === 'active' ? activeOrders : orderFilter === 'past' ? pastOrders : orders
   const unreadNotifs = accountData.notifications.filter(n => !n.read_at).length
   const wishlistProducts = products.filter(p => savedWishlistIds.includes(p.id))
-  const activeZones = deliveryCtx.zones.filter(z => z.active && !z.archived)
-  const selectedZone = activeZones.find(z => z.id === addrZoneId) ?? activeZones.find(z => z.pin === addrPin)
-  const zoneLocalities = selectedZone
-    ? deliveryCtx.localities.filter(l => l.zoneId === selectedZone.id && l.active && !l.archived)
-    : []
-
   async function authedFetch(url: string, init?: RequestInit) {
     const supabase = supabaseBrowser()
     const token = supabase ? (await supabase.auth.getSession()).data.session?.access_token : undefined
@@ -394,113 +366,6 @@ export function CustomerAccountDashboard({
       setError(err instanceof Error ? err.message : 'Unable to link Google account.')
     } finally {
       setLinking(false)
-    }
-  }
-
-  function openNewAddress() {
-    const firstZone = activeZones[0]
-    const firstLoc = firstZone
-      ? deliveryCtx.localities.find(l => l.zoneId === firstZone.id && l.active && !l.archived)
-      : undefined
-    setEditingAddrId(null)
-    setAddrLabel('Home')
-    setAddrZoneId(firstZone?.id ?? '')
-    setAddrPin(firstZone?.pin ?? '')
-    setAddrLocalityId(firstLoc?.id ?? '')
-    setAddrHouse('')
-    setAddrBuilding('')
-    setAddrStreet('')
-    setAddrLandmark('')
-    setAddrInstructions('')
-    setAddrLat(null)
-    setAddrLng(null)
-    setAddrDefault(accountData!.addresses.length === 0)
-    setGpsStatus('')
-    gpsRequest.current++
-    setMapOpen(false)
-    setAddrFormOpen(true)
-    requestAnimationFrame(() => addressForm.current?.scrollIntoView({ block: 'start' }))
-  }
-
-  function openEditAddress(addr: CustomerAddressRow) {
-    setEditingAddrId(addr.id)
-    setAddrLabel((['Home', 'Work', 'Other'].includes(addr.label) ? addr.label : 'Other') as 'Home' | 'Work' | 'Other')
-    setAddrZoneId(addr.service_area_id ?? activeZones.find(z => z.pin === addr.pin)?.id ?? '')
-    setAddrPin(addr.pin)
-    setAddrLocalityId(addr.confirmed_locality_key ?? addr.locality_id ?? '')
-    setAddrHouse(addr.house_no ?? '')
-    setAddrBuilding(addr.building ?? '')
-    setAddrStreet(addr.street ?? addr.address_line ?? '')
-    setAddrLandmark(addr.landmark ?? '')
-    setAddrInstructions(addr.instructions ?? '')
-    setAddrLat(addr.latitude ?? null)
-    setAddrLng(addr.longitude ?? null)
-    setAddrDefault(addr.is_default)
-    setGpsStatus('')
-    gpsRequest.current++
-    setMapOpen(false)
-    setAddrFormOpen(true)
-    requestAnimationFrame(() => addressForm.current?.scrollIntoView({ block: 'start' }))
-  }
-
-  function detectGps() {
-    if (!navigator.geolocation) {
-      setGpsStatus('Geolocation is not supported in this browser.')
-      return
-    }
-    setGpsStatus('Detecting GPS coordinates…')
-    const request = ++gpsRequest.current
-    navigator.geolocation.getCurrentPosition(
-      pos => {
-        if (request !== gpsRequest.current) return
-        setAddrLat(Number(pos.coords.latitude.toFixed(6)))
-        setAddrLng(Number(pos.coords.longitude.toFixed(6)))
-        setGpsStatus(
-          `GPS pinned (${pos.coords.latitude.toFixed(4)}, ${pos.coords.longitude.toFixed(4)}). Confirm your zone & PIN below.`
-        )
-      },
-      err => {
-        if (request !== gpsRequest.current) return
-        setGpsStatus(err.message || 'Location permission denied.')
-      },
-      { enableHighAccuracy: true, timeout: 10000 }
-    )
-  }
-
-  async function saveAddress(e: React.FormEvent) {
-    e.preventDefault()
-    setError('')
-    setFeedback('')
-    setBusy(true)
-    try {
-      const locObj = zoneLocalities.find(l => l.id === addrLocalityId)
-      const payload = {
-        id: editingAddrId ?? undefined,
-        label: addrLabel,
-        houseNo: addrHouse.trim(),
-        building: addrBuilding.trim(),
-        street: addrStreet.trim(),
-        landmark: addrLandmark.trim(),
-        instructions: addrInstructions.trim(),
-        pin: addrPin.trim(),
-        serviceAreaId: selectedZone?.id ?? null,
-        localityId: locObj?.id ?? null,
-        locality: locObj?.name ?? selectedZone?.name ?? '',
-        latitude: addrLat,
-        longitude: addrLng,
-        isDefault: addrDefault,
-      }
-      await authedFetch('/api/customer/addresses', {
-        method: editingAddrId ? 'PATCH' : 'POST',
-        body: JSON.stringify(payload),
-      })
-      setAddrFormOpen(false)
-      await onReload()
-      setFeedback(editingAddrId ? 'Delivery address updated.' : 'Delivery address added.')
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to save address.')
-    } finally {
-      setBusy(false)
     }
   }
 
@@ -959,140 +824,16 @@ export function CustomerAccountDashboard({
           {tab === 'addresses' && (
             <div className="account-stack">
               <div className="panel-head">
-                <button type="button" className="btn primary" onClick={openNewAddress}>
+                <button type="button" className="btn primary" onClick={() => setAddressEditor(null)}>
                   <Plus size={16} /> Add New Address
                 </button>
               </div>
 
-              {addrFormOpen && (
-                <form ref={addressForm} className="form-card checkout-form address-editor" onSubmit={saveAddress}>
-                  <div className="panel-head">
-                    <h3>{editingAddrId ? 'Edit Address' : 'New Delivery Address'}</h3>
-                    <button type="button" className="btn secondary" disabled={gpsStatus.startsWith('Detecting')} onClick={detectGps}>
-                      <LocateFixed size={15} /> Detect GPS
-                    </button>
-                  </div>
-                  {mapOpen ? <AddressMap selectedLat={addrLat} selectedLng={addrLng} onSelectLocation={(lat,lng)=>{gpsRequest.current++;setGpsStatus('');setAddrLat(lat);setAddrLng(lng)}} /> : (
-                <button type="button" className="btn secondary full" onClick={() => setMapOpen(true)}>
-                  Select Location on Map
-                </button>
-              )}
-                  {gpsStatus && <p className="notice">{gpsStatus}</p>}
-
-                  <div className="pills">
-                    {(['Home', 'Work', 'Other'] as const).map(lbl => (
-                      <button
-                        key={lbl}
-                        type="button"
-                        className={addrLabel === lbl ? 'selected' : ''}
-                        onClick={() => setAddrLabel(lbl)}
-                      >
-                        {lbl === 'Home' ? <Home size={14} /> : lbl === 'Work' ? <Briefcase size={14} /> : <MapPin size={14} />}
-                        {lbl}
-                      </button>
-                    ))}
-                  </div>
-
-                  <div className="address-two-col">
-                    <label className="field">
-                      Service Zone & PIN *
-                      <select
-                        required
-                        value={addrZoneId}
-                        onChange={e => {
-                          const z = activeZones.find(item => item.id === e.target.value)
-                          setAddrZoneId(e.target.value)
-                          setAddrPin(z?.pin ?? '')
-                          const firstLoc = deliveryCtx.localities.find(
-                            l => l.zoneId === e.target.value && l.active && !l.archived
-                          )
-                          setAddrLocalityId(firstLoc?.id ?? '')
-                        }}
-                      >
-                        {activeZones.map(z => (
-                          <option key={z.id} value={z.id}>
-                            {z.name} ({z.pin})
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-
-                    <label className="field">
-                      PIN Code *
-                      <input
-                        required
-                        pattern="\d{6}"
-                        maxLength={6}
-                        value={addrPin}
-                        onChange={e => setAddrPin(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                      />
-                    </label>
-                  </div>
-
-                  {zoneLocalities.length > 0 && (
-                    <label className="field">
-                      Locality / Neighbourhood *
-                      <select
-                        required
-                        value={addrLocalityId}
-                        onChange={e => setAddrLocalityId(e.target.value)}
-                      >
-                        {zoneLocalities.map(loc => (
-                          <option key={loc.id} value={loc.id}>
-                            {loc.name}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  )}
-
-                  <div className="address-two-col">
-                    <label className="field">
-                      House / Flat No *
-                      <input required value={addrHouse} onChange={e => setAddrHouse(e.target.value)} />
-                    </label>
-                    <label className="field">
-                      Building / Apartment
-                      <input value={addrBuilding} onChange={e => setAddrBuilding(e.target.value)} />
-                    </label>
-                  </div>
-
-                  <label className="field">
-                    Street / Road *
-                    <input required value={addrStreet} onChange={e => setAddrStreet(e.target.value)} />
-                  </label>
-
-                  <div className="address-two-col">
-                    <label className="field">
-                      Landmark
-                      <input value={addrLandmark} onChange={e => setAddrLandmark(e.target.value)} />
-                    </label>
-                    <label className="field">
-                      Delivery Instructions
-                      <input value={addrInstructions} onChange={e => setAddrInstructions(e.target.value)} />
-                    </label>
-                  </div>
-
-                  <label className="check-row">
-                    <input
-                      type="checkbox"
-                      checked={addrDefault}
-                      onChange={e => setAddrDefault(e.target.checked)}
-                    />
-                    <span>Set as default delivery address</span>
-                  </label>
-
-                  <div className="form-actions">
-                    <button type="button" className="btn secondary" onClick={() => setAddrFormOpen(false)}>
-                      {<LocalizedText>{"Cancel"}</LocalizedText>}
-                    </button>
-                    <button className="btn primary" disabled={busy}>
-                      <BusyLabel busy={busy}>Save Address</BusyLabel>
-                    </button>
-                  </div>
-                </form>
-              )}
-
+              {addressEditor !== undefined && <AddressFormModal open
+                editingAddress={addressEditor} zones={deliveryCtx.zones} localities={deliveryCtx.localities}
+                customerProfile={{ fullName: accountData.profile.full_name || '', mobile: accountData.profile.mobile_e164 || '' }}
+                onClose={() => setAddressEditor(undefined)}
+                onSaved={() => { void onReload(); setFeedback('Delivery address saved.') }} />}
               <div className="address-list">
                 {accountData.addresses.length === 0 ? (
                   <div className="form-card">
@@ -1120,7 +861,7 @@ export function CustomerAccountDashboard({
                             type="button"
                             className="icon"
                             aria-label="Edit address"
-                            onClick={() => openEditAddress(addr)}
+                            onClick={() => setAddressEditor(addr)}
                           >
                             <Pencil size={15} />
                           </button>

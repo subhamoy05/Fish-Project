@@ -22,6 +22,7 @@ export function postalAddress(address: Record<string, unknown> = {}): PostalAddr
     municipality: first('municipality', 'city', 'town', 'county'),
     pin: first('postcode')?.match(/\b\d{6}\b/)?.[0],
     houseNumber: first('house_number'),
+    state: first('state'),
   }
 }
 

@@ -1,5 +1,5 @@
 'use client'
-import { Text as LocalizedText } from '@/lib/i18n'
+import { Text as LocalizedText, useLanguage } from '@/lib/i18n'
 
 import { useEffect, useRef, useState } from 'react'
 import { LoaderCircle, LocateFixed, MapPin, Search, X } from 'lucide-react'
@@ -29,6 +29,7 @@ export default function CustomerLocationMap({
   selectedLat, selectedLng, gpsLat, gpsLng, gpsAccuracy, boundaries = [], onSelectLocation, onPostalAddress,
   onRecenterGps, onAddress, onMoving, locating = false, heightClassName = 'h-64 sm:h-72',
 }: CustomerLocationMapProps) {
+  const { t } = useLanguage()
   const [query, setQuery] = useState('')
   const [places, setPlaces] = useState<Place[]>([])
   const [message, setMessage] = useState('')
@@ -48,7 +49,7 @@ export default function CustomerLocationMap({
   useEffect(() => { addressCallback.current = onAddress }, [onAddress])
   useEffect(() => { postalCallback.current = onPostalAddress }, [onPostalAddress])
   function movingChanged(moving: boolean) {
-    if (moving) { reverse.current?.abort(); onAddress?.('') }
+    if (moving) { reverse.current?.abort(); lastLookup.current = ''; onAddress?.('') }
     else setSettled(value => value + 1)
     onMoving?.(moving)
   }
@@ -132,7 +133,7 @@ export default function CustomerLocationMap({
       setPlaces(data.places || [])
       if (!data.places?.length) setMessage('No results. Move the map to your doorstep.')
     } catch {
-      if (!controller.signal.aborted) setMessage('Address search is unavailable. Select your location on the map or use GPS, then enter the address at checkout.')
+      if (!controller.signal.aborted) setMessage('Address search is unavailable. Move the map or use GPS to select your location.')
     } finally {
       if (search.current === controller) { searching.current = false; setLoading(false) }
     }
@@ -148,7 +149,7 @@ export default function CustomerLocationMap({
     <div className="location-search-wrap">
       <form role="search" className="location-search-bar" onSubmit={e => { e.preventDefault(); void submit() }}>
         <Search size={17} className="location-search-icon" aria-hidden />
-        <input aria-label="Search delivery address" placeholder="Search area, address or PIN" maxLength={160} value={query}
+        <input aria-label={t('Search delivery address')} placeholder={t('Search area, address or PIN')} maxLength={160} value={query}
           onChange={e => change(e.target.value)} />
         {query && <button type="button" className="location-search-clear" aria-label="Clear search" onClick={() => change('')}><X size={16} aria-hidden /></button>}
         <button type="submit" className="location-search-submit" disabled={loading} aria-busy={loading}>
@@ -160,9 +161,9 @@ export default function CustomerLocationMap({
           onClick={() => { selectedPlace.current = p; setPlaces([]); handleMove(p.lat, p.lng) }}>{p.name}</button>)}
       </div>}
     </div>
-    <p role="status" className="location-search-message" data-visible={!!message}>{message}</p>
+    <p role="status" className="location-search-message" data-visible={!!message}><LocalizedText>{message}</LocalizedText></p>
     {lookupWarning && <p role="status" className="text-xs text-slate-600 dark:text-slate-300">
-      Address lookup is unavailable. You can enter your address at checkout.
+      <LocalizedText>Address lookup is unavailable. Adjust the pin or search again to verify your address.</LocalizedText>
     </p>}
     {query.includes('+') && selectedLat != null && selectedLng != null && <label className="text-xs">
       <input type="checkbox" checked={useReference} onChange={e => setUseReference(e.target.checked)} />
@@ -183,6 +184,6 @@ export default function CustomerLocationMap({
         <LocateFixed size={19} />
       </button>}
     </div>
-    <p className="text-center text-xs text-slate-500 dark:text-slate-400">Move map to adjust pin</p>
+    <p className="text-center text-xs text-slate-500 dark:text-slate-400"><LocalizedText>Move map to adjust pin</LocalizedText></p>
   </div>
 }

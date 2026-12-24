@@ -11,7 +11,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from '@/components/shared/Link'
 import { useParams, useRouter } from 'next/navigation'
 import { AnimatePresence, motion } from 'framer-motion'
-import { ArrowLeft, ArrowRight, Check, ChevronDown, CreditCard, MapPin, Plus, ShoppingBag, Tag, Truck } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Check, ChevronDown, CreditCard, Plus, ShoppingBag, Tag, Truck } from 'lucide-react'
 import { supabaseBrowser } from '@/lib/supabase-browser'
 import { resolveProductImageSrc } from '@/lib/platform-defaults'
 import type { PaymentSettingsConfig } from '@/lib/platform-types'
@@ -20,7 +20,6 @@ import {
   computeLiveSchedule,
   resolveLiveDestination,
   type LiveDeliveryContext,
-  type LocationChoice,
 } from '@/features/delivery/components/DeliveryLocationModal'
 import { dateLabel, defaultWindow, lineTotal, money, weight } from '@/store'
 import type { Line } from '@/store'
@@ -29,6 +28,8 @@ import { OrderTrackingTimeline, type OrderHistoryRow } from '@/components/accoun
 import type { CustomerAddressRow } from '@/components/account/CustomerAccountDashboard'
 import { getCustomerCancellationEligibility } from '@/lib/cancellation'
 import { CancelOrderModal } from '@/components/orders/CancelOrderModal'
+import AddressFormModal from './AddressFormModal'
+import { formatOrderWindow } from '@/lib/order-details'
 
 function Items({ lines }: { lines: Line[] }) {
   return (
@@ -68,11 +69,9 @@ function Arrival({ date, window = defaultWindow }: { date: string; window?: stri
 export function Checkout({
   lines,
   deliveryCtx,
-  destination,
   paymentSettings,
   couponsEnabled,
   time,
-  changeLocation,
   onOrderPlaced,
   customerUser,
   authReady = true,
@@ -82,11 +81,9 @@ export function Checkout({
 }: {
   lines: Line[]
   deliveryCtx: LiveDeliveryContext
-  destination: LocationChoice
   paymentSettings: PaymentSettingsConfig
   couponsEnabled: boolean
   time: Date
-  changeLocation: () => void
   onOrderPlaced: (reference: string) => void
   customerUser: { id: string; email: string } | null
   authReady?: boolean
@@ -107,16 +104,10 @@ export function Checkout({
     email: data.email || customerUser?.email || '',
   }
 
-  const [address, setAddress] = useState({
-    house: '',
-    building: '',
-    street: '',
-    locality: '',
-    landmark: '',
-    instructions: '',
-  })
+  const [addressPanel, setAddressPanel] = useState(false)
+  const [newAddresses, setNewAddresses] = useState<CustomerAddressRow[]>([])
+  const allAddresses = [...newAddresses, ...savedAddresses.filter(a => !newAddresses.some(n => n.id === a.id))]
   const [selectedAddressId, setSelectedAddressId] = useState<string>('')
-  const [localityChoice, setLocalityChoice] = useState<{ addressId: string; id: string } | null>(null)
   const paymentMethod = 'cod'
   const [couponInput, setCouponInput] = useState('')
   const [appliedCoupon, setAppliedCoupon] = useState<{ code: string; discountPaise: number } | null>(null)
@@ -134,7 +125,7 @@ export function Checkout({
 
   const totalItems = lines.reduce((sum, l) => sum + l.qty, 0)
 
-  const goToStep = useCallback((nextStep: number) => {
+  const goToStep = (nextStep: number) => {
     setStep(nextStep)
     setError('')
     setFieldErrors({})
@@ -145,7 +136,7 @@ export function Checkout({
         window.scrollTo({ top: 0, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' })
       }
     })
-  }, [])
+  }
 
   const focusField = useCallback((name: string) => {
     requestAnimationFrame(() => {
@@ -157,20 +148,20 @@ export function Checkout({
     })
   }, [])
 
-  const selectedSaved = savedAddresses.find(a => a.id === selectedAddressId)
+  const selectedSaved = allAddresses.find(a => a.id === selectedAddressId)
   const savedZone = deliveryCtx.zones.find(z => z.id === selectedSaved?.service_area_id && z.active && !z.archived)
   const savedLocality = selectedSaved && savedZone ? resolveApprovedLocality(deliveryCtx.localities, savedZone.id,
-    localityChoice?.addressId === selectedSaved.id ? localityChoice.id : selectedSaved.confirmed_locality_key || selectedSaved.locality_id,
+    selectedSaved.confirmed_locality_key || selectedSaved.locality_id,
     selectedSaved.locality) : undefined
   const resolved = selectedSaved
     ? resolveLiveDestination(deliveryCtx, { zoneId: selectedSaved.service_area_id || '', localityId: savedLocality?.id,
         pin: selectedSaved.pin, latitude: selectedSaved.latitude, longitude: selectedSaved.longitude, area: selectedSaved.locality,
         confirmed: true, validatedAt: '' })
-    : resolveLiveDestination(deliveryCtx, destination)
+    : undefined
   const scheduleResult = computeLiveSchedule(deliveryCtx, time, resolved)
   const day = preferred || scheduleResult.dates[0] || ''
   const savedPin = selectedSaved
-  const pin = savedPin && isValidCoordinates(savedPin.latitude,savedPin.longitude) ? {...savedPin,gpsAccuracy:null} : destination && 'confirmed' in destination ? destination : null
+  const pin = savedPin && isValidCoordinates(savedPin.latitude,savedPin.longitude) ? {...savedPin,gpsAccuracy:null} : null
   const addressKey = [selectedAddressId, resolved?.zone.id, resolved?.locality?.id, pin?.pin, pin?.latitude, pin?.longitude].join('/')
 
   const rawSubtotal = lines.reduce((sum, l) => sum + lineTotal(l), 0)
@@ -180,11 +171,8 @@ export function Checkout({
   const finalTotal = Math.round((discountedSubtotal + fee) * 100) / 100
   const available = isValidCoordinates(pin?.latitude, pin?.longitude) && !!resolved && scheduleResult.dates.length > 0
   const completeAddress = [
-    address.house,
-    address.building,
-    address.street,
-    address.locality || resolved?.area,
-    address.landmark,
+    selectedSaved?.address_line,
+    selectedSaved?.locality,
     resolved?.zone.city,
     resolved?.zone.state,
     pin?.pin,
@@ -337,17 +325,6 @@ export function Checkout({
                   setError('Choose an eligible delivery location and available delivery date.')
                   return
                 }
-                if (!selectedAddressId) {
-                  const nextErrors: Record<string, string> = {}
-                  if (!address.house.trim()) nextErrors.house = 'Enter your house or flat number.'
-                  if (!address.street.trim()) nextErrors.street = 'Enter your street or road name.'
-                  if (Object.keys(nextErrors).length > 0) {
-                    setFieldErrors(nextErrors)
-                    setError('Enter your house or flat number and street, or choose a saved address.')
-                    focusField(Object.keys(nextErrors)[0])
-                    return
-                  }
-                }
                 if (step === 1) {
                   setReviewedDestination(addressKey)
                   setPreferred(day)
@@ -394,10 +371,9 @@ export function Checkout({
                     },
                     body: JSON.stringify({
                       idempotencyKey,
-                      customerName: effectiveData.customer.trim(),
-                      phone: effectiveData.phone.trim(),
+                      customerName: String((selectedSaved as Record<string, unknown> | undefined)?.receiver_name || effectiveData.customer).trim(),
+                      phone: String((selectedSaved as Record<string, unknown> | undefined)?.receiver_phone || effectiveData.phone).trim(),
                       addressId: selectedAddressId || undefined,
-                      address,
                       latitude: pin?.latitude, longitude: pin?.longitude, gpsAccuracy: pin?.gpsAccuracy, pin: pin?.pin,
                       serviceAreaId: resolved?.zone.id,
                       localityId: resolved?.locality?.id,
@@ -415,13 +391,13 @@ export function Checkout({
                     }),
                   })
                   const json = (await res.json()) as { error?: string; order?: { reference: string } }
-                  if (!res.ok || !json.order) {
+                  if (!res.ok || !json.order?.reference) {
                     setError(json.error ?? 'Could not place your order.')
                     return
                   }
                   localStorage.setItem(storageKey,JSON.stringify({key:idempotencyKey,completed:new Date().getTime()}))
                   onOrderPlaced(json.order.reference)
-                  router.push('/order/' + json.order.reference)
+                  router.replace('/order/' + encodeURIComponent(json.order.reference) + '?placed=1')
                 } catch {
                   setError('We couldn’t confirm your order. Check My Orders before trying again.')
                 } finally {
@@ -502,22 +478,11 @@ export function Checkout({
               {step > 0 && (
                 <>
                   <h2>{step === 1 ? 'Delivery Address' : 'Review & Payment'}</h2>
-                  {resolved && (
-                    <p className="delivery-destination">
-                      <MapPin size={18} />
-                      <span>
-                        {resolved.area} · {pin?.pin}
-                        <small>
-                          {resolved.zone.city}, {resolved.zone.state}, {resolved.zone.country}
-                        </small>
-                      </span>
-                    </p>
-                  )}
                   <button
                     type="button"
                     className="btn secondary"
                     onClick={() => {
-                      changeLocation()
+                      setAddressPanel(true)
                       if (step === 2) goToStep(1)
                       setPreferred('')
                     }}
@@ -545,20 +510,7 @@ export function Checkout({
               )}
               {step === 1 && (
                 <>
-                  {selectedSaved && savedZone?.coverage === 'localities' && <label className="field">
-                    Approved delivery locality
-                    <select value={savedLocality?.id || ''} onChange={e => {
-                      setLocalityChoice({ addressId: selectedSaved.id, id: e.target.value })
-                      setReviewedDestination(''); setError('')
-                    }}>
-                      <option value="">Choose your locality</option>
-                      {deliveryCtx.localities.filter(l => l.zoneId === savedZone.id && l.active && !l.archived)
-                        .map(l => <option key={l.id} value={l.id}>{l.name}</option>)}
-                    </select>
-                    {!deliveryCtx.localities.some(l => l.zoneId === savedZone.id && l.active && !l.archived) &&
-                      <small role="alert">No approved localities are configured for this area. Please contact support.</small>}
-                  </label>}
-                      {savedAddresses.filter(a => !resolved || a.service_area_id === resolved.zone.id).length > 0 && (
+                  {allAddresses.length > 0 && (
                     <div className="saved-address-picker">
                       <div className="saved-address-header">
                         <strong>{<LocalizedText>{"Use a Saved Delivery Address"}</LocalizedText>}</strong>
@@ -567,7 +519,7 @@ export function Checkout({
                             type="button"
                             className="text-link add-new-addr-btn"
                             onClick={() => {
-                              setSelectedAddressId('')
+                              setAddressPanel(true)
                               setError('')
                               setFieldErrors({})
                             }}
@@ -577,8 +529,7 @@ export function Checkout({
                         )}
                       </div>
                       <div className="saved-address-options">
-                        {savedAddresses
-                          .filter(a => !resolved || a.service_area_id === resolved.zone.id)
+                        {allAddresses
                           .map(addr => (
                             <button
                               key={addr.id}
@@ -602,46 +553,9 @@ export function Checkout({
                       </div>
                     </div>
                   )}
-                  {!selectedAddressId && (
-                  <div className="address-fields">
-                    {(
-                      [
-                        ['house', 'House or flat number *'],
-                        ['building', 'Building name (optional)'],
-                        ['street', 'Street or road *'],
-                        ['locality', 'Postal locality (optional)'],
-                        ['landmark', 'Landmark (optional)'],
-                      ] as const
-                    ).map(([key, label]) => (
-                      <label className="field" key={key}>
-                        {label}
-                        <input
-                          name={key}
-                          maxLength={140}
-                          required={key === 'house' || key === 'street'}
-                          aria-invalid={Boolean(fieldErrors[key])}
-                          value={address[key]}
-                          onChange={e => {
-                            setAddress({ ...address, [key]: e.target.value })
-                            if (fieldErrors[key]) setFieldErrors(prev => ({ ...prev, [key]: '' }))
-                          }}
-                        />
-                        {fieldErrors[key] && <span className="field-error" role="alert">{fieldErrors[key]}</span>}
-                      </label>
-                    ))}
-                  </div>
-                  )}
-                  {!selectedAddressId && (
-                  <label className="field">
-                    {<LocalizedText>{"Delivery instructions (optional)"}</LocalizedText>}
-                    <textarea
-                      rows={2}
-                      maxLength={300}
-                      value={address.instructions}
-                      onChange={e => setAddress({ ...address, instructions: e.target.value })}
-                    />
-                  </label>
-                  )}
+                  {!selectedSaved && <button type="button" className="btn secondary" onClick={() => setAddressPanel(true)}>
+                    <Plus size={16} /> <LocalizedText>Add new address</LocalizedText>
+                  </button>}
                 </>
               )}
               {step === 2 && (
@@ -650,7 +564,6 @@ export function Checkout({
                     <strong>{effectiveData.customer}</strong> · +91 {effectiveData.phone}
                   </p>
                   <p>{completeAddress}</p>
-                  {address.instructions && <p>{address.instructions}</p>}
                   {couponsEnabled && (
                     <div className="field" style={{ marginBlock: 12 }}>
                       <span>{<LocalizedText>{"Promo / Coupon Code"}</LocalizedText>}</span>
@@ -819,6 +732,12 @@ export function Checkout({
           </button>
         </div>
       )}
+      {addressPanel && <AddressFormModal open onClose={() => setAddressPanel(false)}
+        zones={deliveryCtx.zones} localities={deliveryCtx.localities} customerProfile={customerProfile}
+        onSaved={saved => {
+          setNewAddresses(previous => [saved, ...previous.filter(a => a.id !== saved.id)])
+          setSelectedAddressId(saved.id); setReviewedDestination(''); setPreferred(''); setError('')
+        }} />}
     </section>
   )
 }
@@ -829,6 +748,7 @@ type HydratedOrder = {
   status: string
   paymentStatus: string
   deliveryDate: string
+  deliveryWindow?: string | null
   subtotalPaise: number
   discountPaise: number
   deliveryFeePaise: number
@@ -870,12 +790,19 @@ export function Confirmation({
   openAuth: () => void
 }) {
   const { ref } = useParams<{ ref: string }>()
+  const router = useRouter()
+  const [justPlaced, setJustPlaced] = useState(false)
   const [order, setOrder] = useState<HydratedOrder | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [tracking, setTracking] = useState(true)
   const [cancelOpen, setCancelOpen] = useState(false)
   const [localCancelled, setLocalCancelled] = useState(false)
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setJustPlaced(new URLSearchParams(window.location.search).get('placed') === '1'), 0)
+    return () => window.clearTimeout(timer)
+  }, [ref])
 
   const loadOrder = useCallback(async (silent = false) => {
     if (!ref || !customerUser?.id) return
@@ -977,26 +904,28 @@ export function Confirmation({
         deliveryDate: order.deliveryDate,
       })
 
+  const scheduledWindow = formatOrderWindow(order.deliveryWindow) || 'Delivery time unavailable'
+  const provider = order.payments?.[0]?.provider
+
   return (
     <section className="wrap page confirmation">
       <div className="centered">
-        <motion.div
-          className="success"
-          initial={{ scale: 0.65, opacity: 0 }}
-          animate={{ scale: 1, opacity: 1 }}
-          transition={{ type: 'spring', stiffness: 240, damping: 17 }}
-        >
+        {justPlaced && <div className="confirmation-confetti" aria-hidden="true">{Array.from({ length: 12 }, (_, i) => <i key={i} />)}</div>}
+        <StoreImage src="/logo.svg" alt="RojFresh" width={130} height={27} className="confirmation-logo mx-auto mb-4" />
+        <StoreImage src="/logo-white.svg" alt="" width={130} height={27} className="confirmation-logo-dark mx-auto mb-4" />
+        <div className={justPlaced ? 'success confirmation-success-enter' : 'success'}>
           <Check size={39} />
-        </motion.div>
+        </div>
         <span className="eyebrow">ORDER {effectiveStatus.replaceAll('_', ' ').toUpperCase()}</span>
-        <h1>Thanks, {order.customer?.full_name || 'Customer'}!</h1>
+        <h1>{justPlaced ? <LocalizedText>Order placed successfully!</LocalizedText> : <LocalizedText>Order details</LocalizedText>}</h1>
+        {justPlaced && <p><LocalizedText>Thank you for choosing RojFresh. We’ll prepare your fresh order for your scheduled delivery.</LocalizedText></p>}
         <p>
           {<LocalizedText>{"Order reference"}</LocalizedText>} <strong>{order.reference}</strong>
         </p>
       </div>
       <div className="summary">
         <h2>{<LocalizedText>{"Your Catch"}</LocalizedText>}</h2>
-        <Arrival date={order.deliveryDate} />
+        <Arrival date={order.deliveryDate} window={scheduledWindow} />
         <p className="confirmation-address">
           {[
             order.customer?.full_name,
@@ -1028,7 +957,7 @@ export function Confirmation({
           <div>
             <dt>{<LocalizedText>{"Payment status"}</LocalizedText>}</dt>
             <dd>
-              {order.payments?.[0]?.provider?.toUpperCase() ?? 'Payment method unavailable'} · {order.paymentStatus}
+              {provider?.toLowerCase() === 'cod' ? <LocalizedText>Cash on Delivery</LocalizedText> : provider?.toUpperCase() ?? 'Payment method unavailable'} · {order.paymentStatus}
             </dd>
           </div>
           {order.discountPaise > 0 && (
@@ -1054,7 +983,7 @@ export function Confirmation({
         )}
         {effectiveStatus === 'delivered' && <OrderReviews order={order.id} />}
         {tracking && (
-          <section className="tracking" aria-label="Order tracking">
+          <section id="order-tracking" className="tracking" aria-label="Order tracking">
             <h3>{<LocalizedText>{"Order Status"}</LocalizedText>}</h3>{effectiveStatus==='out_for_delivery'&&<DeliveryCode reference={order.reference}/>}
             <OrderTrackingTimeline
               status={effectiveStatus}
@@ -1065,8 +994,12 @@ export function Confirmation({
           </section>
         )}
         <div className="form-actions flex-wrap">
-          <button className="btn primary" aria-expanded={tracking} onClick={() => setTracking(!tracking)}>
-            <Truck size={18} /> {tracking ? 'Hide tracking' : 'Track Order'}
+          <button className="btn primary" onClick={() => {
+            setJustPlaced(false); setTracking(true)
+            router.replace('/order/' + encodeURIComponent(order.reference) + '#order-tracking', { scroll: false })
+            requestAnimationFrame(() => document.getElementById('order-tracking')?.scrollIntoView({ block: 'start' }))
+          }}>
+            <Truck size={18} /> <LocalizedText>Track My Order</LocalizedText>
           </button>
           <Link className="btn secondary" to="/orders">
             {<LocalizedText>{"All My Orders"}</LocalizedText>}

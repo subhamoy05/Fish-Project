@@ -1,7 +1,14 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { mapOrderRow } from '../src/lib/order-details.ts'
+import { formatOrderWindow, mapOrderRow } from '../src/lib/order-details.ts'
 import { getCancellationDeadlineInfo } from '../src/lib/cancellation.ts'
+
+test('formats stored PostgreSQL delivery ranges in IST without inventing a slot', () => {
+  const window = formatOrderWindow('["2026-12-26 01:30:00+00","2026-12-26 05:30:00+00")')
+  assert.match(window, /7:00\s*am.*11:00\s*am.*IST/i)
+  assert.equal(formatOrderWindow(null), null)
+  assert.equal(formatOrderWindow('invalid'), null)
+})
 
 test('all database statuses survive mapping with missing optional relations', () => {
   for (const status of ['pending_payment', 'confirmed', 'procurement_pending', 'procured',

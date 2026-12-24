@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server'
 import { createSupabaseAdmin } from '../../../../lib/supabase-server'
 import { matchingDeliveryZones, isValidCoordinates, isValidPolygon } from '../../../../lib/map-config'
 import { supportedPins } from '@/lib/address-resolution'
+import { resolveApprovedLocality } from '@/lib/approved-locality'
 
 const isPin = (pin: string) => /^[0-9]{6}$/.test(pin.trim())
 export const dynamic = 'force-dynamic'
@@ -44,6 +45,7 @@ export async function POST(request: Request) {
     const body = (await request.json()) as {
       zoneId?: string
       localityId?: string
+      localityName?: string
       pin?: string
       latitude?: number | null
       longitude?: number | null
@@ -70,7 +72,7 @@ export async function POST(request: Request) {
     }
     const matches = matchingDeliveryZones(body.latitude, body.longitude!, zones)
     const zone = matches.find(z => z.id === body.zoneId) ?? (!body.zoneId && matches.length === 1 ? matches[0] : undefined)
-    const locality = localities.find(l => l.zoneId === zone?.id && l.id === body.localityId)
+    const locality = zone ? resolveApprovedLocality(localities, zone.id, body.localityId, body.localityName) : undefined
     if (zone && pin && !supportedPins(zone).includes(pin)) {
       return NextResponse.json({ eligible: false, code: 'UNSUPPORTED_PIN', reason: 'This PIN is not approved for the selected delivery area.' }, { status: 400 })
     }
@@ -93,6 +95,7 @@ export async function POST(request: Request) {
       code: 'DELIVERY_AVAILABLE',
       zoneId: zone.id,
       zoneName: zone.name,
+      localityId: locality?.id ?? null,
       pin: pin || zone.pin,
     })
   } catch (error) {

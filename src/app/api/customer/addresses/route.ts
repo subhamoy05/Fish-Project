@@ -3,7 +3,8 @@ import {isValidCoordinates,isPointInGeoJsonPolygon} from '../../../../lib/map-co
 import { isPostalPin, supportedPins } from '@/lib/address-resolution'
 import { resolveApprovedLocality } from '@/lib/approved-locality'
 import { NextResponse } from 'next/server'
-import { isMissingColumnError, requireAuthUser } from '../../../../lib/supabase-server'
+import { requireAuthUser } from '../../../../lib/supabase-server'
+import { normalizeIndianMobile } from '@/business'
 
 export const dynamic = 'force-dynamic'
 
@@ -99,6 +100,9 @@ export async function POST(request: Request) {
   if (!houseNo || !street) {
     return NextResponse.json({ error: 'House/Flat number and street are required.' }, { status: 400 })
   }
+  if (!receiverName || !normalizeIndianMobile(receiverPhone) || !city || !state || !locality) {
+    return NextResponse.json({ error: 'A contact name, valid Indian mobile number and complete map address are required.' }, { status: 400 })
+  }
 
   const zoneCheck = await validateDeliveryZone(auth.admin, pin, locality, body.serviceAreaId, body.localityId, body.latitude, body.longitude)
   if (!zoneCheck.ok) {
@@ -143,31 +147,13 @@ export async function POST(request: Request) {
     city: city || zoneCheck.area.city || null,
     state: state || zoneCheck.area.state || null,
     receiver_name: receiverName || null,
-    receiver_phone: receiverPhone || null,
+    receiver_phone: normalizeIndianMobile(receiverPhone),
     instructions,
     confirmed_locality_key: zoneCheck.locality?.id ?? null,
     location_confirmed_at: new Date().toISOString(),
   }
 
-  let res = await auth.admin.from('customer_addresses').insert(insertPayload).select('*').single()
-
-  if (res.error && isMissingColumnError(res.error)) {
-    res = await auth.admin
-      .from('customer_addresses')
-      .insert({
-        customer_id: auth.user.id,
-        label,
-        address_line: addressLine,
-        locality: resolvedLocality,
-        pin,
-        latitude: typeof body.latitude === 'number' ? body.latitude : null,
-        longitude: typeof body.longitude === 'number' ? body.longitude : null,
-        service_area_id: zoneCheck.area.id,
-        is_default: shouldBeDefault,
-      })
-      .select('*')
-      .single()
-  }
+  const res = await auth.admin.from('customer_addresses').insert(insertPayload).select('*').single()
 
   if (res.error) {
     return NextResponse.json({ error: res.error.message }, { status: 400 })
@@ -210,7 +196,7 @@ export async function PATCH(request: Request) {
   }
 
   if (body.label) {
-    updates.label = ['Home', 'Work', 'Other'].includes(body.label) ? body.label : existing.label
+    updates.label = ['Home', 'Work', 'Hotel', 'Other'].includes(body.label) ? body.label : existing.label
   }
   if (typeof body.isDefault === 'boolean') {
     updates.is_default = body.isDefault
@@ -231,7 +217,7 @@ export async function PATCH(request: Request) {
       pin,
       locality,
       body.serviceAreaId ?? existing.service_area_id,
-      body.localityId ?? existing.confirmed_locality_key ?? existing.locality_id,
+      body.localityId !== undefined ? body.localityId : existing.confirmed_locality_key ?? existing.locality_id,
       lat, lng
     )
     if (!zoneCheck.ok) {
@@ -244,17 +230,30 @@ export async function PATCH(request: Request) {
     const street = String(body.street ?? existing.street ?? '').trim()
     const landmark = String(body.landmark ?? existing.landmark ?? '').trim()
     const instructions = String(body.instructions ?? existing.instructions ?? '').trim()
+    const floor = String(body.floor ?? existing.floor ?? '').trim()
+    const receiverName = String(body.receiverName ?? existing.receiver_name ?? '').trim()
+    const receiverPhone = normalizeIndianMobile(String(body.receiverPhone ?? existing.receiver_phone ?? ''))
+    const city = String(body.city ?? existing.city ?? '').trim()
+    const state = String(body.state ?? existing.state ?? '').trim()
+    if (!houseNo || !street || !locality || !city || !state || !receiverName || !receiverPhone) {
+      return NextResponse.json({ error: 'Complete the map address and provide a name and valid Indian mobile number.' }, { status: 400 })
+    }
 
     updates.pin = pin
     updates.service_area_id = zoneCheck.area.id
     updates.locality = locality || zoneCheck.locality?.name || zoneCheck.area.name
     updates.confirmed_locality_key = zoneCheck.locality?.id ?? null
     updates.house_no = houseNo
+    updates.floor = floor || null
+    updates.city = city
+    updates.state = state
+    updates.receiver_name = receiverName
+    updates.receiver_phone = receiverPhone
     updates.building = building
     updates.street = street
     updates.landmark = landmark
     updates.instructions = instructions
-    updates.address_line = [houseNo, building, street, landmark].filter(Boolean).join(', ') || existing.address_line
+    updates.address_line = [houseNo, floor ? `Floor ${floor}` : '', building, street, landmark].filter(Boolean).join(', ') || existing.address_line
   }
 
   if (typeof body.latitude === 'number') updates.latitude = body.latitude

@@ -1,5 +1,15 @@
 type Row = Record<string, unknown>
 
+export function formatOrderWindow(value?: string | null) {
+  if (!value) return null
+  const bounds = value.match(/\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}(?::?\d{2})?)/g)
+  if (bounds?.length !== 2) return null
+  const dates = bounds.map(s => new Date(s.replace(' ', 'T').replace(/([+-]\d{2})$/, '$1:00')))
+  if (dates.some(d => !Number.isFinite(d.getTime()))) return null
+  const format = new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', hour: 'numeric', minute: '2-digit', hour12: true })
+  return dates.map(d => format.format(d)).join(' – ') + ' IST'
+}
+
 function object(value: unknown): Row {
   return value && typeof value === 'object' && !Array.isArray(value) ? value as Row : {}
 }

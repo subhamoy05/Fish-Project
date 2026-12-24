@@ -86,6 +86,16 @@ function getLabelIcon(label?: string) {
   }
 }
 
+function AddressTypeIcon({ label }: { label?: string }) {
+  const props = { size: 17, className: 'text-teal-700' }
+  switch (label) {
+    case 'Work': return <Briefcase {...props} />
+    case 'Hotel': return <Building2 {...props} />
+    case 'Other': return <MapPin {...props} />
+    default: return <Home {...props} />
+  }
+}
+
 function BasketIllustration() {
   return (
     <svg className={styles.illustration} viewBox="0 0 260 210" fill="none" aria-hidden="true">
@@ -180,7 +190,6 @@ export default function CartCheckoutDrawer({
   const addresses = fetchedAddresses ?? savedAddresses
   const [loadingAddresses, setLoadingAddresses] = useState(false)
   const [selectedAddressId, setSelectedAddressId] = useState<string>('')
-  const [localityChoice, setLocalityChoice] = useState<{ addressId: string; id: string } | null>(null)
   const [addressModalOpen, setAddressModalOpen] = useState(false)
   const [editingAddress, setEditingAddress] = useState<CustomerAddressRow | null>(null)
 
@@ -264,9 +273,12 @@ export default function CartCheckoutDrawer({
       const zone = activeZones.find(z => z.id === addr.service_area_id)
       if (!zone || !supportedPins(zone).includes(addr.pin)) return false
       if (!isValidCoordinates(addr.latitude, addr.longitude)) return false
+      if (zone.coverage === 'localities' && !resolveApprovedLocality(
+        deliveryCtx.localities, zone.id, addr.confirmed_locality_key || addr.locality_id, addr.locality
+      )) return false
       return isPointInGeoJsonPolygon(addr.latitude!, addr.longitude!, zone.boundaryGeometry)
     },
-    [activeZones]
+    [activeZones, deliveryCtx.localities]
   )
 
   const effectiveSelectedAddressId = useMemo(() => {
@@ -312,10 +324,9 @@ export default function CartCheckoutDrawer({
     }
     return currentZone
   }, [selectedAddress, activeZones, currentZone])
-  const approvedLocalities = deliveryCtx.localities.filter(l => l.zoneId === effectiveZone?.id && l.active && !l.archived)
   const selectedLocality = selectedAddress && effectiveZone ? resolveApprovedLocality(
     deliveryCtx.localities, effectiveZone.id,
-    localityChoice?.addressId === selectedAddress.id ? localityChoice.id : selectedAddress.confirmed_locality_key || selectedAddress.locality_id,
+    selectedAddress.confirmed_locality_key || selectedAddress.locality_id,
     selectedAddress.locality,
   ) : undefined
   const needsLocality = effectiveZone?.coverage === 'localities' && !selectedLocality
@@ -463,12 +474,14 @@ export default function CartCheckoutDrawer({
       }
 
       const ref = data.reference || data.order?.reference || ''
+      if (!ref) {
+        setOrderError('We could not confirm the order reference. Check My Orders before trying again.')
+        return
+      }
       idempotencyKeyRef.current = ''
       onOrderPlaced(ref)
       onClose()
-      if (ref) {
-        router.push(`/checkout/success?ref=${encodeURIComponent(ref)}`)
-      }
+      router.replace(`/order/${encodeURIComponent(ref)}?placed=1`)
     } catch {
       setOrderError('Network error while placing order. Please try again.')
     } finally {
@@ -873,15 +886,7 @@ export default function CartCheckoutDrawer({
                                         {<LocalizedText>{"Default"}</LocalizedText>}
                                       </span>
                                     )}
-                                    {serviceable ? (
-                                      <span className="inline-flex items-center gap-0.5 text-[11px] font-medium text-[#0c831f]">
-                                        <CheckCircle2 className="h-3 w-3" /> {<LocalizedText>{"Serviceable"}</LocalizedText>}
-                                      </span>
-                                    ) : (
-                                      <span className="inline-flex items-center gap-0.5 text-[11px] font-medium text-rose-600">
-                                        <AlertCircle className="h-3 w-3" /> {<LocalizedText>{"Not serviceable"}</LocalizedText>}
-                                      </span>
-                                    )}
+                                    {!serviceable && <span className="text-[11px] text-rose-600"><LocalizedText>Address needs updating</LocalizedText></span>}
                                   </div>
                                 </div>
                                 {selected && serviceable && (
@@ -951,7 +956,8 @@ export default function CartCheckoutDrawer({
                     {/* Selected Address */}
                     <div className="rounded-2xl border border-slate-100 bg-white p-3.5 shadow-[0_1px_4px_rgba(0,0,0,0.04)]">
                       <div className="flex items-center justify-between">
-                        <span className="text-[13px] font-bold text-slate-900">
+                        <span className="flex items-center gap-2 text-[13px] font-bold text-slate-900">
+                          <AddressTypeIcon label={selectedAddress.label} />
                           {<LocalizedText>{"Delivering to"}</LocalizedText>} {selectedAddress.label || 'Home'}
                         </span>
                         <button
@@ -959,21 +965,12 @@ export default function CartCheckoutDrawer({
                           onClick={() => setStep('address')}
                           className="text-[12px] font-semibold text-[#0c831f] hover:underline"
                         >
-                          {<LocalizedText>{"Change"}</LocalizedText>}
+                          {<LocalizedText>{"Change Address"}</LocalizedText>}
                         </button>
                       </div>
                       <p className="mt-1 text-[12px] leading-relaxed text-slate-500">
                         {selectedAddress.address_line} - {selectedAddress.pin}
                       </p>
-                      {effectiveZone?.coverage === 'localities' && <label className="mt-3 grid gap-1 text-[13px] font-semibold">
-                        Approved delivery locality
-                        <select className="rounded-lg border border-slate-200 bg-white p-2" value={selectedLocality?.id || ''}
-                          onChange={e => { setLocalityChoice({ addressId: selectedAddress.id, id: e.target.value }); setOrderError('') }}>
-                          <option value="">Choose your locality</option>
-                          {approvedLocalities.map(l => <option key={l.id} value={l.id}>{l.name}</option>)}
-                        </select>
-                        {!approvedLocalities.length && <small role="alert">No approved localities are configured for this area. Please contact support.</small>}
-                      </label>}
                     </div>
 
                     {/* Delivery Schedule */}

@@ -2011,11 +2011,9 @@ export function App() {
               <Checkout
                 lines={cartLines}
                 deliveryCtx={deliveryCtx}
-                destination={selection}
                 paymentSettings={live.data.paymentSettings}
                 couponsEnabled={live.data.featureFlags.couponsEnabled}
                 time={time ?? new Date(0)}
-                changeLocation={selectLocation}
                 onOrderPlaced={() => {
                   setLines([])
                   void loadCustomerSessionData()
