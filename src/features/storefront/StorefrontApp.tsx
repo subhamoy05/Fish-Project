@@ -1802,7 +1802,7 @@ export function App() {
             }}><Heart size={22} aria-hidden="true"/></Link>}
           <div className="market-account">
             <button ref={accountTrigger} type="button" aria-expanded={accountMenuOpen} aria-controls={accountMenuOpen ? 'rojfresh-account-panel' : undefined}
-              aria-label={t('Account')} className="account-trigger"
+              aria-label={unreadNotifCount > 0 && customerUser ? `${t('Account')}, ${unreadNotifCount} unread notifications` : t('Account')} className="account-trigger"
               onClick={() => {
                 if (accountMenuOpen) { setAccountMenuPath(null); return }
                 accountLeaving.current = false
@@ -1810,11 +1810,13 @@ export function App() {
                 setAccountMenuPath(pathname)
                 setMega(false)
               }}>
-              {customerAccountData?.profile.avatar_url && customerUser ?
-                <StoreImage src={customerAccountData.profile.avatar_url} alt="" width={26} height={26}/> : <UserRound size={21} aria-hidden="true"/>}
-              <span><small>{customerUser ? firstName : t('Hello, sign in')}</small>
+              <span className="account-avatar" aria-hidden="true">
+                {customerAccountData?.profile.avatar_url && customerUser ?
+                  <StoreImage src={customerAccountData.profile.avatar_url} alt="" width={26} height={26}/> : <UserRound size={21}/>}
+                {unreadNotifCount > 0 && customerUser && <i className="account-unread-dot"/>}
+              </span>
+              <span className="account-label"><small>{customerUser ? firstName : t('Hello, sign in')}</small>
                 <strong>{t(customerUser ? 'My Account' : 'Account')}</strong></span>
-              {unreadNotifCount > 0 && customerUser && <b>{unreadNotifCount}</b>}
               <ChevronDown className="account-chevron" size={14} aria-hidden="true" />
             </button>
             {accountMenuOpen && (() => {
@@ -1826,7 +1828,9 @@ export function App() {
                   <Link to="/orders">{t('My Orders')} ({customerOrders.length})</Link>
                   <Link to="/account/addresses">{t('Saved Addresses')}</Link>
                   <Link to="/account/wishlist">{t('Wishlist')} ({saved.length})</Link>
-                  <Link to="/account/notifications"><Bell size={16}/> {t('Notifications')}</Link>
+                  <Link to="/account/notifications"><Bell size={16}/> {t('Notifications')}
+                    {unreadNotifCount > 0 && <span className="account-notification-count">{unreadNotifCount}</span>}
+                  </Link>
                   <Link to="/account/privacy">{t('Privacy & Data')}</Link>
                   <button type="button" onClick={() => void handleCustomerLogout()}><LogOut size={16}/> {t('Logout')}</button>
                 </nav>
