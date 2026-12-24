@@ -301,8 +301,8 @@ export function AdminDashboard({ supabase, section, role, onLogout }: DashboardP
                 <ShieldCheck size={17} /><span>{isSuperAdmin ? 'Super Admin' : 'Admin'}</span><ChevronDown size={14} />
               </button>
               {profileOpen && <div className="admin-popover"><strong>{isSuperAdmin ? 'Super Admin' : 'Admin'}</strong>
-                <p><Link href="/?view=storefront" prefetch={false}>Go to home page</Link></p>
-                <button onClick={() => void onLogout()}><LogOut size={16} /> Log out</button></div>}
+                <Link className="admin-popover-item" href="/?view=storefront" prefetch={false}>Go to home page</Link>
+                <button className="admin-popover-item" onClick={() => void onLogout()}><LogOut size={16} /> Log out</button></div>}
             </div>
           </div>
         </header>

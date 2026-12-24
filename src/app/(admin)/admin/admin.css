@@ -82,6 +82,13 @@
 }
 .admin-popover p { margin: 8px 0; color: var(--a-muted); }
 .admin-popover button, .admin-section-heading button { border: 0; background: transparent; color: var(--a-primary); cursor: pointer; }
+.admin-popover .admin-popover-item {
+  display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 4px;
+  text-align: left; border-radius: 6px; color: var(--a-muted); text-decoration: none;
+}
+.admin-popover .admin-popover-item:hover, .admin-popover .admin-popover-item:focus-visible {
+  background: var(--a-bg, #f1f5f9); color: var(--a-primary);
+}
 .admin-page-heading, .admin-overview-toolbar, .admin-section-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .admin-page-heading { margin-bottom: 20px; }
 .admin-page-heading h1 { margin: 0; font-size: clamp(26px, 2.3vw, 30px); letter-spacing: -.04em; }
