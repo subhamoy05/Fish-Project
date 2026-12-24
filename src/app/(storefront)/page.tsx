@@ -24,9 +24,10 @@ export async function generateMetadata({ searchParams }: PageProps): Promise<Met
 }
 
 export default async function StorefrontPage({ searchParams }: PageProps) {
-  const language = languageOf((await searchParams).lang)
+  const params = await searchParams
+  const language = languageOf(params.lang)
   const {user,roles,error}=await getRequestUser()
   if(user && error)return <form action="/"><button>Account unavailable. Retry</button></form>
-  if(user && landing(roles)!=='/')return <LaunchDashboard destination={landing(roles)}/>
+  if(user && params.view !== 'storefront' && landing(roles)!=='/')return <LaunchDashboard destination={landing(roles)}/>
   return <StorefrontShell initialLanguage={language} />
 }

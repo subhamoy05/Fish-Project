@@ -295,13 +295,13 @@ export function AdminDashboard({ supabase, section, role, onLogout }: DashboardP
                 <button onClick={() => setNotificationsOpen(false)}>Close</button>
               </div>}
             </div>
-            <Link className="admin-icon storefront-link" href="/" target="_blank" rel="noopener noreferrer" aria-label="View storefront" title="View storefront"><ExternalLink size={17} /></Link>
+            <Link className="admin-icon storefront-link" href="/?view=storefront" prefetch={false} aria-label="Go to home page" title="Go to home page"><ExternalLink size={17} /></Link>
             <div className="admin-popover-anchor">
               <button className="admin-profile" aria-label="Admin profile" aria-expanded={profileOpen} onClick={() => { setProfileOpen(!profileOpen); setNotificationsOpen(false) }}>
                 <ShieldCheck size={17} /><span>{isSuperAdmin ? 'Super Admin' : 'Admin'}</span><ChevronDown size={14} />
               </button>
               {profileOpen && <div className="admin-popover"><strong>{isSuperAdmin ? 'Super Admin' : 'Admin'}</strong>
-                <p><Link href="/" target="_blank" rel="noopener noreferrer">View storefront</Link></p>
+                <p><Link href="/?view=storefront" prefetch={false}>Go to home page</Link></p>
                 <button onClick={() => void onLogout()}><LogOut size={16} /> Log out</button></div>}
             </div>
           </div>
