@@ -1824,7 +1824,13 @@ export function App() {
                 <nav className="account-user-options" aria-label={t('Account options')} onClick={() => setAccountMenuPath(null)}>
                   <Link to="/account">{t('My Account')}</Link>
                   <Link to="/account/profile">{t('My Profile')}</Link>
-                  <Link to="/workspaces">Switch Workspace</Link>
+                  {(() => {
+                    const roles = Array.isArray((customerAccountData as { roles?: string[] } | null)?.roles)
+                      ? (customerAccountData as { roles?: string[] }).roles ?? []
+                      : []
+                    const hasWorkspaceSwitch = roles.some(r => r && r !== 'customer')
+                    return hasWorkspaceSwitch ? <Link to="/workspaces">Switch Workspace</Link> : null
+                  })()}
                   <Link to="/orders">{t('My Orders')} ({customerOrders.length})</Link>
                   <Link to="/account/addresses">{t('Saved Addresses')}</Link>
                   <Link to="/account/wishlist">{t('Wishlist')} ({saved.length})</Link>
