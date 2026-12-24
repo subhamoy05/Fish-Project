@@ -50,7 +50,7 @@ export function LoginModal({
   const dialogRef = useRef<HTMLDivElement>(null)
 
   const candidate = sanitizeRedirectPath(nextPath || searchParams.get('next'), '/')
-  const safeNext = /^\/(checkout|shop|account|cart|orders|order\/[\w-]+|product\/[\w-]+|admin\/[\w-]+|delivery\/dashboard|super-admin\/dashboard)?([?#].*)?$/.test(candidate)
+  const safeNext = /^\/(checkout|shop|account|cart|orders|order\/[\w-]+|product\/[\w-]+|admin\/[\w-]+|delivery\/dashboard|super-admin\/dashboard|workspaces)?([?#].*)?$/.test(candidate)
     ? candidate
     : '/'
 

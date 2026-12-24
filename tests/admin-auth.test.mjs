@@ -62,6 +62,8 @@ test('shared role landing selects workspaces and validates destinations',()=>{
  assert.equal(landing(['customer'],'/checkout'),'/checkout')
  assert.equal(landing(['customer'],'//example.com'),'/')
  assert.equal(landing(['customer'],'/admin/staff'),'/')
+ assert.equal(landing(['customer'],'/delivery/dashboard'),'/delivery/status')
+ assert.equal(landing(['customer','delivery_staff'],'/delivery/dashboard','accepted'),'/delivery/dashboard')
  assert.equal(landing(['delivery_staff','customer']),'/workspaces')
  assert.equal(landing(['admin','delivery_staff']),'/workspaces')
  assert.equal(landing(['admin'],'/admin/staff'),'/admin/dashboard')

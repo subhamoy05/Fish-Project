@@ -123,6 +123,10 @@ export async function resolveRoles(user: User) {
 
 export function landing(roles: AppRole[], next='/', deliveryStatus: DeliveryStatus = 'none'){
   if (next === '/workspaces') return '/workspaces'
+  if (next === '/delivery' || next === '/delivery/dashboard') {
+    return roles.includes('delivery_staff') && deliveryStatus === 'accepted'
+      ? '/delivery/dashboard' : '/delivery/status'
+  }
   if (deliveryStatus !== 'none' && deliveryStatus !== 'accepted') {
     if (next.startsWith('/delivery')) return '/delivery/status'
     return '/workspaces'

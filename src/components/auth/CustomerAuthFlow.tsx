@@ -43,7 +43,7 @@ export function CustomerAuthFlow({
 
   const rawNext = searchParams.get('next')
   const candidate = sanitizeRedirectPath(rawNext, '/')
-  const safeNext = /^\/(checkout|shop|account|cart|orders|order\/[\w-]+|product\/[\w-]+|admin\/[\w-]+|delivery\/dashboard|super-admin\/dashboard)?([?#].*)?$/.test(candidate)?candidate:'/'
+  const safeNext = /^\/(checkout|shop|account|cart|orders|order\/[\w-]+|product\/[\w-]+|admin\/[\w-]+|delivery\/dashboard|super-admin\/dashboard|workspaces)?([?#].*)?$/.test(candidate)?candidate:'/'
   const urlError = searchParams.get('error')
   const forceComplete = searchParams.get('complete') === '1'
 
