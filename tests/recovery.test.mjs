@@ -13,11 +13,15 @@ test('homepage moves Dashboard fragments to reset before storefront auth', () =>
     const actions = []
     runInNewContext(script, {
       URLSearchParams,
+      document: { documentElement: { setAttribute() {} } },
       location: { pathname: '/', hash, search: '', replace: path => actions.push(path) },
       history: { replaceState: (_, __, path) => actions.push(path) },
     })
     if (hash === '#offers') assert.deepEqual(actions, [])
-    else {
+    else if (hash.includes('error_code')) {
+      assert.equal(actions[0], '/')
+      assert.match(actions[1], /^\/\?auth=login&error=/)
+    } else {
       assert.equal(actions[0], '/')
       assert.equal(actions[1].split('#')[0], '/reset-password')
       if (hash.includes('recovery')) assert.equal(actions[1], '/reset-password' + hash)

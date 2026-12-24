@@ -2,6 +2,7 @@
 import { Text as LocalizedText } from '@/lib/i18n'
 
 import { BusyLabel } from '@/components/loading'
+import { DeliveryPartnerAccountForm } from './DeliveryPartnerAccountForm'
 import {useOrderBin} from './OrderBin'
 import * as Dialog from '@radix-ui/react-dialog'
 import Operations from '@/components/delivery/Operations'
@@ -72,21 +73,9 @@ export function OrderPanel({
   const partner = partners.find(p=>p.id===editingPartner)
   const [savingPartner,setSavingPartner]=useState(false)
   const [partnerMessage,setPartnerMessage]=useState('')
-  const [existingId,setExistingId]=useState('')
-  async function linkPartnerAccount() {
-    if (!partner || !existingId.trim() || savingPartner) return
-    setSavingPartner(true)
-    setError('')
-    setPartnerMessage('')
-    try {
-      const result = await adminFetch<{message:string}>(supabase, '/api/admin/delivery-partners', {
-        method: 'POST', body: JSON.stringify({ action: 'link_partner', deliveryPartnerId: partner.id, userId: existingId.trim() }),
-      })
-      setPartnerMessage(result.message)
-      setExistingId('')
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not link the account.')
-    } finally { setSavingPartner(false) }
+  async function refreshPartners() {
+    const result = await adminFetch<{partners: typeof partners}>(supabase, '/api/admin/delivery-partners')
+    setPartners(result.partners)
   }
   async function savePartner(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -99,10 +88,9 @@ export function OrderPanel({
       const saved=await adminFetch<{message?:string}>(supabase,'/api/admin/delivery-partners',{method:'POST',body:JSON.stringify({
         action:partner ? 'edit_partner':'create_partner',deliveryPartnerId:partner?.id,
         capacity:Number(fields.get('capacity'))||null,name:fields.get('name'),phone:fields.get('phone'),active:fields.has('active'),
-        email:fields.get('email'),userId:existingId.trim(),assignedZoneIds:fields.getAll('zone'),
+        assignedZoneIds:fields.getAll('zone'),
       })})
       setPartnerMessage(saved.message??'Partner updated.')
-      setExistingId('')
       const result=await adminFetch<{partners:typeof partners}>(supabase,'/api/admin/delivery-partners')
       setPartners(result.partners);setEditingPartner('');notify('Delivery partner saved')
       event.target instanceof HTMLFormElement && event.target.reset()
@@ -245,27 +233,22 @@ export function OrderPanel({
   const partnerForm = (
       <details open={partnersOnly}>
         <summary>{<LocalizedText>{"Delivery partners"}</LocalizedText>}</summary>
-        <label>Partner <select disabled={savingPartner} value={editingPartner} onChange={e=>{setEditingPartner(e.target.value);setExistingId("");setError("");setPartnerMessage("")}}>
+        <label>Partner <select disabled={savingPartner} value={editingPartner} onChange={e=>{setEditingPartner(e.target.value);setError("");setPartnerMessage("")}}>
           <option value="">Create delivery account</option>
           {partners.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
         </select></label>
         {partner && <p>{orders.filter(o=>o.deliveryPartnerId===partner.id && o.status==='delivered').length} completed · {orders.filter(o=>o.deliveryPartnerId===partner.id && o.status==='delivery_failed').length} failed among loaded orders</p>}
-        {partner && <div className="grid gap-2">
-          <label>Verified account user ID<input value={existingId} onChange={e=>setExistingId(e.target.value)} placeholder="Supabase Auth user ID" /></label>
-          <button type="button" className="btn secondary" disabled={savingPartner || !existingId.trim()} onClick={()=>void linkPartnerAccount()}>Link verified account</button>
-        </div>}
-        <form key={editingPartner} onSubmit={savePartner} className="admin-form-grid">
+        {!partner && <DeliveryPartnerAccountForm supabase={supabase} zones={zones} onSaved={refreshPartners} />}
+        {partner && <form key={editingPartner} onSubmit={savePartner} className="admin-form-grid">
           <label>{<LocalizedText>{"Name"}</LocalizedText>}<input name="name" required defaultValue={partner?.name}/></label>
           <label>{<LocalizedText>{"Mobile"}</LocalizedText>}<input name="phone" type="tel" required defaultValue={partner?.phone}/></label>
-          {!partner && <><label>{<LocalizedText>{"Email"}</LocalizedText>}<input name="email" type="email" required/></label>
-            <label>Existing verified user ID (leave empty to invite)<input name="userId" value={existingId} onChange={e=>setExistingId(e.target.value)}/></label></>}
           <label>Daily capacity (optional)<input name="capacity" min="1" type="number" defaultValue={partner?.capacity??""}/></label>
           <fieldset><legend>Delivery zones (leave empty for all)</legend>
             {zones.filter(z=>z.active && !z.archived).map(z=><label key={z.id}><input type="checkbox" name="zone" value={z.id}
               defaultChecked={partner?.assigned_zone_ids.includes(z.id)}/>{z.name}</label>)}</fieldset>
           {partner && <label><input name="active" type="checkbox" defaultChecked={partner.is_active}/>{<LocalizedText>{"Active"}</LocalizedText>}</label>}
-          <button disabled={savingPartner} className="btn primary" type="submit"><BusyLabel busy={savingPartner}>{partner ? 'Save partner' : existingId.trim() ? 'Link existing account' : 'Send invitation'}</BusyLabel></button>
-        </form>
+          <button disabled={savingPartner} className="btn primary" type="submit"><BusyLabel busy={savingPartner}>Save partner</BusyLabel></button>
+        </form>}
         {partnerMessage&&<p role="status" style={{color:'#006e61'}}>{partnerMessage}</p>}
         {error&&<p role="alert" style={{color:'#9b291c'}}>{error}</p>}
       </details>

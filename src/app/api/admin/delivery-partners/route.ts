@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { findDeliveryAccount, normalizeDeliveryEmail } from '@/lib/delivery-account'
 import {
   writeAuditLog,
   requireStaffRole,
@@ -59,14 +60,14 @@ export async function POST(request: Request) {
     const { admin: supabase, user } = auth
 
     const body = (await request.json()) as {
-      action?: 'resend' | 'create_partner' | 'assign_order' | 'edit_partner' | 'link_partner'
+      action?: 'resend' | 'create_partner' | 'assign_order' | 'edit_partner' | 'reactivate'
       email?: string
 
       capacity?: number | null
       active?: boolean
       name?: string
       phone?: string
-      userId?: string
+      confirmed?: boolean
       assignedZoneIds?: string[]
       orderId?: string
       deliveryPartnerId?: string
@@ -101,9 +102,7 @@ export async function POST(request: Request) {
       )
         ? new URL(request.url).origin
         : '')
-    const inviting =
-      body.action === 'resend' ||
-      (body.action === 'create_partner' && !body.userId)
+    const inviting = body.action === 'resend'
     let trusted = false
     try {
       const url = new URL(origin)
@@ -180,34 +179,25 @@ export async function POST(request: Request) {
       )
       return NextResponse.json({ ok: true })
     }
-    if (body.action === 'link_partner') {
-      if (!body.deliveryPartnerId || !body.userId || !/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(body.userId))
-        return NextResponse.json({ error: 'Partner and verified user ID are required.' }, { status: 400 })
-      const { data: partner, error: partnerError } = await supabase.from('delivery_partners')
-        .select('id,user_id,invite_email').eq('id', body.deliveryPartnerId).single()
-      const { data: target, error: targetError } = await supabase.auth.admin.getUserById(body.userId)
-      if (partnerError || targetError || !partner || !target.user?.email_confirmed_at || !target.user.email ||
-          !partner.invite_email || partner.invite_email.toLowerCase() !== target.user.email.toLowerCase())
-        return NextResponse.json({ error: 'The verified account email must match the partner invitation.' }, { status: 409 })
-      const oldId = partner.user_id
-      if (oldId && oldId !== body.userId) {
-        const { data: old, error } = await supabase.auth.admin.getUserById(oldId)
-        if (error || !old.user || old.user.email_confirmed_at)
-          return NextResponse.json({ error: 'The current linked account is verified. Contact support before changing it.' }, { status: 409 })
+    if (body.action === 'reactivate') {
+      const email = normalizeDeliveryEmail(body.email)
+      if (!email) return NextResponse.json({ error: 'Valid email required.' }, { status: 400 })
+      const { state, partner, user: account } = await findDeliveryAccount(supabase, email)
+      if (!['suspended', 'access_missing'].includes(state) || !partner || partner.id !== body.deliveryPartnerId ||
+          (account && partner.user_id !== account.id))
+        return NextResponse.json({ error: 'Partner status changed. Search again.' }, { status: 409 })
+      if (account && partner.user_id === account.id) {
+        const role = await supabase.from('user_roles').upsert(
+          { user_id: account.id, role: 'delivery_staff' }, { onConflict: 'user_id,role' })
+        if (role.error) return NextResponse.json({ error: 'Could not restore delivery access.' }, { status: 409 })
       }
-      const role = await supabase.from('user_roles').upsert(
-        { user_id: body.userId, role: 'delivery_staff' }, { onConflict: 'user_id,role' })
-      if (role.error) return NextResponse.json({ error: 'Could not assign delivery role.' }, { status: 409 })
-      const change = supabase.from('delivery_partners').update({ user_id: body.userId }).eq('id', partner.id)
-      const update = await (oldId ? change.eq('user_id', oldId) : change.is('user_id', null)).select('id').maybeSingle()
-      if (update.error || !update.data)
-        return NextResponse.json({ error: 'Partner changed or could not be linked. Refresh and retry.' }, { status: 409 })
-      if (oldId && oldId !== body.userId) {
-        const cleanup = await supabase.from('user_roles').delete().eq('user_id', oldId).eq('role', 'delivery_staff')
-        if (cleanup.error) console.error('Previous delivery role cleanup failed', cleanup.error.code)
+      if (state === 'suspended') {
+        const update = await supabase.from('delivery_partners').update({ is_active: true })
+          .eq('id', partner.id).eq('is_active', false).select('id').maybeSingle()
+        if (update.error || !update.data) return NextResponse.json({ error: 'Partner changed. Refresh and retry.' }, { status: 409 })
       }
-      await writeAuditLog(supabase, user.id, 'partner.link', 'delivery_partners', partner.id, { userId: body.userId, previousUserId: oldId })
-      return NextResponse.json({ message: 'Verified account linked. Sign in again to open the delivery panel.' })
+      await writeAuditLog(supabase, user.id, 'partner.reactivate', 'delivery_partners', partner.id)
+      return NextResponse.json({ message: 'Delivery account reactivated.' })
     }
     if (!body.name?.trim() || !/^\+?[\d -]{10,16}$/.test(body.phone ?? '')) {
       return NextResponse.json(
@@ -246,91 +236,43 @@ export async function POST(request: Request) {
         { status: error ? 400 : 200 },
       )
     }
-    const email = body.email?.trim().toLowerCase()
+    const email = normalizeDeliveryEmail(body.email)
     if (!email || body.action !== 'create_partner')
-      return NextResponse.json(
-        { error: 'Valid invitation action and email required.' },
-        { status: 400 },
-      )
-    const result = body.userId
-      ? await supabase.auth.admin.getUserById(body.userId)
-      : await supabase.auth.admin.inviteUserByEmail(email, {
-          redirectTo: origin + '/auth/accept-invite',
-        })
-    if (result.error && !body.userId) return inviteFailure(result.error)
-    const prefix = body.userId
-      ? 'No invitation requested. '
-      : 'Supabase accepted the invitation, but setup is incomplete. '
-    const identity = result.data.user
-    if (
-      !identity ||
-      identity.email?.toLowerCase() !== email ||
-      (body.userId && !identity.email_confirmed_at)
-    )
-      return NextResponse.json(
-        {
-          error:
-            'Invitation failed. For an existing verified account enter its matching user ID and email.',
-        },
-        { status: 409 },
-      )
-    const userId = identity.id
-    const role = await supabase
-      .from('user_roles')
-      .upsert(
-        { user_id: userId, role: 'delivery_staff' },
-        { onConflict: 'user_id,role' },
-      )
-    if (role.error)
-      return NextResponse.json(
-        { error: prefix + 'Unable to enable delivery staff role.' },
-        { status: 400 },
-      )
-    const { data, error } = await supabase
-      .from('delivery_partners')
-      .insert({
-        capacity: body.capacity,
-        invite_email: email,
-        invited_at: body.userId ? null : new Date().toISOString(),
-        name: body.name.trim(),
-        phone: body.phone!.trim(),
-        user_id: userId,
-        assigned_zone_ids: body.assignedZoneIds ?? [],
-        is_active: true,
-      })
-      .select()
-      .single()
-
-    if (error)
-      return NextResponse.json(
-        {
-          error:
-            prefix +
-            (error.code === '23505'
-              ? 'Partner already exists. Check Partners.'
-              : 'Partner record failed. Check database permissions and migrations.'),
-        },
-        { status: 409 },
-      )
-    await writeAuditLog(
-      supabase,
-      user.id,
-      'partner.add',
-      'delivery_partners',
-      data.id,
-      { userId },
-    )
-    return NextResponse.json({
-      partner: data,
-      message: body.userId
-        ? 'Existing verified account linked. No invitation sent.'
-        : 'Supabase accepted the invitation for ' +
-          email +
-          '. Check inbox and spam. Delivery is not confirmed.' +
-          (/localhost|127\.0\.1/.test(origin)
-            ? ' Local link only. Open on this computer.'
-            : ''),
-    })
+      return NextResponse.json({ error: 'Valid email and invitation action required.' }, { status: 400 })
+    const found = await findDeliveryAccount(supabase, email)
+    if (found.partner)
+      return NextResponse.json({ error: 'Delivery partner already exists. Search again for available actions.' }, { status: 409 })
+    if (found.state === 'existing' && body.confirmed !== true)
+      return NextResponse.json({ error: 'Confirm linking the existing account.' }, { status: 409 })
+    let identity = found.user
+    let invited = false
+    if (found.state === 'new' || found.state === 'unverified') {
+      if (!trusted) return NextResponse.json({ error: 'Configure APP_ORIGIN before sending invitations.' }, { status: 503 })
+      const result = await supabase.auth.admin.inviteUserByEmail(email, { redirectTo: origin + '/auth/accept-invite' })
+      if (result.error) return inviteFailure(result.error)
+      identity = result.data.user
+      invited = true
+    }
+    if (!identity || identity.email?.toLowerCase() !== email || (!invited && !identity.email_confirmed_at))
+      return NextResponse.json({ error: 'Account changed. Search again.' }, { status: 409 })
+    const { data: partner, error: insertError } = await supabase.from('delivery_partners').insert({
+      capacity: body.capacity, invite_email: email, invited_at: invited ? new Date().toISOString() : null,
+      name: body.name.trim(), phone: body.phone!.trim(), user_id: identity.id,
+      assigned_zone_ids: body.assignedZoneIds ?? [], is_active: true,
+    }).select('id').single()
+    if (insertError || !partner)
+      return NextResponse.json({ error: insertError?.code === '23505'
+        ? 'Delivery partner already exists. Search again.'
+        : invited ? 'Invitation sent but partner setup failed. Search again before retrying.'
+          : 'Could not create delivery partner.' }, { status: 409 })
+    const role = await supabase.from('user_roles').upsert(
+      { user_id: identity.id, role: 'delivery_staff' }, { onConflict: 'user_id,role' })
+    if (role.error) {
+      await supabase.from('delivery_partners').update({ is_active: false }).eq('id', partner.id)
+      return NextResponse.json({ error: 'Partner suspended because delivery access could not be assigned. Reactivate to retry.' }, { status: 409 })
+    }
+    await writeAuditLog(supabase, user.id, invited ? 'partner.invite' : 'partner.link', 'delivery_partners', partner.id, { userId: identity.id })
+    return NextResponse.json({ partner, message: invited ? 'Invitation sent. The partner can create a password from the email.' : 'Existing account linked. No invitation sent.' })
   } catch {
     return NextResponse.json(
       { error: 'Internal server error' },
