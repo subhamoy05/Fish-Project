@@ -7,8 +7,10 @@ export default function Camera({
   proof,
   reserve,
   upload,
+  translate,
 }: {
   proof: boolean
+  translate?: (text: string) => string
   reserve: (op: string) => Promise<string>
   upload: (
     revision: string,
@@ -18,6 +20,7 @@ export default function Camera({
     note: string,
   ) => Promise<void>
 }) {
+  const t = translate ?? ((text: string) => text)
   const video = useRef<HTMLVideoElement>(null),
     canvas = useRef<HTMLCanvasElement>(null)
   const [file, setFile] = useState<Blob>(),
@@ -101,74 +104,77 @@ export default function Camera({
   }
   return (
     <fieldset disabled={busy}>
+      {translate ? <><b>{t('Photograph the packs before handover')}</b>
+        <p>{t('Keep customer faces, addresses and phone numbers out of the photo.')}</p></> : <>
       <b>ছবি তুলে তারপর অর্ডার দিন</b>
       <p>
         শুধু মাছ বা সিল করা প্যাকেটের ছবি তুলুন। গ্রাহকের মুখ, ঠিকানা বা ফোন নম্বর যেন
         দেখা না যায়।
       </p>
-      <p>Show every pack. Keep seals closed. Appearance only.</p>
+      </>}
+      <p>{t('Show every pack. Keep seals closed. Appearance only.')}</p>
       <video muted playsInline autoPlay ref={video} hidden={!live} />
       <canvas ref={canvas} hidden={!file} />
       {live ? (
         <>
-          <button onClick={capture}>Capture</button>
+          <button type="button" onClick={capture}>{t('Capture')}</button>
           <button
             onClick={() => {
               stopCamera(video.current)
               setLive(false)
             }}
           >
-            Close camera
+            {t('Close camera')}
           </button>
         </>
       ) : (
         <>
           {!file && (
-            <button onClick={() => begin(proof ? 'add' : 'retake')}>
-              {proof
+            <button type="button" onClick={() => begin(proof ? 'add' : 'retake')}>
+              {t(proof
                 ? 'Add photo'
                 : message
                   ? 'Retry camera'
-                  : 'Take fish photo'}
+                  : 'Take fish photo')}
             </button>
           )}
           {(proof || file) && (
-            <button onClick={() => begin('retake')}>Retake</button>
+            <button type="button" onClick={() => begin('retake')}>{t('Retake')}</button>
           )}
         </>
       )}
       {file && (
         <>
           <select value={kind} onChange={(e) => setKind(e.target.value)}>
-            <option value="">What is visible?</option>
-            <option>Fish visible</option>
-            <option>Sealed package only</option>
+            <option value="">{t('What is visible?')}</option>
+            <option value="Fish visible">{t('Fish visible')}</option>
+            <option value="Sealed package only">{t('Sealed package only')}</option>
           </select>
           <select
             value={condition}
             onChange={(e) => setCondition(e.target.value)}
           >
-            <option value="">Condition</option>
+            <option value="">{t('Condition')}</option>
             {[
               'Looks OK',
               'Leaking / damaged',
               'Wrong or missing pack',
               'Other concern',
             ].map((s) => (
-              <option key={s}>{s}</option>
+              <option key={s} value={s}>{t(s)}</option>
             ))}
           </select>
           <input
-            placeholder="Condition notes"
+            placeholder={t('Condition notes')}
             value={note}
             onChange={(e) => setNote(e.target.value)}
           />
-          <button disabled={!kind || !condition} onClick={save}>
-            {message.includes('failed') ? 'Retry' : 'Use photo'}
+          <button type="button" disabled={!kind || !condition} onClick={save}>
+            {t(message.includes('failed') ? 'Retry' : 'Use photo')}
           </button>
         </>
       )}
-      <output>{message === 'Uploading…' ? <UploadProgress /> : message || (proof ? 'Photo saved' : '')}</output>
+      <output>{message === 'Uploading…' ? <UploadProgress /> : t(message || (proof ? 'Photo saved' : ''))}</output>
     </fieldset>
   )
 }

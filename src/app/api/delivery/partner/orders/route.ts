@@ -27,6 +27,8 @@ export async function GET(req: Request) {
   const { admin: db, user, roles } = auth
   const q = new URL(req.url).searchParams
   const staff = q.has('admin')
+  if (!staff && auth.deliveryStatus === 'suspended')
+    return json({ error: 'Your delivery account is suspended. Contact your administrator.', status: 'suspended' }, 403)
   if (
     staff
       ? !roles.some((r) => r === 'admin' || r === 'super_admin')
@@ -75,13 +77,13 @@ export async function GET(req: Request) {
   const partners = db
     .from('delivery_partners')
     .select(
-      'id,user_id,name,assigned_zone_ids,is_active,available,capacity,invited_at,invite_email',
+      'id,user_id,name,phone,assigned_zone_ids,is_active,available,capacity,invited_at,invite_email,created_at',
     )
   if (!staff) partners.eq('user_id', user.id).eq('is_active', true)
   const orders = db
     .from('orders')
     .select(
-      'id,reference,delivery_date,delivery_window,service_area_id,status,payment_status,total_paise,delivery_address_snapshot,delivery_latitude,delivery_longitude,delivery_partner_id,order_items(quantity,preparation,gross_grams,products(name)),stop_attempts(id,rider,stage,closed,revision,pending_until,verified,issued,issue,delivery_proofs(state),stop_cash(amount,state))',
+      'id,reference,delivery_date,delivery_window,service_area_id,status,payment_status,total_paise,delivery_address_snapshot,delivery_latitude,delivery_longitude,delivery_partner_id,order_items(quantity,preparation,gross_grams,products(name)),stop_attempts(id,rider,stage,started,closed,revision,pending_until,verified,issued,issue,delivery_proofs(state),stop_cash(amount,state,received))',
     )
     .order('delivery_date', { ascending: false })
   const { data: people, error } = await partners
@@ -99,7 +101,9 @@ export async function GET(req: Request) {
   const { data, error: err } = await orders
   if (err) return fail()
   const rows = data.flatMap((o) => {
-    const a = o.stop_attempts.find((x) => !x.closed || x.stage === 'delivered')
+    const a = o.stop_attempts.find((x) => !x.closed && (staff || x.rider === user.id)) ??
+      o.stop_attempts.filter((x) => staff || x.rider === user.id)
+        .sort((x, y) => Date.parse(y.started ?? '') - Date.parse(x.started ?? ''))[0]
     if (!staff && (!a || a.rider !== user.id)) return []
     const address = o.delivery_address_snapshot
     const active =
@@ -131,6 +135,9 @@ export async function GET(req: Request) {
         partner: o.delivery_partner_id,
         status: o.status,
         due,
+        total: o.total_paise,
+        paymentMethod: address?.paymentMethod ?? null,
+        assignedAt: a?.started ?? null,
         attempt: a?.id,
         revision: a?.revision,
         stage: o.status === 'cancelled' ? 'cancelled' : a?.stage,
@@ -153,6 +160,7 @@ export async function GET(req: Request) {
         ...(!staff && active
           ? {
               customerName: address?.customerName,
+              landmark: address?.landmark,
               address: [
                 address?.house,
                 address?.building,
@@ -191,7 +199,54 @@ export async function GET(req: Request) {
       }
     }),
   )
-  return json({ rows, people: partnersWithStatus, user: user.id })
+  if (staff) return json({ rows, people: partnersWithStatus, user: user.id })
+  const references = new Map(rows.map(r => [r.id, r.reference]))
+  const ids = [...references.keys()]
+  const history = ids.length ? await db.from('order_status_history')
+    .select('id,order_id,to_status,created_at')
+    .in('order_id', ids).order('created_at', { ascending: false }).limit(50) : { data: [], error: null }
+  const duty = await db.from('audit_logs').select('id,action,created_at,metadata')
+    .eq('actor_id', user.id).eq('entity', 'delivery_partners').eq('action', 'partner.duty')
+    .order('created_at', { ascending: false }).limit(20)
+  const cashHistory = ids.length ? await db.from('audit_logs').select('id,action,entity_id,created_at')
+    .eq('entity', 'orders').in('entity_id', ids)
+    .in('action', ['delivery.submit', 'delivery.confirm', 'delivery.dispute', 'delivery.returned'])
+    .order('created_at', { ascending: false }).limit(50) : { data: [], error: null }
+  const notices = await db.from('notifications').select('id,payload,created_at,read_at')
+    .eq('customer_id', user.id).eq('channel', 'web')
+    .in('template', ['delivery_partner', 'delivery_partner_message'])
+    .order('created_at', { ascending: false }).limit(30)
+  const sinceAssignment = (id: string, at: string) => {
+    const row = rows.find(r => r.id === id)
+    return !!row?.assignedAt && Date.parse(at) >= Date.parse(row.assignedAt)
+  }
+  const events = [
+    ...rows.filter(r => r.assignedAt && !(history.data ?? []).some(h =>
+      h.order_id === r.id && h.to_status === 'assigned' &&
+      Math.abs(Date.parse(h.created_at) - Date.parse(r.assignedAt!)) < 1000)).map(r => ({
+      id: 'assignment-' + r.attempt, kind: 'assigned', reference: r.reference, at: r.assignedAt!,
+    })),
+    ...(history.data ?? []).filter(h => sinceAssignment(h.order_id, h.created_at)).map(h => ({
+      id: h.id, kind: h.to_status, reference: references.get(h.order_id) ?? '', at: h.created_at,
+    })),
+    ...(cashHistory.data ?? []).filter(h => sinceAssignment(h.entity_id, h.created_at)).map(h => ({
+      id: h.id, kind: h.action, reference: references.get(h.entity_id) ?? '', at: h.created_at,
+    })),
+    ...(notices.data ?? []).map(n => ({
+      id: 'notice-' + n.id, kind: 'partner_message', reference: '', at: n.created_at,
+      message: String(n.payload?.message ?? n.payload?.title ?? '').slice(0, 500), readAt: n.read_at,
+    })),
+    ...(duty.data ?? []).map(d => ({
+      id: d.id, kind: d.metadata?.available ? 'on_duty' : 'off_duty', reference: '', at: d.created_at,
+    })),
+  ].sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).slice(0, 100)
+  const zoneIds: string[] = people[0]?.assigned_zone_ids ?? []
+  const zones = zoneIds.length ? await db.from('service_areas').select('id,name').in('id', zoneIds) : { data: [] }
+  return json({
+    rows, people: partnersWithStatus, user: user.id, events,
+    activityAvailable: !history.error && !duty.error && !cashHistory.error && !notices.error,
+    profile: { email: user.email, createdAt: people[0]?.created_at, zones: zones.data ?? [], canCustomer: roles.includes('customer') },
+  })
 }
 
 export async function POST(req: Request) {
@@ -222,6 +277,15 @@ export async function POST(req: Request) {
   } else if (op !== 'code' && !roles.includes('delivery_staff'))
     return fail('Forbidden', 403)
   if(op==='code' && !roles.includes('customer')) return fail('Customer access required.',403)
+  if (op === 'notification_read') {
+    if (!Array.isArray(b.ids) || b.ids.length > 30 || b.ids.some((id: unknown) =>
+      typeof id !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id))) return fail('Invalid input', 400)
+    if (!b.ids.length) return json({ ok: true })
+    const result = await db.from('notifications').update({ read_at: new Date().toISOString() })
+      .eq('customer_id', user.id).eq('channel', 'web')
+      .in('template', ['delivery_partner', 'delivery_partner_message']).in('id', b.ids).is('read_at', null)
+    return result.error ? fail() : json({ ok: true })
+  }
   if (op === 'duty') {
     const result = await db
       .from('delivery_partners')
@@ -230,6 +294,7 @@ export async function POST(req: Request) {
       .eq('is_active', true)
       .select('id')
       .single()
+    if (!result.error) await writeAuditLog(db, user.id, 'partner.duty', 'delivery_partners', result.data.id, { available: b.available === true })
     return result.error ? fail() : json({ ok: true })
   }
   const args = {
