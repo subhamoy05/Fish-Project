@@ -6840,3 +6840,63 @@ html[data-appearance=dark] .account-main :is(.track-order-btn, .btn-outline, but
   border-color: #3a5066 !important;
   color: #eef6ff !important;
 }
+/* Complete Customer Account theme polish (light & dark synchronized) */
+.account-sidebar {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-border) transparent;
+  transition: background-color 200ms ease, border-color 200ms ease, color 200ms ease;
+}
+.account-sidebar::-webkit-scrollbar { width: 5px; }
+.account-sidebar::-webkit-scrollbar-track { background: transparent; }
+.account-sidebar::-webkit-scrollbar-thumb { background: var(--color-border); border-radius: 999px; }
+
+html[data-appearance=dark] .account-shell,
+html[data-appearance=dark] .account-layout,
+html[data-appearance=dark] .account-page {
+  background: #0d1926;
+  color: #eef6ff;
+}
+html[data-appearance=dark] .account-sidebar {
+  scrollbar-color: #3a5066 transparent;
+}
+html[data-appearance=dark] .account-sidebar::-webkit-scrollbar-thumb {
+  background: #3a5066;
+}
+html[data-appearance=dark] .account-sidebar :is(button, a):hover {
+  background: #1a2d40;
+  color: #eef6ff;
+}
+html[data-appearance=dark] .account-main :is(
+  section, article, .account-panel, .account-card, .address-card,
+  .order-card, .coupon-card, .notification-item, .review-card, .ticket-card,
+  .wishlist-card, .privacy-card
+) {
+  background: #142333;
+  border-color: #2f4356;
+  color: #eef6ff;
+}
+html[data-appearance=dark] .account-main :is(p, small, .muted, time, label) {
+  color: #b4c6d8;
+}
+html[data-appearance=dark] .account-main :is(input, select, textarea) {
+  background: #1b2d40;
+  color: #eef6ff;
+  border-color: #3a5066;
+}
+html[data-appearance=dark] .account-main :is(input, textarea)::placeholder {
+  color: #93abc2;
+}
+html[data-appearance=dark] .account-main :is(input, select, textarea, button, a):focus-visible {
+  outline: 2px solid #34c759;
+  outline-offset: 2px;
+}
+html[data-appearance=dark] .account-main :is(th, td, hr) {
+  border-color: #2f4356;
+}
+@media (prefers-reduced-motion: reduce) {
+  .account-sidebar,
+  .account-sidebar :is(button, a),
+  .account-main :is(button, a) {
+    transition: none !important;
+  }
+}
