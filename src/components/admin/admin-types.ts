@@ -166,6 +166,12 @@ export type HealthReport = {
   tableStatus: Array<{ table: string; present: boolean; count: number; note: string }>
 }
 
+const pendingReads = new Map<string, { promise: Promise<unknown>; controller: AbortController }>()
+export function clearAdminRequests() {
+  for (const request of pendingReads.values()) request.controller.abort()
+  pendingReads.clear()
+}
+
 export async function adminFetch<T>(
   supabase: SupabaseClient,
   url: string,
@@ -182,12 +188,23 @@ export async function adminFetch<T>(
   if (!(init.body instanceof FormData) && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json')
   }
-  const res = await timedFetch(url, { ...init, headers, cache: 'no-store' })
-  const json = (await res.json().catch(() => ({}))) as T & { error?: string }
-  if (!res.ok) {
-    throw new Error(json.error ?? `Request failed (${res.status})`)
+  const read = async (signal?: AbortSignal) => {
+    const res = await timedFetch(url, { ...init, ...(signal ? { signal } : {}), headers, cache: 'no-store' })
+    const json = (await res.json().catch(() => ({}))) as T & { error?: string }
+    if (!res.ok) throw new Error(json.error ?? `Request failed (${res.status})`)
+    return json
   }
-  return json
+  // Signal-owned requests remain independently cancellable. Never deduplicate mutations.
+  if ((init.method && init.method.toUpperCase() !== 'GET') || init.signal) return read()
+  const key = session.access_token + ':' + url
+  const existing = pendingReads.get(key)
+  if (existing) return existing.promise as Promise<T>
+  const controller = new AbortController()
+  const promise = read(controller.signal)
+  pendingReads.set(key, { promise, controller })
+  try { return await promise } finally {
+    if (pendingReads.get(key)?.promise === promise) pendingReads.delete(key)
+  }
 }
 
 export const formatInr = (paise: number) =>

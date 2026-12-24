@@ -19,6 +19,7 @@ import type {
 } from '../../lib/platform-types'
 import { adminFetch, formatInr, type AdminOrder } from './admin-types'
 import { RefundPanel } from './RefundPanel'
+import { statusTone } from '@/lib/admin-dashboard'
 
 const BoundaryMap = dynamic(() => import('./AdminBoundaryMap'), {ssr:false})
 
@@ -42,7 +43,7 @@ const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 
 export function OrderPanel({
   supabase,
-  orders, zones, superAdmin=false, partnersOnly=false,
+  orders: suppliedOrders, zones, superAdmin=false, partnersOnly=false, remote=false, refreshKey=0,
   onSaved,
   notify,
 }: {
@@ -51,10 +52,12 @@ export function OrderPanel({
   superAdmin?:boolean
   partnersOnly?:boolean
   orders: AdminOrder[]
+  remote?: boolean
+  refreshKey?: number
   onSaved: () => Promise<void>
   notify: (msg: string) => void
 }) {
-  const [query, setQuery] = useState('')
+  const [query, setQuery] = useState(() => typeof window === 'undefined' ? '' : new URLSearchParams(window.location.search).get('reference') ?? '')
   const [statusFilter, setStatusFilter] = useState('')
   const [dateFilter, setDateFilter] = useState('')
   const [selected, setSelected] = useState<string | null>(null)
@@ -90,8 +93,47 @@ export function OrderPanel({
       event.target instanceof HTMLFormElement && event.target.reset()
     } catch(err){setError(err instanceof TypeError?'Connection lost. Check Partners before retrying.':err instanceof Error ? err.message:'Unable to save partner')} finally{setSavingPartner(false)}
   }
-  const recycle = useOrderBin(supabase, notify, onSaved, () => setSelected(null))
+  const [remoteOrders, setRemoteOrders] = useState<AdminOrder[]>([])
+  const [remoteTotal, setRemoteTotal] = useState(0)
+  const [revision, setRevision] = useState(0)
+  const [remoteLoading, setRemoteLoading] = useState(false)
+  const [exporting, setExporting] = useState(false)
+  const [sort, setSort] = useState('created')
+  const [ascending, setAscending] = useState(false)
+  async function refreshList() {
+    if (remote) setRevision(n => n + 1)
+    else await onSaved()
+  }
+  useEffect(() => {
+    if (!remote) return
+    let timer: ReturnType<typeof setTimeout>
+    const channel = supabase.channel('admin-order-list')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, () => {
+        clearTimeout(timer)
+        timer = setTimeout(() => setRevision(n => n + 1), 300)
+      }).subscribe()
+    return () => { clearTimeout(timer); void supabase.removeChannel(channel) }
+  }, [remote, supabase])
+  const recycle = useOrderBin(supabase, notify, refreshList, () => setSelected(null))
   const { bin, page, checked, setChecked } = recycle
+  useEffect(() => {
+    if (!remote) return
+    const controller = new AbortController()
+    let active = true
+    const timer = setTimeout(async () => {
+      setRemoteLoading(true)
+      try {
+        const params = new URLSearchParams({ page: String(page), bin: bin ? '1' : '0',
+          search: query, status: statusFilter, date: dateFilter, sort, direction: ascending ? 'asc' : 'desc' })
+        const result = await adminFetch<{ orders: AdminOrder[]; total: number }>(supabase, '/api/admin/orders?' + params, { signal: controller.signal })
+        if (active) { setRemoteOrders(result.orders); setRemoteTotal(result.total); setError('') }
+      } catch (err) {
+        if (active) setError(err instanceof Error ? err.message : 'Unable to load orders.')
+      } finally { if (active) setRemoteLoading(false) }
+    }, 300)
+    return () => { active = false; clearTimeout(timer); controller.abort() }
+  }, [remote, supabase, page, bin, query, statusFilter, dateFilter, sort, ascending, revision, refreshKey])
+  const orders = remote ? remoteOrders : suppliedOrders
   const visible = orders.filter((o) => {
     if (Boolean(o.deletedAt) !== bin) return false
     const q = query.trim().toLowerCase()
@@ -114,8 +156,9 @@ export function OrderPanel({
   })
 
   if (bin) visible.sort((a, b) => Date.parse(b.deletedAt!) - Date.parse(a.deletedAt!))
-  const current = Math.min(page, Math.max(0, Math.ceil(visible.length / 25) - 1))
-  const rows = visible.slice(current * 25, current * 25 + 25)
+  const total = remote ? remoteTotal : visible.length
+  const current = Math.min(page, Math.max(0, Math.ceil(total / 25) - 1))
+  const rows = remote ? visible : visible.slice(current * 25, current * 25 + 25)
   const eligible = rows.filter((o) => bin || (superAdmin && o.canArchive))
   const selection = eligible.filter((o) => checked.includes(o.id))
   const details = rows.find((o) => o.id === selected)
@@ -135,7 +178,7 @@ export function OrderPanel({
         body: JSON.stringify(payload),
       })
       notify('Order updated')
-      await onSaved()
+      await refreshList()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Order update failed.')
     } finally {
@@ -143,9 +186,27 @@ export function OrderPanel({
     }
   }
 
-  function exportCsv() {
+  async function exportCsv() {
+    if (exporting) return
+    setExporting(true)
+    setError('')
+    const all: AdminOrder[] = remote ? [] : visible
+    try {
+      if (remote) {
+        for (let index = 0; ; index++) {
+          const params = new URLSearchParams({ page: String(index), export: '1', bin: bin ? '1' : '0',
+            search: query, status: statusFilter, date: dateFilter, sort, direction: ascending ? 'asc' : 'desc' })
+          const result = await adminFetch<{ orders: AdminOrder[]; total: number }>(supabase, '/api/admin/orders?' + params)
+          all.push(...result.orders)
+          if (!result.orders.length || all.length >= result.total) break
+        }
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Export failed.')
+      return
+    } finally { setExporting(false) }
     const headers = ['Reference', 'Delivery Date', 'Customer', 'Mobile', 'Area', 'PIN', 'Items', 'Total INR', 'Status', 'Payment']
-    const rows = visible.map(o => [
+    const rows = all.map(o => [
       o.reference,
       o.deliveryDate,
       o.customer?.full_name ?? '',
@@ -215,6 +276,12 @@ export function OrderPanel({
       </div>
 
       <div className="admin-filters delivery-print-hide">
+        {remote && <label className="field">Sort by
+          <select value={sort} onChange={e => { recycle.reset(); setSort(e.target.value) }}>
+            <option value="created">Created date</option><option value="delivery">Delivery date</option><option value="total">Total</option>
+          </select>
+        </label>}
+        {remote && <button className="btn secondary" onClick={() => { recycle.reset(); setAscending(!ascending) }}>{ascending ? 'Ascending' : 'Descending'}</button>}
         <label className="field">
           {<LocalizedText>{"Search orders"}</LocalizedText>}
           <input
@@ -258,8 +325,8 @@ export function OrderPanel({
         <button type="button" className="btn secondary" onClick={() => window.print()}>
           <Printer size={16} /> {<LocalizedText>{"Print"}</LocalizedText>}
         </button>
-        <button type="button" className="btn secondary" onClick={exportCsv}>
-          <Download size={16} /> CSV
+        <button type="button" className="btn secondary" onClick={() => void exportCsv()} disabled={exporting}>
+          <Download size={16} /> {exporting ? 'Exporting…' : 'CSV'}
         </button>
       </div>
       {error && (
@@ -308,7 +375,7 @@ export function OrderPanel({
                           })
                           notify('Delivery assigned')
                           setSelected(null)
-                          await onSaved()
+                          await refreshList()
                         } catch (err) {
                           setError(err instanceof Error ? err.message : 'Assignment failed')
                         }
@@ -349,7 +416,7 @@ export function OrderPanel({
                   {formatInr(details.deliveryFeePaise)} ·{' '}
                   <strong>{<LocalizedText>{"Total"}</LocalizedText>} {formatInr(details.totalPaise)}</strong>
                 </p>
-                <RefundPanel supabase={supabase} order={details.id} reference={details.reference} onSaved={onSaved} />
+                <RefundPanel supabase={supabase} order={details.id} reference={details.reference} onSaved={refreshList} />
                 <div className="order-media">
                   <Operations review={details.id} admin />
                 </div>
@@ -391,6 +458,7 @@ export function OrderPanel({
           )}
         </div>
       )}
+      {remoteLoading && <p role="status">Refreshing orders…</p>}
       <div className="table-scroller order-list">
         <table>
           <thead>
@@ -475,7 +543,7 @@ export function OrderPanel({
                     </select>
                   )}
                 </td>
-                <td data-label="Payment">{o.paymentStatus}</td>
+                <td data-label="Payment"><span className={'admin-badge ' + statusTone(o.paymentStatus)}>{o.paymentStatus.replaceAll('_',' ')}</span></td>
                 <td>
                   <div className="order-tools">
                     <button
@@ -500,7 +568,7 @@ export function OrderPanel({
           </p>
         )}
       </div>
-      {visible.length > 25 && (
+      {total > 25 && (
         <div className="order-tools delivery-print-hide">
           <button
             className="btn secondary"
@@ -509,10 +577,10 @@ export function OrderPanel({
           >
             {<LocalizedText>{"Previous"}</LocalizedText>}
           </button>
-          Page {current + 1} of {Math.ceil(visible.length / 25)}
+          Page {current + 1} of {Math.ceil(total / 25)}
           <button
             className="btn secondary"
-            disabled={(current + 1) * 25 >= visible.length}
+            disabled={(current + 1) * 25 >= total}
             onClick={() => changePage(current + 1)}
           >
             {<LocalizedText>{"Next"}</LocalizedText>}

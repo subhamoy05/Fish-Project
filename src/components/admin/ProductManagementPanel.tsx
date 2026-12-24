@@ -3,7 +3,7 @@ import { Text as LocalizedText } from '@/lib/i18n'
 
 import { StoreImage } from '@/components/shared/StoreImage'
 import { UploadProgress, BusyLabel } from '@/components/loading'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { Copy, Download, Eye, ImagePlus, Plus, RotateCcw, Search, Sparkles, Trash2, Upload } from 'lucide-react'
@@ -169,10 +169,10 @@ function visibilityReasons(product: LiveProduct) {
 
 export function ProductManagementPanel({
   supabase,
-  products,
+  products: initialProducts,
   categories,
   preparationOptions,
-  onSaved,
+  refreshKey = 0,
   notify,
 }: {
   supabase: SupabaseClient
@@ -180,42 +180,49 @@ export function ProductManagementPanel({
   categories: LiveCategory[]
   preparationOptions: LivePreparationOption[]
   onSaved: () => Promise<void>
+  refreshKey?: number
   notify: (msg: string) => void
 }) {
   const [query, setQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState<'all' | 'published' | 'draft' | 'archived' | 'featured'>('all')
   const [categoryFilter, setCategoryFilter] = useState('')
   const [page, setPage] = useState(1)
+  const [products, setProducts] = useState(initialProducts)
+  const [total, setTotal] = useState(0)
+  const [revision, setRevision] = useState(0)
+  const [listLoading, setListLoading] = useState(true)
+  const [exporting, setExporting] = useState(false)
+  const [sort, setSort] = useState('featured')
   const [selectedIds, setSelectedIds] = useState<string[]>([])
   const [bulkPercent, setBulkPercent] = useState('5')
   const [bulkStock, setBulkStock] = useState('10000')
-  const [draft, setDraft] = useState<ProductDraft | null>(null)
+  const [draft, setDraft] = useState<ProductDraft | null>(() =>
+    typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('create') === '1'
+      ? emptyDraft(categories, preparationOptions) : null)
   const [previewProduct, setPreviewProduct] = useState<LiveProduct | null>(null)
   const [saving, setSaving] = useState(false)
   const [uploading, setUploading] = useState(false)
   const [error, setError] = useState('')
 
-  const visible = products.filter(p => {
-    const matchesQ =
-      !query.trim() ||
-      [p.sku, p.slug, p.nameEn, p.nameBn, p.categoryName, ...(p.aliases ?? [])]
-        .join(' ')
-        .toLowerCase()
-        .includes(query.trim().toLowerCase())
-    const matchesStatus =
-      (statusFilter === 'all' && !p.archived) ||
-      (statusFilter === 'published' && p.active && !p.archived) ||
-      (statusFilter === 'draft' && !p.active && !p.archived) ||
-      (statusFilter === 'archived' && p.archived) ||
-      (statusFilter === 'featured' && p.featured)
-    const matchesCat =
-      !categoryFilter || p.categoryId === categoryFilter || (p.extraCategoryIds ?? []).includes(categoryFilter)
-    return matchesQ && matchesStatus && matchesCat
-  })
-
-  const totalPages = Math.max(1, Math.ceil(visible.length / PAGE_SIZE))
+  useEffect(() => {
+    const controller = new AbortController()
+    let active = true
+    const timer = setTimeout(async () => {
+      setListLoading(true)
+      try {
+        const params = new URLSearchParams({ page: String(page - 1), search: query, status: statusFilter, category: categoryFilter, sort })
+        const result = await adminFetch<{ products: LiveProduct[]; total: number }>(supabase, '/api/admin/catalog-page?' + params, { signal: controller.signal })
+        if (active) { setProducts(result.products); setTotal(result.total); setError('') }
+      } catch (err) {
+        if (active) setError(err instanceof Error ? err.message : 'Unable to load products.')
+      } finally { if (active) setListLoading(false) }
+    }, 300)
+    return () => { active = false; clearTimeout(timer); controller.abort() }
+  }, [supabase, page, query, statusFilter, categoryFilter, revision, refreshKey, sort])
+  async function onSaved() { setRevision(n => n + 1) }
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE))
   const safePage = Math.min(page, totalPages)
-  const paged = visible.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE)
+  const paged = products
 
   async function handleImageUpload(file: File) {
     if (!draft) return
@@ -358,9 +365,24 @@ export function ProductManagementPanel({
     }
   }
 
-  function exportCsv() {
+  async function exportCsv() {
+    if (exporting) return
+    setExporting(true)
+    setError('')
+    const all: LiveProduct[] = []
+    try {
+      for (let index = 0; ; index++) {
+        const params = new URLSearchParams({ page: String(index), export: '1', search: query, status: statusFilter, category: categoryFilter, sort })
+        const result = await adminFetch<{ products: LiveProduct[]; total: number }>(supabase, '/api/admin/catalog-page?' + params)
+        all.push(...result.products)
+        if (!result.products.length || all.length >= result.total) break
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Export failed.')
+      return
+    } finally { setExporting(false) }
     const headers = ['SKU', 'Slug', 'English Name', 'Bengali Name', 'Category', 'Purchase INR/kg', 'Selling INR/kg', 'Discount %', 'Stock (g)', 'Active']
-    const rows = visible.map(p => [
+    const rows = all.map(p => [
       p.sku,
       p.slug,
       p.nameEn,
@@ -420,8 +442,14 @@ export function ProductManagementPanel({
 
   return (
     <div className="product-panel">
+      {listLoading && <p role="status">Loading catalog…</p>}
       <div className="form-card" style={{ marginBottom: 16 }}>
         <div className="admin-filters">
+          <label className="field">Sort by
+            <select value={sort} onChange={e => { setSort(e.target.value); setPage(1) }}>
+              <option value="featured">Featured first</option><option value="name">Name</option><option value="sku">SKU</option>
+            </select>
+          </label>
           <label className="field">
             Search catalog (English / Bengali)
             <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -446,7 +474,7 @@ export function ProductManagementPanel({
                 setPage(1)
               }}
             >
-              <option value="all">All products ({products.length})</option>
+              <option value="all">All products</option>
               <option value="published">Published &amp; active</option>
               <option value="draft">Unpublished / Draft</option>
               <option value="featured">Featured on homepage</option>
@@ -480,8 +508,8 @@ export function ProductManagementPanel({
           >
             <Plus size={16} /> Add Product
           </button>
-          <button type="button" className="btn secondary" onClick={exportCsv}>
-            <Download size={15} /> Export CSV
+          <button type="button" className="btn secondary" onClick={() => void exportCsv()} disabled={exporting}>
+            <Download size={15} /> {exporting ? 'Exporting…' : 'Export CSV'}
           </button>
           <label className="btn secondary" style={{ cursor: 'pointer' }}>
             <Upload size={15} /> Import CSV
@@ -1051,7 +1079,7 @@ export function ProductManagementPanel({
         {totalPages > 1 && (
           <div className="form-actions" style={{ justifyContent: 'space-between', marginTop: 14 }}>
             <small>
-              Showing {(safePage - 1) * PAGE_SIZE + 1}–{Math.min(safePage * PAGE_SIZE, visible.length)} of {visible.length}
+              Showing {(safePage - 1) * PAGE_SIZE + 1}–{Math.min(safePage * PAGE_SIZE, total)} of {total}
             </small>
             <div style={{ display: 'flex', gap: 6 }}>
               <button

@@ -22,10 +22,14 @@ export async function GET(request: Request) {
   const auth = await requireStaffRole(request, STAFF_ROLES)
   if (!auth.ok) return auth.response
 
-  const history = new URL(request.url).searchParams.get('history') === '1'
+  const params = new URL(request.url).searchParams
+  const section = params.get('section') ?? 'legacy'
+  const needs = (...sections: string[]) => section === 'legacy' || (section !== 'customers' && sections.includes(section))
+  const history = params.get('history') === '1'
+  const empty = { data: [], error: null }
   const orderQuery = () => auth.admin.from('orders')
         .select(
-          '*, order_can_archive, customer_addresses(*), service_areas(id,name,pin), profiles(id,full_name,mobile_e164), payments(*), order_status_history(*), order_items(*, products(id,slug,name,image_path))'
+          'id,reference,customer_id,status,payment_status,delivery_partner_id,delivery_date,delivery_window,subtotal_paise,discount_paise,delivery_fee_paise,total_paise,created_at,updated_at,deleted_at,deleted_by,delivery_address_snapshot,order_can_archive,customer_addresses(address_line,locality,pin),service_areas(id,name,pin),profiles(id,full_name,mobile_e164),payments(id,provider,status,amount_paise,provider_payment_id),order_status_history(id,from_status,to_status,note,created_at),order_items(id,product_id,variant_id,preparation,gross_grams,unit_price_paise,quantity,products(id,slug,name,image_path))'
         )
         .order('created_at', { ascending: false })
   async function loadOrders() {
@@ -55,17 +59,18 @@ export async function GET(request: Request) {
       addressesRes,
       ticketsRes,
     ] = await Promise.all([
-      loadCatalogDataset(auth.admin, true),
-      loadDeliveryDataset(auth.admin, true),
-      readBusinessSetting(auth.admin, 'website_content', defaultWebsiteContent),
-      readBusinessSetting<HomepageBanner[]>(auth.admin, 'homepage_banners', defaultHomepageBanners),
-      readBusinessSetting(auth.admin, 'operating_settings', defaultOperatingSettings),
-      readBusinessSetting(auth.admin, 'payment_settings', defaultPaymentSettings),
-      readBusinessSetting(auth.admin, 'feature_flags', defaultFeatureFlags),
-      loadOrders(),
-      auth.admin.from('profiles').select('*').order('created_at', { ascending: false }).limit(200),
-      auth.admin.from('customer_addresses').select('*'),
-      auth.admin.from('support_tickets').select('*, profiles(full_name,mobile_e164)').order('created_at', { ascending: false }).limit(100),
+      needs('products') ? loadCatalogDataset(auth.admin, true, undefined, []) :
+        needs('combos','categories','inventory','reports') ? loadCatalogDataset(auth.admin, true) : { categories: [], products: [], preparationOptions: [] },
+      needs('orders','delivery') ? loadDeliveryDataset(auth.admin, true) : { zones: [], localities: [], closures: [], capacityOverrides: [], operating: defaultOperatingSettings },
+      needs('settings') ? readBusinessSetting(auth.admin, 'website_content', defaultWebsiteContent) : defaultWebsiteContent,
+      needs('offers','settings') ? readBusinessSetting<HomepageBanner[]>(auth.admin, 'homepage_banners', defaultHomepageBanners) : defaultHomepageBanners,
+      needs('settings','delivery') ? readBusinessSetting(auth.admin, 'operating_settings', defaultOperatingSettings) : defaultOperatingSettings,
+      needs('settings') ? readBusinessSetting(auth.admin, 'payment_settings', defaultPaymentSettings) : defaultPaymentSettings,
+      needs('features') ? readBusinessSetting(auth.admin, 'feature_flags', defaultFeatureFlags) : defaultFeatureFlags,
+      needs('delivery','customer-payments','reports') ? loadOrders() : empty,
+      needs('customer-notifications') ? auth.admin.from('profiles').select('id,full_name,email,mobile_e164,preferred_language,status,terms_accepted_at,deletion_requested_at,created_at').order('created_at', { ascending: false }).limit(200) : empty,
+      needs('customers') ? auth.admin.from('customer_addresses').select('id,customer_id,label,address_line,locality,pin') : empty,
+      needs('customer-tickets') ? auth.admin.from('support_tickets').select('id,customer_id,order_id,subject,category,status,priority,created_at,profiles(full_name,mobile_e164)').order('created_at', { ascending: false }).limit(100) : empty,
     ])
 
     if (ordersRes.error) throw new Error(ordersRes.error.message)
@@ -73,10 +78,10 @@ export async function GET(request: Request) {
 
     // Optional tables from migration 0003 (check gracefully without crashing dashboard)
     const [couponsRes, refundsRes, notificationsRes] = await Promise.all([
-      auth.admin.from('coupons').select('*').order('created_at', { ascending: false }),
+      needs('offers') ? auth.admin.from('coupons').select('*').order('created_at', { ascending: false }) : empty,
 
-      auth.admin.from('refunds').select('*, orders(reference)').order('created_at', { ascending: false }).limit(100),
-      auth.admin.from('notifications').select('*, profiles(full_name,mobile_e164)').order('created_at', { ascending: false }).limit(100),
+      needs('legacy') ? auth.admin.from('refunds').select('*, orders(reference)').order('created_at', { ascending: false }).limit(100) : empty,
+      needs('customer-notifications') ? auth.admin.from('notifications').select('id,customer_id,channel,template,payload,status,created_at,profiles(full_name,mobile_e164)').order('created_at', { ascending: false }).limit(100) : empty,
     ])
 
     const pendingMigrations: string[] = []

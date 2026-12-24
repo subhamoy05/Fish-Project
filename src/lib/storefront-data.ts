@@ -31,10 +31,10 @@ export type DeliveryExtras = {
   capacityOverrides: DeliveryCapacityOverrideRecord[]
 }
 
-export async function loadCatalogDataset(admin: SupabaseClient, includeInactive = false, productId?: string) {
+export async function loadCatalogDataset(admin: SupabaseClient, includeInactive = false, productId?: string, productIds?: string[]) {
   const rows = (table: string, key = 'product_id') => {
     const query = admin.from(table).select('*')
-    return productId ? query.eq(key, productId) : query
+    return productId ? query.eq(key, productId) : productIds ? query.in(key, productIds) : query
   }
   const today = new Date().toISOString().slice(0, 10)
 
@@ -54,7 +54,10 @@ export async function loadCatalogDataset(admin: SupabaseClient, includeInactive 
     rows('product_variants').order('grams', { ascending: true }),
     rows('daily_prices').lte('effective_date', today).order('effective_date', { ascending: false }),
     // Checkout debits variant grams. Daily receipts are reporting data only.
-    productId ? { data: [], error: null } : admin.from('daily_inventory').select('*').eq('inventory_date', today),
+    productId || productIds?.length === 0 ? { data: [], error: null } : productIds
+      ? admin.from('daily_inventory').select('variant_id,received_grams,reserved_grams,sold_grams,product_variants!inner(product_id)')
+          .eq('inventory_date', today).in('product_variants.product_id', productIds)
+      : admin.from('daily_inventory').select('variant_id,received_grams,reserved_grams,sold_grams').eq('inventory_date', today),
     admin.from('preparation_options').select('*'),
     rows('product_preparation_options'),
     readBusinessSetting<Record<string, ProductMetadataOverride>>(admin, 'product_metadata', {}, true),

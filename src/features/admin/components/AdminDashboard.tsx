@@ -2,9 +2,10 @@
 import { Text as LocalizedText } from '@/lib/i18n'
 
 import Image from 'next/image'
+import dynamic from 'next/dynamic'
+import Link from 'next/link'
 
 import { DashboardSkeleton, ButtonLoader } from '@/components/loading'
-import Operations from '@/components/delivery/Operations'
 import { useRouter } from 'next/navigation'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
@@ -19,8 +20,11 @@ import {
   Menu,
   Package,
   RefreshCw,
+  Search,
+  Bell,
+  ExternalLink,
+  ChevronDown,
   ShieldCheck,
-  ShoppingCart,
   Sliders,
   Tag,
   Truck,
@@ -28,25 +32,25 @@ import {
   X,
 } from 'lucide-react'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { adminFetch, formatInr, type AdminDataset } from '@/components/admin/admin-types'
-import { ProductManagementPanel } from '@/components/admin/ProductManagementPanel'
-import { CancellationsPanel } from '@/components/admin/CancellationsPanel'
-import { ComboPacksPanel } from '@/components/admin/ComboPacksPanel'
-import { CategoryPanel, InventoryPanel } from '@/components/admin/CatalogInventoryPanels'
-import { DeliveryPanel, OrderPanel } from '@/components/admin/OrdersDeliveryPanels'
-import {
-  CustomersOperationsPanel,
-  OffersBannersPanel,
-  ReportsPanel,
-  WebsiteContentSettingsPanel,
-} from '@/components/admin/OffersCustomersContentPanels'
-import {
-  AnalyticsSuppliersPanel,
-  AuditLogsPanel,
-  FeatureControlsPanel,
-  StaffPanel,
-  SystemHealthPanel,
-} from '@/components/admin/SuperAdminPanels'
+import { adminFetch, type AdminDataset } from '@/components/admin/admin-types'
+import { DashboardOverview } from './DashboardOverview'
+const Operations = dynamic(() => import('@/components/delivery/Operations'))
+const ProductManagementPanel = dynamic(() => import('@/components/admin/ProductManagementPanel').then(m => m.ProductManagementPanel))
+const CancellationsPanel = dynamic(() => import('@/components/admin/CancellationsPanel').then(m => m.CancellationsPanel))
+const ComboPacksPanel = dynamic(() => import('@/components/admin/ComboPacksPanel').then(m => m.ComboPacksPanel))
+const CategoryPanel = dynamic(() => import('@/components/admin/CatalogInventoryPanels').then(m => m.CategoryPanel))
+const InventoryPanel = dynamic(() => import('@/components/admin/CatalogInventoryPanels').then(m => m.InventoryPanel))
+const DeliveryPanel = dynamic(() => import('@/components/admin/OrdersDeliveryPanels').then(m => m.DeliveryPanel))
+const OrderPanel = dynamic(() => import('@/components/admin/OrdersDeliveryPanels').then(m => m.OrderPanel))
+const CustomersOperationsPanel = dynamic(() => import('@/components/admin/OffersCustomersContentPanels').then(m => m.CustomersOperationsPanel))
+const OffersBannersPanel = dynamic(() => import('@/components/admin/OffersCustomersContentPanels').then(m => m.OffersBannersPanel))
+const ReportsPanel = dynamic(() => import('@/components/admin/OffersCustomersContentPanels').then(m => m.ReportsPanel))
+const WebsiteContentSettingsPanel = dynamic(() => import('@/components/admin/OffersCustomersContentPanels').then(m => m.WebsiteContentSettingsPanel))
+const AnalyticsSuppliersPanel = dynamic(() => import('@/components/admin/SuperAdminPanels').then(m => m.AnalyticsSuppliersPanel))
+const AuditLogsPanel = dynamic(() => import('@/components/admin/SuperAdminPanels').then(m => m.AuditLogsPanel))
+const FeatureControlsPanel = dynamic(() => import('@/components/admin/SuperAdminPanels').then(m => m.FeatureControlsPanel))
+const StaffPanel = dynamic(() => import('@/components/admin/SuperAdminPanels').then(m => m.StaffPanel))
+const SystemHealthPanel = dynamic(() => import('@/components/admin/SuperAdminPanels').then(m => m.SystemHealthPanel))
 
 type DashboardProps = {
   supabase: SupabaseClient
@@ -78,13 +82,81 @@ const SUPER_ADMIN_NAV = [
   ['health', 'System Health', Activity],
 ] as const
 
+const groups = [
+  { label: 'Workspace', ids: ['overview','orders','cancellations','delivery'] },
+  { label: 'Catalog', ids: ['products','combos','categories','inventory','offers'] },
+  { label: 'Management', ids: ['customers','settings','reports'] },
+  { label: 'Super Admin', ids: ['analytics','staff','features','audit','health'] },
+]
+const independentSections = ['cancellations','analytics','staff','audit','health']
+
+function NavigationGroup({ group, section, collapsed, close }: {
+  group: typeof groups[number]; section: string; collapsed: boolean; close: () => void
+}) {
+  const [expanded, setExpanded] = useState(true)
+  const items = [...ADMIN_NAV, ...SUPER_ADMIN_NAV].filter(([id]) => group.ids.includes(id))
+    .sort((a, b) => group.ids.indexOf(a[0]) - group.ids.indexOf(b[0]))
+  return <div className="admin-nav-group">
+    {!collapsed && <button className="admin-group-toggle" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+      {group.label}<ChevronDown size={14} className={expanded ? '' : 'is-closed'} />
+    </button>}
+    {(collapsed || expanded) && items.map(([id, label, Icon]) =>
+      <Link key={id} href={id === 'overview' ? '/admin' : '/admin/' + id} prefetch={false}
+        title={collapsed ? label : undefined} aria-label={label} aria-current={section === id ? 'page' : undefined}
+        className={section === id ? 'active' : ''} onClick={close}>
+        <Icon size={18} strokeWidth={1.8} />{!collapsed && <span>{label}</span>}
+      </Link>)}
+  </div>
+}
+
 export function AdminDashboard({ supabase, section, role, onLogout }: DashboardProps) {
   const isSuperAdmin = role === 'super_admin'
   const router = useRouter()
   const drawer = useRef<HTMLDialogElement>(null)
   const [mobile, setMobile] = useState(false)
   const [desktopCollapsed, setDesktopCollapsed] = useState(false)
+  const [searchOpen, setSearchOpen] = useState(false)
+  const [search, setSearch] = useState('')
+  const [profileOpen, setProfileOpen] = useState(false)
+  const [notificationsOpen, setNotificationsOpen] = useState(false)
+  const [notifications, setNotifications] = useState<{ id: string; template: string; created_at: string }[] | null>(null)
+  const [notificationError, setNotificationError] = useState('')
+  const [refreshKey, setRefreshKey] = useState(0)
+  const [updatedAt, setUpdatedAt] = useState<Date | null>(null)
+  const palette = useRef<HTMLDialogElement>(null)
+  useEffect(() => {
+    const restore = setTimeout(() => setDesktopCollapsed(localStorage.getItem('rojfresh-admin-collapsed') === 'true'), 0)
+    const shortcut = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault()
+        setSearchOpen(true)
+      }
+    }
+    window.addEventListener('keydown', shortcut)
+    return () => { clearTimeout(restore); window.removeEventListener('keydown', shortcut) }
+  }, [])
+  useEffect(() => {
+    if (searchOpen && !palette.current?.open) palette.current?.showModal()
+    if (!searchOpen && palette.current?.open) palette.current.close()
+  }, [searchOpen])
   const collapsed = !mobile && desktopCollapsed
+  function toggleSidebar() {
+    if (mobile) return drawer.current?.showModal()
+    const next = !desktopCollapsed
+    setDesktopCollapsed(next)
+    localStorage.setItem('rojfresh-admin-collapsed', String(next))
+  }
+  async function showNotifications() {
+    setNotificationsOpen(!notificationsOpen)
+    setProfileOpen(false)
+    if (notificationsOpen) return
+    setNotificationError('')
+    setNotifications(null)
+    try {
+      const result = await adminFetch<{ notifications: NonNullable<typeof notifications> }>(supabase, '/api/admin/notifications')
+      setNotifications(result.notifications)
+    } catch { setNotificationError('Unable to load notifications. Close and retry.') }
+  }
   useEffect(() => {
     const query = window.matchMedia('(max-width: 850px)')
     const sync = () => setMobile(query.matches)
@@ -113,12 +185,14 @@ export function AdminDashboard({ supabase, section, role, onLogout }: DashboardP
 
   const loadVersion = useRef(0)
   const load = useCallback(async () => {
+    if (section === 'overview' || independentSections.includes(section)) { setRefreshKey(k => k + 1); return }
     const version = ++loadVersion.current
     setLoading(true)
     setError('')
     try {
-      const dataset = await adminFetch<AdminDataset>(supabase, section === 'orders' ? '/api/admin/bootstrap?history=1' : '/api/admin/bootstrap')
+      const dataset = await adminFetch<AdminDataset>(supabase, '/api/admin/bootstrap?section=' + encodeURIComponent(section))
       if (version === loadVersion.current) setData(dataset)
+      if (version === loadVersion.current) setUpdatedAt(new Date())
     } catch (err) {
       if (version === loadVersion.current) setError(err instanceof Error ? err.message : 'Could not load dashboard data.')
     } finally {
@@ -127,64 +201,36 @@ export function AdminDashboard({ supabase, section, role, onLogout }: DashboardP
   }, [supabase, section])
 
   useEffect(() => {
+    if (section === 'overview' || independentSections.includes(section)) return
     const timer = setTimeout(() => {
       void load()
     }, 0)
     return () => clearTimeout(timer)
-  }, [load])
+  }, [load, section])
 
   useEffect(() => {
+    const tables: Record<string, string[]> = {
+      products: ['products','product_variants','categories','daily_prices'],
+      combos: ['products','product_variants'], categories: ['categories','products'],
+      inventory: ['products','product_variants','daily_prices'],
+      delivery: ['orders','service_areas'],
+      customers: ['profiles','orders'], reports: ['orders','products','product_variants'],
+    }
+    if (!tables[section]) return
     let refresh: ReturnType<typeof setTimeout>
     function refreshOrders() {
       clearTimeout(refresh)
-      refresh = setTimeout(() => void load(), 300)
+      refresh = setTimeout(() => section === 'products' ? setRefreshKey(k => k + 1) : void load(), 300)
     }
-    const channel = supabase
-      .channel('admin-live-operations')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, refreshOrders)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'products' }, () => void load())
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'product_variants' }, () => void load())
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'categories' }, () => void load())
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'daily_prices' }, () => void load())
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'service_areas' }, () => void load())
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'business_settings' }, () => void load())
-      .subscribe()
+    const channel = supabase.channel('admin-live-' + section)
+    for (const table of tables[section]) channel.on('postgres_changes', { event: '*', schema: 'public', table }, refreshOrders)
+    channel.subscribe()
 
     return () => {
       clearTimeout(refresh)
       void supabase.removeChannel(channel)
     }
-  }, [supabase, load])
-
-  const [tomorrow] = useState(() => {
-    const d = new Date(Date.now() + 330 * 60000)
-    d.setUTCDate(d.getUTCDate() + 1)
-    return d.toISOString().slice(0, 10)
-  })
-
-  const stats = (() => {
-    const orders = data?.orders ?? []
-    const products = data?.catalog.products ?? []
-    const activeOrders = orders.filter(o => o.status !== 'cancelled')
-    const revenue = activeOrders
-      .filter(o => ['paid', 'authorized'].includes(o.paymentStatus))
-      .reduce((s, o) => s + o.totalPaise, 0)
-    const pending = activeOrders.filter(o =>
-      ['pending_payment', 'confirmed', 'procurement_pending', 'procured', 'preparing', 'packed'].includes(o.status)
-    ).length
-    const tomorrowOrders = activeOrders.filter(o => o.deliveryDate === tomorrow)
-    const publishedProducts = products.filter(p => p.active && !p.archived).length
-    const lowStockProducts = products.filter(p => p.active && !p.archived && p.totalStockGrams < 2000).length
-    return {
-      totalOrders: orders.length,
-      revenue,
-      pending,
-      tomorrowCount: tomorrowOrders.length,
-      customers: data?.customers.length ?? 0,
-      publishedProducts,
-      lowStockProducts,
-    }
-  })()
+  }, [supabase, load, section])
 
   const activeTitle =
     [...ADMIN_NAV, ...SUPER_ADMIN_NAV].find(([id]) => id === section)?.[1] ?? 'Administration'
@@ -207,29 +253,11 @@ export function AdminDashboard({ supabase, section, role, onLogout }: DashboardP
           )}
         </div>
         <nav aria-label="Admin navigation">
-          {ADMIN_NAV.map(([id, label, Icon]) => (
-            <button key={id} aria-label={label} aria-current={section === id ? 'page' : undefined} className={section === id ? 'active' : ''} onClick={() => setSection(id)}>
-              <Icon size={18} />
-              {!collapsed && label}
-            </button>
-          ))}
-          {isSuperAdmin && (
-            <>
-              {!collapsed && (
-                <small style={{ color: '#82ece4', marginTop: 12, paddingInline: 10, fontWeight: 700 }}>
-                  SUPER ADMIN
-                </small>
-              )}
-              {SUPER_ADMIN_NAV.map(([id, label, Icon]) => (
-                <button key={id} aria-label={label} aria-current={section === id ? 'page' : undefined} className={section === id ? 'active' : ''} onClick={() => setSection(id)}>
-                  <Icon size={18} />
-                  {!collapsed && label}
-                </button>
-              ))}
-            </>
-          )}
+          {groups.filter(group => isSuperAdmin || group.label !== 'Super Admin').map(group =>
+            <NavigationGroup key={group.label} group={group} section={section} collapsed={collapsed}
+              close={() => drawer.current?.close()} />)}
         </nav>
-        <button className="admin-logout" aria-label="Log out" onClick={() => void onLogout()}>
+        <button className="admin-logout" aria-label="Log out" title={collapsed ? 'Log out' : undefined} onClick={() => void onLogout()}>
           <LogOut size={18} />
           {!collapsed && 'Log out'}
         </button>
@@ -248,22 +276,40 @@ export function AdminDashboard({ supabase, section, role, onLogout }: DashboardP
       ) : sidebar}
       <main className="admin-main">
         <header className="admin-topbar">
-          <button className="admin-icon" onClick={() => mobile ? drawer.current?.showModal() : setDesktopCollapsed(!collapsed)}
+          <button className="admin-icon" onClick={toggleSidebar}
             aria-label={mobile ? 'Open navigation' : 'Toggle sidebar'} aria-haspopup={mobile ? 'dialog' : undefined}>
-            {mobile || collapsed ? <Menu size={20} /> : <X size={20} />}
+            <Menu size={19} />
           </button>
-          <div>
-            <span className="eyebrow">
-              RojFresh operations · {isSuperAdmin ? 'Super Admin' : 'Admin'}
-            </span>
-            <h1>{activeTitle}</h1>
-            <p className="admin-subtitle">Single-source Supabase database · Asia/Kolkata</p>
+          <div className="admin-crumb"><Link href="/admin">Workspace</Link><span>/</span><strong>{activeTitle}</strong></div>
+          <button className="admin-search-trigger" onClick={() => setSearchOpen(true)}><Search size={17} /><span>Search</span><kbd>Ctrl K</kbd></button>
+          <div className="admin-header-actions">
+            <button className="admin-icon" aria-label="Refresh data" title="Refresh" onClick={() => ['orders','products'].includes(section) ? setRefreshKey(k => k + 1) : void load()} disabled={section !== 'overview' && !independentSections.includes(section) && loading}>
+              {section !== 'overview' && !independentSections.includes(section) && loading ? <ButtonLoader /> : <RefreshCw size={17} />}
+            </button>
+            <div className="admin-popover-anchor">
+              <button className="admin-icon" aria-label="Notifications" aria-expanded={notificationsOpen} onClick={() => void showNotifications()}><Bell size={18} /></button>
+              {notificationsOpen && <div className="admin-popover">
+                <strong>Recent notifications</strong>
+                {notificationError ? <p role="alert">{notificationError}</p> : notifications === null ? <p>Loading…</p> :
+                  notifications.length ? notifications.map(n => <p key={n.id}>{n.template.replaceAll('_',' ')}</p>) : <p>No notifications.</p>}
+                <button onClick={() => setNotificationsOpen(false)}>Close</button>
+              </div>}
+            </div>
+            <Link className="admin-icon storefront-link" href="/" target="_blank" rel="noopener noreferrer" aria-label="View storefront" title="View storefront"><ExternalLink size={17} /></Link>
+            <div className="admin-popover-anchor">
+              <button className="admin-profile" aria-label="Admin profile" aria-expanded={profileOpen} onClick={() => { setProfileOpen(!profileOpen); setNotificationsOpen(false) }}>
+                <ShieldCheck size={17} /><span>{isSuperAdmin ? 'Super Admin' : 'Admin'}</span><ChevronDown size={14} />
+              </button>
+              {profileOpen && <div className="admin-popover"><strong>{isSuperAdmin ? 'Super Admin' : 'Admin'}</strong>
+                <p><Link href="/" target="_blank" rel="noopener noreferrer">View storefront</Link></p>
+                <button onClick={() => void onLogout()}><LogOut size={16} /> Log out</button></div>}
+            </div>
           </div>
-          <button className="btn secondary" onClick={() => void load()} disabled={loading}>
-            {loading && <ButtonLoader />}
-            <RefreshCw size={16} /> Refresh
-          </button>
         </header>
+        <div className="admin-page-heading">
+          <h1>{activeTitle}</h1>
+          {updatedAt && <small>Updated {updatedAt.toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' })}</small>}
+        </div>
 
         {error && (
           <p className="notice" role="alert">
@@ -278,99 +324,25 @@ export function AdminDashboard({ supabase, section, role, onLogout }: DashboardP
           </div>
         ) : null}
 
-        {!loading && !data ? (
-          <button className="btn secondary" onClick={() => void load()}>{<LocalizedText>{"Retry"}</LocalizedText>}</button>
+        {section === 'overview' ? (
+          <DashboardOverview supabase={supabase} navigate={setSection} refreshKey={refreshKey} onUpdated={setUpdatedAt} />
+        ) : section === 'cancellations' ? (
+          <CancellationsPanel key={refreshKey} />
+        ) : section === 'analytics' && isSuperAdmin ? (
+          <AnalyticsSuppliersPanel key={refreshKey} supabase={supabase} notify={notify} />
+        ) : section === 'staff' && isSuperAdmin ? (
+          <StaffPanel key={refreshKey} supabase={supabase} notify={notify} />
+        ) : section === 'audit' && isSuperAdmin ? (
+          <AuditLogsPanel key={refreshKey} supabase={supabase} />
+        ) : section === 'health' && isSuperAdmin ? (
+          <SystemHealthPanel key={refreshKey} supabase={supabase} />
+        ) : !loading && !data ? (
+          <button className="btn secondary" onClick={() => void load()}>Retry</button>
         ) : !data ? (
           <DashboardSkeleton />
-        ) : section === 'overview' ? (
-          <>
-            <div className="admin-metrics">
-              <article>
-                <ShoppingCart />
-                <small>Total orders</small>
-                <strong>{stats.totalOrders}</strong>
-              </article>
-              <article>
-                <BarChart3 />
-                <small>Collected / authorized</small>
-                <strong>{formatInr(stats.revenue)}</strong>
-              </article>
-              <article>
-                <Truck />
-                <small>Tomorrow deliveries</small>
-                <strong>{stats.tomorrowCount}</strong>
-              </article>
-              <article>
-                <ClipboardList />
-                <small>Pending fulfillment</small>
-                <strong>{stats.pending}</strong>
-              </article>
-              <article>
-                <Users />
-                <small>Registered customers</small>
-                <strong>{stats.customers}</strong>
-              </article>
-              <article>
-                <Package />
-                <small>Published products</small>
-                <strong>{stats.publishedProducts}</strong>
-              </article>
-              <article>
-                <Boxes />
-                <small>Low stock (&lt; 2kg)</small>
-                <strong>{stats.lowStockProducts}</strong>
-              </article>
-            </div>
-            <div className="admin-grid">
-              <section className="form-card">
-                <h2>Recent Orders</h2>
-                <div className="table-scroller">
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>Reference</th>
-                        <th>{<LocalizedText>{"Delivery"}</LocalizedText>}</th>
-                        <th>{<LocalizedText>{"Status"}</LocalizedText>}</th>
-                        <th>{<LocalizedText>{"Payment"}</LocalizedText>}</th>
-                        <th>{<LocalizedText>{"Total"}</LocalizedText>}</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {data.orders.filter(o => !o.deletedAt).slice(0, 10).map(o => (
-                        <tr key={o.id}>
-                          <td>{o.reference}</td>
-                          <td>{o.deliveryDate}</td>
-                          <td>{o.status.replaceAll('_', ' ')}</td>
-                          <td>{o.paymentStatus}</td>
-                          <td>{formatInr(o.totalPaise)}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                  {!data.orders.some(o => !o.deletedAt) && <p className="table-empty">No orders placed yet.</p>}
-                </div>
-              </section>
-              <section className="form-card">
-                <h2>Storefront Status</h2>
-                <p className="admin-kpi">{stats.publishedProducts}</p>
-                <p>
-                  {stats.publishedProducts
-                    ? 'active products live on the customer website.'
-                    : 'No products published yet. Open Products to add and publish fish.'}
-                </p>
-                <div className="form-actions">
-                  <button className="btn primary" onClick={() => setSection('products')}>
-                    Manage Products
-                  </button>
-                  <button className="btn secondary" onClick={() => setSection('delivery')}>
-                    Service Areas ({data.delivery.zones.filter(z => z.active).length})
-                  </button>
-                </div>
-              </section>
-            </div>
-          </>
         ) : section === 'products' ? (
           <ProductManagementPanel
+            refreshKey={refreshKey}
             supabase={supabase}
             products={data.catalog.products}
             categories={data.catalog.categories}
@@ -396,9 +368,7 @@ export function AdminDashboard({ supabase, section, role, onLogout }: DashboardP
             notify={notify}
           />
         ) : section === 'orders' ? (
-          <OrderPanel superAdmin={isSuperAdmin} zones={data.delivery.zones} supabase={supabase} orders={data.orders} onSaved={load} notify={notify} />
-        ) : section === 'cancellations' ? (
-          <CancellationsPanel />
+          <OrderPanel remote refreshKey={refreshKey} superAdmin={isSuperAdmin} zones={data.delivery.zones} supabase={supabase} orders={data.orders} onSaved={load} notify={notify} />
         ) : section === 'delivery' ? (
           <><Operations admin><OrderPanel partnersOnly zones={data.delivery.zones} supabase={supabase} orders={data.orders} onSaved={load} notify={notify} /></Operations><DeliveryPanel
             supabase={supabase}
@@ -425,10 +395,6 @@ export function AdminDashboard({ supabase, section, role, onLogout }: DashboardP
           <WebsiteContentSettingsPanel supabase={supabase} data={data} onSaved={load} notify={notify} />
         ) : section === 'reports' ? (
           <ReportsPanel orders={data.orders} products={data.catalog.products} />
-        ) : section === 'analytics' && isSuperAdmin ? (
-          <AnalyticsSuppliersPanel supabase={supabase} notify={notify} />
-        ) : section === 'staff' && isSuperAdmin ? (
-          <StaffPanel supabase={supabase} notify={notify} />
         ) : section === 'features' && isSuperAdmin ? (
           <FeatureControlsPanel
             supabase={supabase}
@@ -436,10 +402,6 @@ export function AdminDashboard({ supabase, section, role, onLogout }: DashboardP
             onSaved={load}
             notify={notify}
           />
-        ) : section === 'audit' && isSuperAdmin ? (
-          <AuditLogsPanel supabase={supabase} />
-        ) : section === 'health' && isSuperAdmin ? (
-          <SystemHealthPanel supabase={supabase} />
         ) : (
           <section className="form-card">
             <h2>Access Restricted</h2>
@@ -447,6 +409,16 @@ export function AdminDashboard({ supabase, section, role, onLogout }: DashboardP
           </section>
         )}
       </main>
+      <dialog ref={palette} className="admin-command" onClose={() => { setSearchOpen(false); setSearch('') }}
+        onClick={e => { if (e.target === e.currentTarget) e.currentTarget.close() }}>
+        <div><Search size={18} /><input autoFocus placeholder="Search modules…" value={search} onChange={e => setSearch(e.target.value)} aria-label="Search admin modules" />
+          <button onClick={() => setSearchOpen(false)} aria-label="Close search"><X size={18} /></button></div>
+        <nav aria-label="Search results">
+          {[...ADMIN_NAV, ...(isSuperAdmin ? SUPER_ADMIN_NAV : [])].filter(([,label]) => label.toLowerCase().includes(search.toLowerCase()))
+            .map(([id,label,Icon]) => <button key={id} onClick={() => { setSearchOpen(false); setSection(id) }}><Icon size={17} /> {label}</button>)}
+          {![...ADMIN_NAV, ...(isSuperAdmin ? SUPER_ADMIN_NAV : [])].some(([,label]) => label.toLowerCase().includes(search.toLowerCase())) && <p>No modules found.</p>}
+        </nav>
+      </dialog>
       {toast && (
         <div className="toast" role="status">
           {toast}

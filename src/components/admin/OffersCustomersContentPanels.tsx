@@ -3,7 +3,7 @@ import { Text as LocalizedText } from '@/lib/i18n'
 
 import { ReviewAdmin } from '@/components/Reviews'
 import { UploadProgress, BusyLabel } from '@/components/loading'
-import { Fragment, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { Plus, Trash2, Upload } from 'lucide-react'
@@ -34,7 +34,9 @@ export function OffersBannersPanel({
     minimumOrderRupees: string
     maxRedemptions: string
     active: boolean
-  } | null>(null)
+  } | null>(() => typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('create') === 'coupon'
+    ? { code: '', discountPercent: '10', discountRupees: '', minimumOrderRupees: '199', maxRedemptions: '', active: true }
+    : null)
   const [error, setError] = useState('')
   const [uploading, setUploading] = useState(false)
 
@@ -421,8 +423,7 @@ export function OffersBannersPanel({
 
 export function CustomersOperationsPanel({
   supabase,
-  data,
-  onSaved,
+  data: initialData,
   notify,
 }: {
   supabase: SupabaseClient
@@ -433,26 +434,73 @@ export function CustomersOperationsPanel({
   const [tab, setTab] = useState<'customers' | 'reviews' | 'tickets' | 'payments' | 'notifications'>('customers')
   const [customerQuery, setCustomerQuery] = useState('')
   const [expandedCustomerId, setExpandedCustomerId] = useState<string | null>(null)
-  const [notifCustomerId, setNotifCustomerId] = useState(data.customers[0]?.id ?? '')
+  const [notifCustomerId, setNotifCustomerId] = useState(initialData.customers[0]?.id ?? '')
   const [notifTitle, setNotifTitle] = useState('')
   const [notifMsg, setNotifMsg] = useState('')
   const [error, setError] = useState('')
-
-  const filteredCustomers = data.customers.filter(c => {
-    const q = customerQuery.trim().toLowerCase()
-    if (!q) return true
-    return (
-      c.fullName.toLowerCase().includes(q) ||
-      c.mobileE164.toLowerCase().includes(q) ||
-      (c.email ?? '').toLowerCase().includes(q)
-    )
-  })
+  const [customers, setCustomers] = useState<AdminDataset['customers']>([])
+  const [total, setTotal] = useState(0)
+  const [page, setPage] = useState(0)
+  const [sort, setSort] = useState('created')
+  const [revision, setRevision] = useState(0)
+  const [activity, setActivity] = useState<AdminDataset | null>(null)
+  const [activityLoading, setActivityLoading] = useState(false)
+  const [detailPage, setDetailPage] = useState(0)
+  type CustomerOrder = { id: string; reference: string; status: string; delivery_date: string; total_paise: number }
+  const [customerOrders, setCustomerOrders] = useState<CustomerOrder[]>([])
+  const [orderTotal, setOrderTotal] = useState(0)
+  const [loading, setLoading] = useState(false)
+  const data = activity ?? initialData
+  useEffect(() => {
+    const controller = new AbortController()
+    let active = true
+    const timer = setTimeout(async () => {
+      if (tab !== 'customers') return
+      setLoading(true)
+      try {
+        const result = await adminFetch<{ customers: AdminDataset['customers']; total: number }>(supabase,
+          '/api/admin/customers?' + new URLSearchParams({ page: String(page), search: customerQuery, sort }), { signal: controller.signal })
+        if (active) { setCustomers(result.customers); setTotal(result.total); setError('') }
+      } catch (err) { if (active) setError(err instanceof Error ? err.message : 'Unable to load customers.') }
+      finally { if (active) setLoading(false) }
+    }, 300)
+    return () => { active = false; clearTimeout(timer); controller.abort() }
+  }, [supabase, tab, page, customerQuery, sort, revision])
+  useEffect(() => {
+    if (tab === 'customers' || tab === 'reviews') return
+    const controller = new AbortController()
+    let active = true
+    const timer = setTimeout(async () => {
+      setActivityLoading(true)
+      try {
+        const result = await adminFetch<AdminDataset>(supabase, '/api/admin/bootstrap?section=customer-' + tab, { signal: controller.signal })
+        if (active) { setActivity(result); setNotifCustomerId(id => id || result.customers[0]?.id || ''); setError('') }
+      } catch (err) { if (active) setError(err instanceof Error ? err.message : 'Unable to load activity.') }
+      finally { if (active) setActivityLoading(false) }
+    }, 0)
+    return () => { active = false; clearTimeout(timer); controller.abort() }
+  }, [supabase, tab, revision])
+  useEffect(() => {
+    if (!expandedCustomerId) return
+    const controller = new AbortController()
+    let active = true
+    const timer = setTimeout(async () => {
+      try {
+        const result = await adminFetch<{ orders: CustomerOrder[]; total: number }>(supabase,
+          '/api/admin/customers?' + new URLSearchParams({ customer: expandedCustomerId, page: String(detailPage) }), { signal: controller.signal })
+        if (active) { setCustomerOrders(result.orders); setOrderTotal(result.total) }
+      } catch (err) { if (active) setError(err instanceof Error ? err.message : 'Unable to load customer orders.') }
+    }, 0)
+    return () => { active = false; clearTimeout(timer); controller.abort() }
+  }, [supabase, expandedCustomerId, detailPage, revision])
+  async function onSaved() { setRevision(n => n + 1) }
+  const filteredCustomers = customers
 
   return (
     <div style={{ display: 'grid', gap: 16 }}>
       <nav className="pills">
         {[
-          ['customers', `Customers (${data.customers.length})`],
+          ['customers', `Customers (${total})`],
           ['reviews', 'Reviews & Ratings'],
           ['tickets', `Support Tickets (${data.tickets.length})`],
           ['payments', 'Payments & Refunds'],
@@ -470,22 +518,27 @@ export function CustomersOperationsPanel({
       </nav>
       {error && (
         <p className="notice" role="alert">
-          {error}
+          {error} <button onClick={() => setRevision(n => n + 1)}>Retry</button>
         </p>
       )}
+      {activityLoading && tab !== 'customers' && tab !== 'reviews' && <p role="status">Loading activity…</p>}
 
       {tab === 'customers' && (
         <section className="form-card">
           <div className="panel-head">
-            <h2>Customer Directory ({filteredCustomers.length})</h2>
+            <h2>Customer Directory ({total})</h2>
             <input
               type="search"
               placeholder="Search name, mobile, or email…"
               value={customerQuery}
-              onChange={e => setCustomerQuery(e.target.value)}
+              onChange={e => { setCustomerQuery(e.target.value); setPage(0) }}
               style={{ maxWidth: 280 }}
             />
           </div>
+          <label>Sort by <select value={sort} onChange={e => { setSort(e.target.value); setPage(0) }}>
+            <option value="created">Newest first</option><option value="name">Name</option>
+          </select></label>
+          {loading && <p role="status">Loading customers…</p>}
           <div className="table-scroller">
             <table>
               <thead>
@@ -502,7 +555,7 @@ export function CustomersOperationsPanel({
               </thead>
               <tbody>
                 {filteredCustomers.map(c => {
-                  const custOrders = data.orders.filter(o => o.customerId === c.id)
+                  const custOrders = customerOrders
                   const isSuspended = c.status === 'suspended'
                   const expanded = expandedCustomerId === c.id
                   return (
@@ -525,7 +578,7 @@ export function CustomersOperationsPanel({
                             <button
                               type="button"
                               className="btn secondary"
-                              onClick={() => setExpandedCustomerId(expanded ? null : c.id)}
+                              onClick={() => { setCustomerOrders([]); setDetailPage(0); setExpandedCustomerId(expanded ? null : c.id) }}
                             >
                               {expanded ? 'Hide' : 'Orders'}
                             </button>
@@ -563,13 +616,17 @@ export function CustomersOperationsPanel({
                                 {custOrders.map(o => (
                                   <li key={o.id}>
                                     <span>
-                                      <strong>{o.reference}</strong> · {o.deliveryDate} · {o.status.replaceAll('_', ' ')}
+                                      <strong>{o.reference}</strong> · {o.delivery_date} · {o.status.replaceAll('_', ' ')}
                                     </span>
-                                    <b>{formatInr(o.totalPaise)}</b>
+                                    <b>{formatInr(o.total_paise)}</b>
                                   </li>
                                 ))}
                               </ul>
                             )}
+                            {orderTotal > 25 && <div className="form-actions">
+                              <button disabled={!detailPage} onClick={() => setDetailPage(n => n - 1)}>Previous</button>
+                              <button disabled={(detailPage+1)*25 >= orderTotal} onClick={() => setDetailPage(n => n + 1)}>Next</button>
+                            </div>}
                           </td>
                         </tr>
                       )}
@@ -580,6 +637,11 @@ export function CustomersOperationsPanel({
             </table>
             {!filteredCustomers.length && <p className="table-empty">No matching customers found.</p>}
           </div>
+          {total > 25 && <div className="form-actions">
+            <button disabled={!page} onClick={() => { setPage(n => n - 1); setExpandedCustomerId(null) }}>Previous</button>
+            <span>Page {page+1} of {Math.ceil(total/25)}</span>
+            <button disabled={(page+1)*25 >= total} onClick={() => { setPage(n => n + 1); setExpandedCustomerId(null) }}>Next</button>
+          </div>}
         </section>
       )}
 

@@ -134,6 +134,24 @@ button.order-danger.solid {
 }
 
 .order-view .order-info { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; }
+.order-confirm.order-view {
+  top: 0;
+  right: 0;
+  left: auto;
+  transform: none;
+  height: 100dvh;
+  max-height: none;
+  border-radius: 12px 0 0 12px;
+  padding: 20px;
+  animation: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes order-drawer-in { from { translate: 24px 0; opacity: .7; } to { translate: 0 0; opacity: 1; } }
+  .order-confirm.order-view { animation: order-drawer-in 180ms ease; }
+}
+@media (max-width: 560px) {
+  .order-confirm.order-view { width: 100% !important; border-radius: 0; padding: 12px; }
+}
 .order-view-head { display:flex; align-items:center; flex-wrap:wrap; gap:10px; border-bottom:1px solid #dae6e6; padding-bottom:12px; }
 .order-view-head h2 { flex:1 1 220px; font-size:clamp(17px,3vw,22px); }
 .order-view-head button { flex:none; white-space:nowrap; }

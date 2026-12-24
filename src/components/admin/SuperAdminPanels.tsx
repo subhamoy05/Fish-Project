@@ -319,35 +319,35 @@ export function AuditLogsPanel({ supabase }: { supabase: SupabaseClient }) {
   const [query, setQuery] = useState('')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [page, setPage] = useState(0)
+  const [total, setTotal] = useState(0)
+  const [ascending, setAscending] = useState(false)
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (signal?: AbortSignal) => {
     setLoading(true)
     setError('')
     try {
-      const res = await adminFetch<{ logs: AuditLogEntry[] }>(supabase, '/api/super-admin/audit')
+      const params = new URLSearchParams({ page: String(page), search: query, direction: ascending ? 'asc' : 'desc' })
+      const res = await adminFetch<{ logs: AuditLogEntry[]; total: number }>(supabase, '/api/super-admin/audit?' + params, { signal })
+      if (signal?.aborted) return
       setLogs(res.logs)
+      setTotal(res.total)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to load audit logs.')
+      if (!signal?.aborted) setError(err instanceof Error ? err.message : 'Unable to load audit logs.')
     } finally {
-      setLoading(false)
+      if (!signal?.aborted) setLoading(false)
     }
-  }, [supabase])
+  }, [supabase, page, query, ascending])
 
   useEffect(() => {
+    const controller = new AbortController()
     const t = setTimeout(() => {
-      void load()
-    }, 0)
-    return () => clearTimeout(t)
+      void load(controller.signal)
+    }, 300)
+    return () => { clearTimeout(t); controller.abort() }
   }, [load])
 
-  const filtered = logs.filter(
-    l =>
-      !query.trim() ||
-      [l.action, l.entity, l.profiles?.full_name ?? '', JSON.stringify(l.metadata ?? {})]
-        .join(' ')
-        .toLowerCase()
-        .includes(query.trim().toLowerCase())
-  )
+  const filtered = logs
 
   return (
     <section className="form-card">
@@ -364,9 +364,12 @@ export function AuditLogsPanel({ supabase }: { supabase: SupabaseClient }) {
             type="search"
             placeholder="Search action, entity, or actor"
             value={query}
-            onChange={e => setQuery(e.target.value)}
+            onChange={e => { setQuery(e.target.value); setPage(0) }}
           />
         </label>
+        <button className="btn secondary" onClick={() => { setAscending(!ascending); setPage(0) }}>
+          {ascending ? 'Oldest first' : 'Newest first'}
+        </button>
       </div>
       {error && (
         <p className="notice" role="alert">
@@ -408,6 +411,11 @@ export function AuditLogsPanel({ supabase }: { supabase: SupabaseClient }) {
           {!filtered.length && <p className="table-empty">No audit log entries recorded yet.</p>}
         </div>
       )}
+      {total > 50 && <div className="form-actions">
+        <button className="btn secondary" disabled={!page} onClick={() => setPage(n => n-1)}>Previous</button>
+        <span>Page {page+1} of {Math.ceil(total/50)}</span>
+        <button className="btn secondary" disabled={(page+1)*50 >= total} onClick={() => setPage(n => n+1)}>Next</button>
+      </div>}
     </section>
   )
 }

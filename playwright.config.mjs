@@ -20,7 +20,9 @@ export default defineConfig({
     trace: 'off',
     screenshot: 'off',
     video: 'off',
-    launchOptions: existsSync(edge) ? { executablePath: edge } : {},
+    launchOptions: process.env.ROJFRESH_BROWSER_EXECUTABLE
+      ? { executablePath: process.env.ROJFRESH_BROWSER_EXECUTABLE }
+      : existsSync(edge) ? { executablePath: edge } : {},
   },
   webServer: {
     command: 'npm run start -- -H 127.0.0.1 -p ' + port,
