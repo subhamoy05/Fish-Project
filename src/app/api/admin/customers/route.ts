@@ -33,7 +33,7 @@ export async function GET(request: Request) {
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   const ids = (data ?? []).map(p => p.id)
   const addresses = ids.length ? await auth.admin.from('customer_addresses')
-    .select('id,customer_id,label,address_line,locality,pin').in('customer_id', ids) : { data: [], error: null }
+    .select('id,customer_id,label,address_line,locality,pin').in('customer_id', ids).is('deleted_at', null) : { data: [], error: null }
   if (addresses.error) return NextResponse.json({ error: addresses.error.message }, { status: 500 })
   const totals = new Map<string, { count: number; spend: number }>()
   if (ids.length) {

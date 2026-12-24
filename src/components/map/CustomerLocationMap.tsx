@@ -21,6 +21,7 @@ export type CustomerLocationMapProps = {
   onMoving?: (moving: boolean) => void
   locating?: boolean
   heightClassName?: string
+  floatingSearch?: boolean
 }
 
 type Place = { name: string; lat: number; lng: number }
@@ -28,6 +29,7 @@ type Place = { name: string; lat: number; lng: number }
 export default function CustomerLocationMap({
   selectedLat, selectedLng, gpsLat, gpsLng, gpsAccuracy, boundaries = [], onSelectLocation, onPostalAddress,
   onRecenterGps, onAddress, onMoving, locating = false, heightClassName = 'h-64 sm:h-72',
+  floatingSearch = false,
 }: CustomerLocationMapProps) {
   const { t } = useLanguage()
   const [query, setQuery] = useState('')
@@ -145,31 +147,37 @@ export default function CustomerLocationMap({
     searching.current = false
     setLoading(false); setPlaces([]); setMessage(''); setQuery(value)
   }
-  return <div className={`location-map relative flex min-h-0 min-w-0 w-full flex-col gap-2 ${heightClassName}`}>
-    <div className="location-search-wrap">
+  const searchUi = (
+    <div className={floatingSearch ? 'location-search-wrap location-search-floating' : 'location-search-wrap'}>
       <form role="search" className="location-search-bar" onSubmit={e => { e.preventDefault(); void submit() }}>
         <Search size={17} className="location-search-icon" aria-hidden />
-        <input aria-label={t('Search delivery address')} placeholder={t('Search area, address or PIN')} maxLength={160} value={query}
+        <input aria-label={t('Search delivery address')} placeholder={t(floatingSearch ? 'Search for area, street name…' : 'Search area, address or PIN')} maxLength={160} value={query}
           onChange={e => change(e.target.value)} />
+        {loading && floatingSearch && <LoaderCircle size={15} className="location-search-spinner shrink-0 text-[var(--color-muted-ink)]" aria-hidden />}
         {query && <button type="button" className="location-search-clear" aria-label="Clear search" onClick={() => change('')}><X size={16} aria-hidden /></button>}
-        <button type="submit" className="location-search-submit" disabled={loading} aria-busy={loading}>
+        {!floatingSearch && <button type="submit" className="location-search-submit" disabled={loading} aria-busy={loading}>
           {loading && <LoaderCircle size={14} className="location-search-spinner" aria-hidden />}{<LocalizedText>{"Search"}</LocalizedText>}
-        </button>
+        </button>}
       </form>
-      {places.length > 0 && <div className="location-search-results absolute inset-x-0 top-full z-[1000] max-h-44 overflow-auto rounded-lg bg-white text-slate-900 shadow-lg dark:bg-slate-800 dark:text-white">
-        {places.map(p => <button key={p.lat + ',' + p.lng} type="button" className="block w-full p-2 text-left text-xs"
+      {places.length > 0 && <div className="location-search-results absolute inset-x-0 top-full z-[1000] mt-1 max-h-44 overflow-auto rounded-lg shadow-lg">
+        {places.map(p => <button key={p.lat + ',' + p.lng} type="button" className="location-search-result block w-full px-3 py-2 text-left text-xs"
           onClick={() => { selectedPlace.current = p; setPlaces([]); handleMove(p.lat, p.lng) }}>{p.name}</button>)}
       </div>}
     </div>
-    <p role="status" className="location-search-message" data-visible={!!message}><LocalizedText>{message}</LocalizedText></p>
-    {lookupWarning && <p role="status" className="text-xs text-slate-600 dark:text-slate-300">
+  )
+  return <div className={`location-map relative flex min-h-0 min-w-0 w-full flex-col ${floatingSearch ? 'location-map-floating flex-1 gap-0' : 'gap-2'} ${heightClassName}`}>
+    {!floatingSearch && searchUi}
+    {!floatingSearch && <p role="status" className="location-search-message" data-visible={!!message}><LocalizedText>{message}</LocalizedText></p>}
+    {!floatingSearch && lookupWarning && <p role="status" className="text-xs">
       <LocalizedText>Address lookup is unavailable. Adjust the pin or search again to verify your address.</LocalizedText>
     </p>}
-    {query.includes('+') && selectedLat != null && selectedLng != null && <label className="text-xs">
+    {!floatingSearch && query.includes('+') && selectedLat != null && selectedLng != null && <label className="text-xs">
       <input type="checkbox" checked={useReference} onChange={e => setUseReference(e.target.checked)} />
       {' '}Use selected map position as nearby reference for a short Plus Code
     </label>}
-    <div className="location-map-frame relative isolate min-h-0 flex-1 overflow-hidden rounded-xl border border-slate-200">
+    <div className={`location-map-frame relative isolate min-h-0 flex-1 overflow-hidden ${floatingSearch ? 'rounded-none border-0' : 'rounded-xl border border-slate-200'}`}>
+      {floatingSearch && searchUi}
+      {floatingSearch && message && <p role="status" className="location-search-toast" data-visible={!!message}><LocalizedText>{message}</LocalizedText></p>}
       <LeafletMap center={{
         lat: selectedLat ?? DEFAULT_MAP_CENTER[0], lng: selectedLng ?? DEFAULT_MAP_CENTER[1],
       }} zoom={DEFAULT_MAP_ZOOM} centerPin accuracy={gpsAccuracy ?? undefined}
@@ -180,10 +188,14 @@ export default function CustomerLocationMap({
         onMoving={movingChanged} />
       {onRecenterGps && <button type="button" aria-label="Use my current location" title="Use my current location"
         onClick={onRecenterGps} disabled={locating} aria-busy={locating}
-        className={`location-gps-button absolute bottom-7 right-2 z-[400] rounded-full bg-white p-2.5 text-teal-700 shadow-md dark:bg-slate-800 dark:text-teal-300 ${locating ? 'is-locating' : ''}`}>
-        <LocateFixed size={19} />
+        className={`location-gps-button absolute z-[400] flex items-center gap-1.5 rounded-full shadow-md ${floatingSearch ? 'location-gps-pill bottom-7 left-3 px-3 py-2 text-xs font-medium' : 'bottom-7 right-2 p-2.5'} ${locating ? 'is-locating' : ''}`}>
+        <LocateFixed size={floatingSearch ? 15 : 19} />
+        {floatingSearch && <span><LocalizedText>Go to current location</LocalizedText></span>}
       </button>}
     </div>
-    <p className="text-center text-xs text-slate-500 dark:text-slate-400"><LocalizedText>Move map to adjust pin</LocalizedText></p>
+    {!floatingSearch && <p className="text-center text-xs"><LocalizedText>Move map to adjust pin</LocalizedText></p>}
+    {floatingSearch && lookupWarning && <p role="status" className="location-lookup-warning px-3 py-1.5 text-xs">
+      <LocalizedText>Address lookup is unavailable. Adjust the pin or search again to verify your address.</LocalizedText>
+    </p>}
   </div>
 }

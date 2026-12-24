@@ -167,7 +167,7 @@ export async function POST(request: Request) {
   let existingAddr: Record<string, unknown> | null = null
   if (addressId) {
     const { data, error } = await auth.admin.from('customer_addresses').select('*')
-      .eq('id', addressId).eq('customer_id', auth.user.id).maybeSingle()
+      .eq('id', addressId).eq('customer_id', auth.user.id).is('deleted_at', null).maybeSingle()
     if (error || !data) return NextResponse.json({ error: 'Select a valid saved address.' }, { status: 400 })
     existingAddr = data
     body = { ...body, serviceAreaId: String(data.service_area_id ?? ''), pin: String(data.pin ?? ''),

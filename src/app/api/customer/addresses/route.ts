@@ -68,6 +68,7 @@ export async function GET(request: Request) {
     .from('customer_addresses')
     .select('*, service_areas(id,name,pin,city,state,delivery_fee_paise,minimum_order_paise,free_delivery_above_paise)')
     .eq('customer_id', auth.user.id)
+    .is('deleted_at', null)
     .order('is_default', { ascending: false })
     .order('created_at', { ascending: false })
 
@@ -119,6 +120,7 @@ export async function POST(request: Request) {
     .from('customer_addresses')
     .select('id', { count: 'exact', head: true })
     .eq('customer_id', auth.user.id)
+    .is('deleted_at', null)
 
   const shouldBeDefault = Boolean(body.isDefault) || (count ?? 0) === 0
   if (shouldBeDefault) {
@@ -127,6 +129,7 @@ export async function POST(request: Request) {
       .update({ is_default: false, updated_at: new Date().toISOString() })
       .eq('customer_id', auth.user.id)
       .eq('is_default', true)
+      .is('deleted_at', null)
   }
 
   const insertPayload = {
@@ -177,6 +180,7 @@ export async function PATCH(request: Request) {
     .select('*')
     .eq('id', id)
     .eq('customer_id', auth.user.id)
+    .is('deleted_at', null)
     .maybeSingle()
 
   if (findErr || !existing) {
@@ -189,6 +193,7 @@ export async function PATCH(request: Request) {
       .update({ is_default: false, updated_at: new Date().toISOString() })
       .eq('customer_id', auth.user.id)
       .eq('is_default', true)
+      .is('deleted_at', null)
   }
 
   const updates: Record<string, unknown> = {
@@ -264,6 +269,7 @@ export async function PATCH(request: Request) {
     .update(updates)
     .eq('id', id)
     .eq('customer_id', auth.user.id)
+    .is('deleted_at', null)
     .select('*')
     .single()
 
@@ -284,14 +290,52 @@ export async function DELETE(request: Request) {
     return NextResponse.json({ error: 'Address id is required.' }, { status: 400 })
   }
 
-  const { error } = await auth.admin
+  const nowIso = new Date().toISOString()
+
+  const { data: target, error: findErr } = await auth.admin
     .from('customer_addresses')
-    .delete()
+    .select('id, is_default')
     .eq('id', id)
     .eq('customer_id', auth.user.id)
+    .is('deleted_at', null)
+    .maybeSingle()
 
-  if (error) {
-    return NextResponse.json({ error: error.message }, { status: 400 })
+  if (findErr) {
+    return NextResponse.json({ error: findErr.message }, { status: 500 })
+  }
+  if (!target) {
+    return NextResponse.json({ error: 'Address not found.' }, { status: 404 })
+  }
+
+  const { error: deleteErr } = await auth.admin
+    .from('customer_addresses')
+    .update({ deleted_at: nowIso, is_default: false, updated_at: nowIso })
+    .eq('id', id)
+    .eq('customer_id', auth.user.id)
+    .is('deleted_at', null)
+
+  if (deleteErr) {
+    return NextResponse.json({ error: deleteErr.message }, { status: 400 })
+  }
+
+  if (target.is_default) {
+    const { data: nextDefault } = await auth.admin
+      .from('customer_addresses')
+      .select('id')
+      .eq('customer_id', auth.user.id)
+      .is('deleted_at', null)
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .maybeSingle()
+
+    if (nextDefault?.id) {
+      await auth.admin
+        .from('customer_addresses')
+        .update({ is_default: true, updated_at: nowIso })
+        .eq('id', nextDefault.id)
+        .eq('customer_id', auth.user.id)
+        .is('deleted_at', null)
+    }
   }
 
   return NextResponse.json({ deleted: true })

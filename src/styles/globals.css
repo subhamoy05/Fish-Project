@@ -625,24 +625,228 @@ legend { font-weight: 700; margin-block: 10px 5px; }
 .confirmation { max-width: 660px; }
 .confirmation .success { display: grid; place-items: center; width: 76px; height: 76px; border-radius: 50%; margin: 0 auto 15px; background: var(--status-success-surface); color: var(--status-success-ink); }
 .confirmation h1 { overflow-wrap: anywhere; }
-.address-panel[open] { animation: address-panel-enter 180ms ease-out; }
-.address-panel { overscroll-behavior: contain; scroll-padding-bottom: 90px; }
-html[data-appearance=dark] .address-panel { background: #142333; color: #eef6ff; }
-html[data-appearance=dark] .address-panel :is(section, footer) { background: #142333; border-color: #34495d; }
-html[data-appearance=dark] .address-panel :is(label, legend, .address-panel-preview) { color: #e1eaf4; }
-html[data-appearance=dark] .address-panel input { background: #1d3043; color: #f1f6fb; border-color: #496075; }
-html[data-appearance=dark] .address-panel :is(header, footer, section) { border-color: #34495d; }
-@media (max-width: 639px) {
-  .address-panel form { padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
-  .address-panel form > footer {
-    position: fixed; inset: auto 0 0; z-index: 1001;
-    padding-bottom: max(12px, env(safe-area-inset-bottom));
-  }
-  .address-panel input { font-size: 16px; scroll-margin-bottom: 90px; }
+.address-panel {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--color-border);
+  border-radius: 16px;
+  width: min(1000px, 94vw);
+  max-width: 1024px;
+  max-height: 88dvh;
+  height: min(680px, 88dvh);
+  overflow: hidden;
+  background: var(--color-card);
+  color: var(--color-ink);
+  box-shadow: 0 24px 64px rgb(5 24 39 / 0.28);
+  overscroll-behavior: contain;
+}
+.address-panel::backdrop {
+  background: rgb(5 24 39 / 0.55);
+  backdrop-filter: blur(4px);
+}
+.address-panel[open] {
+  animation: address-panel-enter 200ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.address-panel-shell {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+}
+.address-panel-map-col {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+  background: var(--color-surface);
+  border-right: 1px solid var(--color-border);
+}
+.address-panel-mobile-header { display: none; }
+.address-panel-map-canvas {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.address-panel .location-map-floating { height: 100%; min-height: 0; flex: 1 1 auto; }
+.address-panel .location-search-floating {
+  position: absolute;
+  top: 12px; left: 12px; right: 12px;
+  z-index: 500;
+}
+.address-panel .location-search-floating .location-search-bar {
+  height: 44px; padding: 0 12px; border-radius: 10px;
+  border: 1px solid var(--color-border);
+  background: var(--color-card); color: var(--color-ink);
+  box-shadow: 0 4px 16px rgb(5 24 39 / 0.14);
+}
+.address-panel .location-search-floating .location-search-bar input { font-size: 14px; font-weight: 400; }
+.address-panel .location-search-floating .location-search-bar input::placeholder { font-size: 13.5px; color: var(--color-muted-ink); }
+.address-panel .location-search-results {
+  background: var(--color-card); color: var(--color-ink);
+  border: 1px solid var(--color-border);
+}
+.address-panel .location-search-result {
+  color: var(--color-ink); border-bottom: 1px solid var(--color-border);
+  transition: background-color 140ms ease;
+}
+.address-panel .location-search-result:last-child { border-bottom: 0; }
+.address-panel .location-search-result:hover { background: var(--color-surface); }
+.address-panel .location-search-toast {
+  position: absolute; top: 62px; left: 12px; right: 12px; z-index: 450;
+  margin: 0; padding: 6px 10px; border-radius: 8px;
+  background: var(--color-card); color: var(--color-ink);
+  border: 1px solid var(--color-border); font-size: 12px;
+  box-shadow: 0 4px 12px rgb(5 24 39 / 0.12);
+}
+.address-panel .location-gps-pill {
+  background: var(--color-card); color: #0c831f;
+  border: 1px solid var(--color-border); border-radius: 999px;
+  font-size: 12px; font-weight: 600;
+  box-shadow: 0 4px 14px rgb(5 24 39 / 0.16);
+  transition: background-color 150ms ease, transform 120ms ease;
+}
+.address-panel .location-gps-pill:hover:not(:disabled) { background: var(--color-surface); }
+.address-panel .location-gps-pill:active:not(:disabled) { transform: scale(0.97); }
+.address-panel .location-lookup-warning {
+  margin: 0; background: var(--color-surface); color: var(--color-muted-ink);
+  border-top: 1px solid var(--color-border);
+}
+.address-panel-preview {
+  flex: none; padding: 14px 18px; background: var(--color-card);
+  border-top: 1px solid var(--color-border); display: grid; gap: 6px;
+}
+.address-panel-preview-eyebrow { margin: 0; font-size: 11.5px; font-weight: 500; color: var(--color-muted-ink); }
+.address-panel-preview-row { display: flex; align-items: flex-start; gap: 10px; min-width: 0; }
+.address-panel-preview-pin { margin-top: 2px; flex: none; color: #0c831f; }
+.address-panel-preview-copy { min-width: 0; display: grid; gap: 2px; }
+.address-panel-preview-title {
+  margin: 0; font-size: 15px; font-weight: 600; line-height: 1.3;
+  color: var(--color-ink); overflow-wrap: anywhere;
+}
+.address-panel-preview-desc {
+  margin: 0; font-size: 12.5px; font-weight: 400; line-height: 1.4;
+  color: var(--color-muted-ink); display: -webkit-box;
+  -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.address-panel-form-col {
+  display: flex; flex-direction: column; min-height: 0; min-width: 0;
+  height: 100%; overflow: hidden; background: var(--color-card);
+}
+.address-panel-header {
+  flex: none; display: flex; align-items: center; justify-content: space-between;
+  gap: 12px; padding: 16px 24px; border-bottom: 1px solid var(--color-border);
+  background: var(--color-card);
+}
+.address-panel .address-panel-title,
+.address-panel .address-panel-heading-mobile {
+  margin: 0; font-family: inherit; font-size: 19px; font-weight: 700;
+  line-height: 1.25; letter-spacing: -0.01em; color: var(--color-ink);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.address-panel-close {
+  flex: none; display: grid; place-items: center; width: 34px; height: 34px;
+  padding: 0; border: 0; border-radius: 999px; background: transparent;
+  color: var(--color-muted-ink); cursor: pointer;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+.address-panel-close:hover { background: var(--color-surface); color: var(--color-ink); }
+.address-panel-body {
+  flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+  padding: 18px 24px 20px; display: flex; flex-direction: column; gap: 12px;
+  scrollbar-width: thin; scrollbar-color: var(--color-border) transparent;
+}
+.address-panel-body::-webkit-scrollbar { width: 5px; }
+.address-panel-body::-webkit-scrollbar-track { background: transparent; }
+.address-panel-body::-webkit-scrollbar-thumb { background: var(--color-border); border-radius: 999px; }
+.address-panel-types-group { margin: 0; padding: 0; border: 0; min-width: 0; }
+.address-panel-legend { margin-bottom: 8px; padding: 0; font-size: 13px; font-weight: 500; line-height: 1.3; color: var(--color-muted-ink); }
+.address-panel-types { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.address-panel-type-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 38px; padding: 0 10px; border: 1px solid var(--color-border);
+  border-radius: 10px; background: var(--color-card); color: var(--color-ink);
+  font-size: 13px; font-weight: 500; cursor: pointer;
+  transition: border-color 160ms ease, background-color 160ms ease, color 160ms ease;
+}
+.address-panel-type-btn:hover { background: var(--color-surface); }
+.address-panel-type-btn.is-selected { border-color: #0c831f; background: #edf9f0; color: #0a6f1a; }
+.address-panel-field { display: grid; gap: 5px; min-width: 0; margin: 0; }
+.address-panel-label { display: inline-flex; align-items: center; gap: 3px; font-size: 12.5px; font-weight: 500; line-height: 1.3; color: var(--color-ink); }
+.address-panel-required { color: #dc2626; font-weight: 600; }
+.address-panel-input {
+  width: 100%; min-width: 0; height: 46px; padding: 0 14px;
+  border: 1px solid var(--color-border); border-radius: 10px;
+  background: var(--color-card); color: var(--color-ink);
+  font-size: 14px; font-weight: 400; outline: none;
+  transition: border-color 160ms ease, box-shadow 160ms ease;
+}
+.address-panel-input::placeholder { font-size: 13.5px; font-weight: 400; color: var(--color-muted-ink); opacity: 0.9; }
+.address-panel-input:focus { border-color: #0c831f; box-shadow: 0 0 0 3px rgb(12 131 31 / 0.14); }
+.address-panel-phone-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.address-panel-country-code {
+  flex: none; display: inline-flex; align-items: center; justify-content: center;
+  height: 46px; padding: 0 12px; border: 1px solid var(--color-border);
+  border-radius: 10px; background: var(--color-surface); color: var(--color-ink);
+  font-size: 14px; font-weight: 500;
+}
+.address-panel-validation { margin: 0; font-size: 12px; font-weight: 400; color: #dc2626; }
+.address-panel-alert { margin: 0; display: flex; align-items: flex-start; gap: 6px; font-size: 12px; font-weight: 400; line-height: 1.4; }
+.address-panel-alert.is-error { color: #b91c1c; }
+.address-panel-alert.is-warning { color: #a16207; }
+.address-panel-alert.is-muted { color: var(--color-muted-ink); }
+.address-panel-footer {
+  flex: none; padding: 14px 24px max(14px, env(safe-area-inset-bottom));
+  border-top: 1px solid var(--color-border); background: var(--color-card);
+}
+.address-panel-save-btn {
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  width: 100%; height: 50px; padding: 0 16px; border: 0; border-radius: 10px;
+  background: #0c831f; color: #ffffff; font-size: 16px; font-weight: 600;
+  cursor: pointer; transition: background-color 150ms ease, transform 120ms ease, opacity 150ms ease;
+}
+.address-panel-save-btn:hover:not(:disabled) { background: #0a6f1a; }
+.address-panel-save-btn:active:not(:disabled) { transform: scale(0.99); }
+.address-panel-save-btn:disabled { opacity: 0.52; cursor: not-allowed; }
+html[data-appearance=dark] .address-panel { background: #142333; color: #eef6ff; border-color: #2f4356; }
+html[data-appearance=dark] .address-panel-map-col { background: #0f1c29; border-color: #2f4356; }
+html[data-appearance=dark] :is(.address-panel-header, .address-panel-form-col, .address-panel-preview, .address-panel-footer) { background: #142333; border-color: #2f4356; }
+html[data-appearance=dark] :is(.address-panel .address-panel-title, .address-panel .address-panel-heading-mobile, .address-panel-preview-title, .address-panel-label) { color: #eef6ff; }
+html[data-appearance=dark] :is(.address-panel-preview-eyebrow, .address-panel-preview-desc, .address-panel-legend, .address-panel-close) { color: #a9bdd1; }
+html[data-appearance=dark] :is(.address-panel-close:hover, .address-panel-type-btn:hover) { background: #1e3144; color: #eef6ff; }
+html[data-appearance=dark] :is(.address-panel-input, .address-panel-country-code, .address-panel-type-btn, .address-panel .location-search-floating .location-search-bar, .address-panel .location-search-results, .address-panel .location-search-toast) { background: #1b2d40; color: #eef6ff; border-color: #3a5066; }
+html[data-appearance=dark] :is(.address-panel-input, .address-panel .location-search-floating .location-search-bar input)::placeholder { color: #93abc2; }
+html[data-appearance=dark] .address-panel-type-btn.is-selected { border-color: #34c759; background: rgb(52 199 89 / 0.14); color: #86efac; }
+html[data-appearance=dark] .address-panel .location-gps-pill { background: #1b2d40; color: #67dca0; border-color: #3a5066; }
+html[data-appearance=dark] .address-panel-preview-pin { color: #67dca0; }
+html[data-appearance=dark] :is(.address-panel-alert.is-error, .address-panel-validation) { color: #fca5a5; }
+html[data-appearance=dark] .address-panel-alert.is-warning { color: #fcd34d; }
+html[data-appearance=dark] .address-panel-body { scrollbar-color: #3a5066 transparent; }
+html[data-appearance=dark] .address-panel-body::-webkit-scrollbar-thumb { background: #3a5066; }
+@media (max-width: 767px) {
+  .address-panel { inset: 0; margin: 0; width: 100%; max-width: none; height: 100dvh; max-height: none; border: 0; border-radius: 0; }
+  .address-panel-shell { display: flex; flex-direction: column; overflow-y: auto; overscroll-behavior: contain; height: 100dvh; }
+  .address-panel-mobile-header { flex: none; display: flex; align-items: center; justify-content: space-between; padding: 12px 14px; border-bottom: 1px solid var(--color-border); background: var(--color-card); }
+  .address-panel .address-panel-heading-mobile { font-size: 17px; }
+  .address-panel-map-col { flex: none; border-right: 0; border-bottom: 1px solid var(--color-border); }
+  .address-panel-map-canvas { height: 240px; flex: none; }
+  .address-panel-preview { padding: 12px 14px; }
+  .address-panel-header { display: none; }
+  .address-panel-form-col { flex: 1 0 auto; height: auto; overflow: visible; }
+  .address-panel-body { overflow: visible; padding: 14px 14px 20px; }
+  .address-panel-input { font-size: 16px; scroll-margin-bottom: 96px; }
+  .address-panel-footer { position: sticky; bottom: 0; z-index: 1001; padding: 12px 14px max(12px, env(safe-area-inset-bottom)); }
 }
 @keyframes address-panel-enter {
-  from { opacity: 0; transform: translateY(8px); }
-  to { opacity: 1; transform: translateY(0); }
+  from { opacity: 0; transform: scale(0.97); }
+  to { opacity: 1; transform: scale(1); }
 }
 .confirmation .centered { position: relative; }
 .confirmation-logo-dark { display: none; }

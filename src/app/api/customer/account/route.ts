@@ -20,6 +20,7 @@ export async function GET(request: Request) {
       .from('customer_addresses')
       .select('*, service_areas(id,name,pin,city,state)')
       .eq('customer_id', auth.user.id)
+      .is('deleted_at', null)
       .order('is_default', { ascending: false })
       .order('created_at', { ascending: false }),
     auth.admin.from('support_tickets').select('*').eq('customer_id', auth.user.id).order('created_at', { ascending: false }),

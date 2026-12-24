@@ -69,7 +69,7 @@ export async function GET(request: Request) {
       needs('features') ? readBusinessSetting(auth.admin, 'feature_flags', defaultFeatureFlags) : defaultFeatureFlags,
       needs('delivery','customer-payments','reports') ? loadOrders() : empty,
       needs('customer-notifications') ? auth.admin.from('profiles').select('id,full_name,email,mobile_e164,preferred_language,status,terms_accepted_at,deletion_requested_at,created_at').order('created_at', { ascending: false }).limit(200) : empty,
-      needs('customers') ? auth.admin.from('customer_addresses').select('id,customer_id,label,address_line,locality,pin') : empty,
+      needs('customers') ? auth.admin.from('customer_addresses').select('id,customer_id,label,address_line,locality,pin').is('deleted_at', null) : empty,
       needs('customer-tickets') ? auth.admin.from('support_tickets').select('id,customer_id,order_id,subject,category,status,priority,created_at,profiles(full_name,mobile_e164)').order('created_at', { ascending: false }).limit(100) : empty,
     ])
 
