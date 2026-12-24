@@ -6809,3 +6809,34 @@ html[data-appearance=dark] .delivery-map-footer {
   line-height: 1 !important;
   white-space: nowrap;
 }
+/* Dark mode fix for Customer My Account dashboard */
+html[data-appearance=dark] .account-sidebar {
+  background: #142333 !important;
+  color: #eef6ff !important;
+  border-color: #2f4356 !important;
+}
+html[data-appearance=dark] .account-sidebar :is(h2, h3, strong, span, a, button) {
+  color: #dbe8f5;
+}
+html[data-appearance=dark] .account-sidebar :is(button.active, a.active, [aria-current=page]) {
+  background: #1e344a !important;
+  color: #7dd3fc !important;
+}
+html[data-appearance=dark] .account-main :is(h1, h2, h3, h4, .stat-card strong) {
+  color: #eef6ff !important;
+}
+html[data-appearance=dark] .account-main :is(.stat-card, .account-card, .active-order-card) {
+  background: #142333 !important;
+  border-color: #2f4356 !important;
+  color: #eef6ff !important;
+}
+html[data-appearance=dark] .account-main .stat-card span {
+  color: #a9bdd1 !important;
+}
+html[data-appearance=dark] .account-main :is(a, button) {
+  color: #e2eefb;
+}
+html[data-appearance=dark] .account-main :is(.track-order-btn, .btn-outline, button.outline) {
+  border-color: #3a5066 !important;
+  color: #eef6ff !important;
+}

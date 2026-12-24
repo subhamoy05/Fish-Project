@@ -4,7 +4,6 @@ import { Text as LocalizedText } from '@/lib/i18n'
 import AddressFormModal from '@/features/checkout/components/AddressFormModal'
 import { DeleteAccountPanel } from './DeleteAccountPanel'
 import { GuestAccount } from './GuestAccount'
-import { AppearanceSelector } from '@/components/layout/StorefrontTheme'
 import { StoreImage } from '@/components/shared/StoreImage'
 import { MyReviews, OrderReviews } from '@/components/Reviews'
 import { timedFetch } from '@/lib/timed-fetch'
@@ -522,7 +521,6 @@ export function CustomerAccountDashboard({
       )}
           {tab === 'overview' && (
             <div className="account-stack">
-              <section className="appearance-settings"><h2>Appearance</h2><AppearanceSelector /></section>
               <div className="account-stats">
                 <div className="stat-card">
                   <span>Active Orders</span>
