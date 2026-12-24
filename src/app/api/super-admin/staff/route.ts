@@ -21,14 +21,15 @@ export async function GET(request: Request) {
   const auth = await requireStaffRole(request, SUPER_ADMIN_ROLES)
   if (!auth.ok) return auth.response
 
-  const [usersRes, rolesRes, profilesRes] = await Promise.all([
+  const [usersRes, rolesRes, profilesRes, partnersRes] = await Promise.all([
     auth.admin.auth.admin.listUsers({ perPage: 200 }),
     auth.admin.from('user_roles').select('*'),
     auth.admin.from('profiles').select('*'),
+    auth.admin.from('delivery_partners').select('id,user_id,is_active'),
   ])
 
-  if (usersRes.error) {
-    return NextResponse.json({ error: usersRes.error.message }, { status: 500 })
+  if (usersRes.error || rolesRes.error || profilesRes.error || partnersRes.error) {
+    return NextResponse.json({ error: 'Could not load staff and delivery access.' }, { status: 503 })
   }
 
   const rolesByUser = new Map<string, AppRole[]>()
@@ -39,6 +40,7 @@ export async function GET(request: Request) {
   }
 
   const profileById = new Map((profilesRes.data ?? []).map((p) => [p.id, p]))
+  const partnerByUser = new Map((partnersRes.data ?? []).filter(p => p.user_id).map(p => [p.user_id, p]))
 
   const staff = usersRes.data.users.map((u) => {
     const profile = profileById.get(u.id)
@@ -56,6 +58,8 @@ export async function GET(request: Request) {
       mobileE164: profile?.mobile_e164 ?? u.phone ?? '',
       roles: rolesByUser.get(u.id) ?? ['customer'],
       suspended,
+      deliverySetup: !u.email_confirmed_at ? 'unverified' : !partnerByUser.has(u.id) ? 'unlinked'
+        : partnerByUser.get(u.id)?.is_active ? 'linked' : 'suspended',
       lastSignInAt: u.last_sign_in_at ?? null,
       createdAt: u.created_at,
     }

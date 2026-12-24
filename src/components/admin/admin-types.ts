@@ -139,6 +139,7 @@ export type AdminDataset = {
 }
 
 export type StaffMember = {
+  deliverySetup?: 'unverified' | 'unlinked' | 'linked' | 'suspended'
   id: string
   email: string
   fullName: string

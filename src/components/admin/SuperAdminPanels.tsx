@@ -4,6 +4,7 @@ import { Text as LocalizedText } from '@/lib/i18n'
 import { BusyLabel, DashboardSkeleton } from '@/components/loading'
 import { useCallback, useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
+import { StaffDeliverySetup } from './StaffDeliverySetup'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { Activity, Plus, RefreshCw, ShieldAlert, UserPlus } from 'lucide-react'
 import type { FeatureFlagsConfig, SupplierRecord } from '../../lib/platform-types'
@@ -54,6 +55,7 @@ export function StaffPanel({
   }, [load])
 
   const [changing,setChanging] = useState("")
+  const [setupId, setSetupId] = useState('')
   async function createAccount(e: FormEvent) {
     e.preventDefault()
     setChanging("create")
@@ -149,6 +151,9 @@ export function StaffPanel({
             </div>
           </form>
         )}
+        {setupId && staff.find(member => member.id === setupId) &&
+          <StaffDeliverySetup supabase={supabase} member={staff.find(member => member.id === setupId)!}
+            onSaved={load} onClose={() => setSetupId('')} />}
         {loading && !staff.length ? (
           <DashboardSkeleton orders />
         ) : (
@@ -192,9 +197,16 @@ export function StaffPanel({
                         })}
                       </div>
                     </td>
-                    <td>{member.suspended ? 'Suspended' : 'Active'}</td>
+                    <td>{member.suspended ? 'Suspended' : 'Active'}
+                      {member.roles.includes('delivery_staff') && <small className="block">
+                        Delivery · {member.deliverySetup === 'linked' ? 'Linked' : member.deliverySetup === 'suspended'
+                          ? 'Partner suspended' : member.deliverySetup === 'unverified' ? 'Email unverified' : 'Setup required'}
+                      </small>}
+                    </td>
                     <td>{member.lastSignInAt ? member.lastSignInAt.slice(0, 16).replace('T', ' ') : 'Never'}</td>
                     <td>
+                      {member.roles.includes('delivery_staff') && member.deliverySetup === 'unlinked' && !member.suspended &&
+                        <button type="button" className="btn secondary" onClick={() => setSetupId(member.id)}>Set up delivery</button>}
                       <button
                         type="button"
                         className="btn secondary"
