@@ -5,6 +5,8 @@ import { BusyLabel } from '@/components/loading'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { establishRecovery, recoveryUrl } from '@/lib/recovery'
 import { supabaseBrowser } from '@/lib/supabase-browser'
+import { ArrowLeft, ArrowRight, CheckCircle2, KeyRound, Mail, ShieldAlert, ShieldCheck } from 'lucide-react'
+import styles from './RecoveryForm.module.css'
 
 type Stage = 'checking' | 'invalid' | 'request' | 'sent' | 'ready' | 'logout' | 'done'
 
@@ -12,7 +14,7 @@ export default function RecoveryForm() {
   const verification = useRef<ReturnType<typeof establishRecovery> | null>(null)
   const request = useRef(false)
   const admin = useRef(false)
-  const [login, setLogin] = useState('/login')
+  const [login, setLogin] = useState('/?auth=login')
   const [stage, setStage] = useState<Stage>('checking')
   const [password, setPassword] = useState('')
   const [visible, setVisible] = useState(false)
@@ -41,7 +43,7 @@ export default function RecoveryForm() {
     let active = true
     verification.current.then(check => {
       if (!active) return
-      setLogin(admin.current ? '/admin/login' : '/login')
+      setLogin(admin.current ? '/admin/login' : '/?auth=login')
       setStage(check ? 'ready' : request.current ? 'request' : 'invalid')
     })
     return () => { active = false }
@@ -101,38 +103,49 @@ export default function RecoveryForm() {
   }
 
   const strength = password.length < 8 ? 1 : password.length >= 12 && /[^a-zA-Z]/.test(password) ? 3 : 2
-  return <main className="min-h-dvh bg-page grid place-items-center px-4 py-10">
-    <section className="w-full max-w-md rounded-3xl bg-white p-6 sm:p-9 shadow-lg grid gap-5">
-      <span className="eyebrow">RojFresh</span>
-      <h1 className="text-3xl font-bold text-primary">Reset your password</h1>
-      {stage === 'checking' && <p role="status">Checking your link…</p>}
-      {stage === 'invalid' && <p role="alert">This link is invalid, expired or already used.</p>}
-      {stage === 'sent' && <p role="status">If the email matches an account, a link is on its way. Open it in this browser.</p>}
+  const status = stage === 'invalid' ? 'This link is invalid, expired or already used.'
+    : stage === 'sent' ? 'If the email matches an account, a link is on its way. Open it in this browser.'
+    : stage === 'checking' ? 'Checking your link…'
+    : stage === 'done' ? 'Password updated. Returning to sign in…'
+    : ''
+  const StatusIcon = stage === 'invalid' ? ShieldAlert : stage === 'sent' ? Mail : ShieldCheck
+  return <main className={styles.page}>
+    <div className={styles.atmosphere} aria-hidden="true" />
+    <section className={styles.card} aria-labelledby="recovery-title">
+      <div className={styles.brand}><span className={styles.brandMark}><KeyRound size={17} /></span> RojFresh</div>
+      <div className={styles.heroIcon} aria-hidden="true"><ShieldCheck size={30} strokeWidth={1.7} /></div>
+      <div className={styles.intro}>
+        <span className={styles.kicker}>Account security</span>
+        <h1 id="recovery-title">Reset your password</h1>
+        {(stage === 'ready' || stage === 'request') && <p>{stage === 'request' ? 'Enter your email to receive a new reset link.' : 'Choose a new password to secure your account.'}</p>}
+      </div>
+      {status && <div className={styles.status} data-kind={stage} role={stage === 'invalid' ? 'alert' : 'status'}>
+        <StatusIcon size={20} aria-hidden="true" /><span>{status}</span>
+      </div>}
       {(stage === 'sent' || stage === 'invalid') &&
-        <button className="btn primary" onClick={() => setStage('request')}>Request New Link</button>}
-      {(stage === 'ready' || stage === 'request') && <form className="grid gap-4" onSubmit={submit}>
+        <button className={styles.primary} onClick={() => setStage('request')}>Request New Link <ArrowRight size={19} /></button>}
+      {(stage === 'ready' || stage === 'request') && <form className={styles.form} onSubmit={submit}>
         {stage === 'request' ? <label className="field">{<LocalizedText>{"Email address"}</LocalizedText>}<input required name="email" type="email" autoComplete="email" /></label> : <>
           <label className="field">New password
             <input required minLength={8} type={visible ? 'text' : 'password'} autoComplete="new-password"
               value={password} onChange={e => setPassword(e.target.value)} />
           </label>
-          <div className="text-sm" aria-live="polite">
+          <div className={styles.strength} aria-live="polite">
             {password ? <>Strength · {['', 'Weak', 'Fair', 'Strong'][strength]}
               <meter className="block w-full" min={0} max={3} value={strength} aria-label="Password strength" /></> : 'Use at least 8 characters.'}
           </div>
           <label className="field">Confirm password
             <input required name="confirm" type={visible ? 'text' : 'password'} autoComplete="new-password" />
           </label>
-          <button type="button" className="justify-self-start font-semibold text-primary" onClick={() => setVisible(!visible)}>
+          <button type="button" className={styles.textButton} onClick={() => setVisible(!visible)}>
             {visible ? 'Hide' : 'Show'} passwords
           </button>
         </>}
-        <button className="btn primary" disabled={busy}>{busy ? 'Please wait…' : stage === 'request' ? 'Send reset link' : 'Update Password'}</button>
+        <button className={styles.primary} disabled={busy}>{busy ? 'Please wait…' : stage === 'request' ? 'Send reset link' : 'Update Password'} <ArrowRight size={19} /></button>
       </form>}
-      {stage === 'logout' && <button className="btn primary" disabled={busy} onClick={finish}><BusyLabel busy={busy}>Retry sign out</BusyLabel></button>}
-      {stage === 'done' && <p role="status">Password updated. Returning to sign in…</p>}
-      {error && <p role="alert" className="text-red-700">{error}</p>}
-      {['invalid', 'request', 'sent'].includes(stage) && <a className="text-primary underline" href={login}>Back to sign in</a>}
+      {stage === 'logout' && <button className={styles.primary} disabled={busy} onClick={finish}><BusyLabel busy={busy}>Retry sign out</BusyLabel></button>}
+      {error && <p role="alert" className={styles.error}>{error}</p>}
+      {['invalid', 'request', 'sent'].includes(stage) && <a className={styles.back} href={login}><ArrowLeft size={17} /> Back to sign in</a>}
     </section>
   </main>
 }

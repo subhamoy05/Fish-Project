@@ -16,11 +16,17 @@
   } else if (location.pathname === '/') {
     const hash = new URLSearchParams(location.hash.slice(1))
     const query = new URLSearchParams(location.search)
-    if (
+    const hasError = [hash, query].some((p) => p.has('error') || p.has('error_code'))
+    if (hasError && hash.get('type') !== 'recovery' && query.get('type') !== 'recovery') {
+      document.documentElement.setAttribute('data-auth-redirect', '')
+      const message = 'This sign-in link is invalid or expired. Sign in or request a new invitation.'
+      history.replaceState(history.state, '', '/')
+      location.replace('/?auth=login&error=' + encodeURIComponent(message))
+    } else if (
       hash.get('type') === 'recovery' ||
       query.get('type') === 'recovery' ||
       query.has('code') ||
-      [hash, query].some((p) => p.has('error') || p.has('error_code'))
+      hasError
     ) {
       const fragment = hash.get('type') === 'recovery' ? hash : query
       if (typeof document !== 'undefined')

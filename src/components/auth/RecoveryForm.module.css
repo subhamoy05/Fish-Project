@@ -1,0 +1,177 @@
+.page {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  place-items: center;
+  min-height: 100dvh;
+  overflow: hidden;
+  padding: 40px 20px;
+  color: #142d46;
+  background: #f1f6fc;
+}
+
+.atmosphere {
+  position: absolute;
+  z-index: -1;
+  inset: -15%;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse at 25% 28%, #b8dbff 0%, transparent 36%),
+    radial-gradient(ellipse at 78% 70%, #c3e8ef 0%, transparent 35%),
+    radial-gradient(ellipse at 54% 15%, #e2e4ff 0%, transparent 32%);
+  animation: drift 14s ease-in-out infinite alternate;
+}
+
+.page::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  pointer-events: none;
+  background-image: radial-gradient(#507ca329 1px, transparent 1px);
+  background-size: 24px 24px;
+  mask-image: radial-gradient(ellipse at center, transparent 25%, #000 90%);
+}
+
+.card {
+  width: min(100%, 480px);
+  display: grid;
+  gap: 20px;
+  padding: clamp(26px, 5vw, 42px);
+  border: 1px solid #ffffff;
+  border-radius: 30px;
+  background: #ffffffed;
+  box-shadow: 0 24px 65px #23476c22, 0 5px 14px #23476c0d;
+  backdrop-filter: blur(18px);
+  animation: arrive .55s cubic-bezier(.2,.75,.25,1) both;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: #075bb8;
+  font-weight: 800;
+  font-size: .85rem;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+}
+
+.brandMark {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 10px;
+  background: #e4f0ff;
+}
+
+.heroIcon {
+  display: grid;
+  place-items: center;
+  width: 62px;
+  height: 62px;
+  margin-top: 7px;
+  border: 1px solid #c7e0ff;
+  border-radius: 21px;
+  color: #0864ce;
+  background: linear-gradient(145deg, #edf7ff, #dceaff);
+  box-shadow: 0 6px 16px #1768c51c, inset 0 1px 0 white;
+}
+
+.intro { display: grid; gap: 8px; }
+.kicker {
+  color: #426586;
+  font-size: .73rem;
+  font-weight: 750;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+}
+.intro h1 {
+  margin: 0;
+  color: #142d46;
+  font-size: clamp(2rem, 5vw, 2.8rem);
+  font-weight: 750;
+  letter-spacing: -.055em;
+  line-height: 1.08;
+  text-wrap: balance;
+}
+.intro p { margin: 0; color: #49627a; line-height: 1.55; }
+
+.status {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  padding: 15px;
+  border: 1px solid #cee0f4;
+  border-radius: 16px;
+  background: #f0f7ff;
+  color: #254c73;
+  line-height: 1.5;
+  font-size: .95rem;
+}
+.status svg { flex: none; margin-top: 2px; }
+.status[data-kind='invalid'] {
+  border-color: #f0d6aa;
+  background: #fff8eb;
+  color: #754a12;
+}
+
+.primary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 50px;
+  padding: 12px 18px;
+  border: 1px solid #075ac2;
+  border-radius: 15px;
+  background: linear-gradient(110deg, #0764d2, #0758b9);
+  box-shadow: 0 7px 16px #075ac22e;
+  color: white;
+  font-size: .97rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform .2s, box-shadow .2s, filter .2s;
+}
+.primary svg { transition: transform .2s; }
+.primary:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 11px 22px #075ac23d; filter: brightness(1.06); }
+.primary:hover:not(:disabled) svg { transform: translateX(3px); }
+.primary:active:not(:disabled) { transform: translateY(0); }
+.primary:disabled { opacity: .7; cursor: wait; }
+.back, .textButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  min-height: 44px;
+  color: #315573;
+  font-size: .92rem;
+  font-weight: 650;
+  text-decoration: none;
+  cursor: pointer;
+}
+.back:hover, .textButton:hover { color: #075bb8; text-decoration: underline; }
+.primary:focus-visible, .back:focus-visible, .textButton:focus-visible {
+  outline: 3px solid #3989ec;
+  outline-offset: 3px;
+}
+.form { display: grid; gap: 8px; }
+.form :global(.field) { margin: 0; color: #25435f; gap: 7px; }
+.form :global(.field) input { min-height: 48px; border-radius: 12px; }
+.strength { color: #49627a; font-size: .85rem; }
+.error { color: #a32222; font-size: .9rem; margin: 0; }
+
+@keyframes arrive {
+  from { opacity: 0; transform: translateY(12px) scale(.99); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes drift {
+  from { transform: translate3d(-1%, -1%, 0); }
+  to { transform: translate3d(2%, 2%, 0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .atmosphere, .card { animation: none; }
+  .primary, .primary svg { transition: none; }
+}
