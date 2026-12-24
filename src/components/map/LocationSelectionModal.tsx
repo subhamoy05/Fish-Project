@@ -3,12 +3,12 @@ import { Text as LocalizedText } from '@/lib/i18n'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import dynamic from 'next/dynamic'
-import { AlertCircle, CheckCircle2, MapPin, Navigation, X } from 'lucide-react'
+import { AlertCircle, MapPin, Navigation, X } from 'lucide-react'
 import { timedFetch } from '@/lib/timed-fetch'
 import { LocationLoader, BusyLabel } from '@/components/loading'
 import type { DeliveryLocalityRecord, ServiceAreaRecord } from '@/lib/platform-types'
 import { isValidCoordinates, isValidPolygon, nearAreaBoundary, matchingDeliveryZones } from '@/lib/map-config'
-import { isPostalPin, supportedPins } from '@/lib/address-resolution'
+import { isPostalPin, supportedPins, type PostalAddress } from '@/lib/address-resolution'
 
 const CustomerLocationMap = dynamic(() => import('./CustomerLocationMap'), {
   ssr: false,
@@ -45,7 +45,7 @@ export default function LocationSelectionModal({ open, onClose, zones, localitie
   )
   const [preferred, setPreferred] = useState(initialLocation?.zoneId || '')
   const [localityId, setLocalityId] = useState(initialLocation?.localityId || '')
-  const [pinChoice, setPinChoice] = useState({ zoneId: initialLocation?.zoneId || '', pin: initialLocation?.pin || '' })
+  const [postal, setPostal] = useState<PostalAddress | null>(null)
   const [address, setAddress] = useState('')
   const [gps, setGps] = useState<GpsState>({ status: 'idle' })
   const [checking, setChecking] = useState(false)
@@ -64,7 +64,11 @@ export default function LocationSelectionModal({ open, onClose, zones, localitie
   const matches = useMemo(() => point ? matchingDeliveryZones(point.lat, point.lng, active) : [], [active, point])
   const zone = matches.find(z => z.id === preferred) ?? (matches.length === 1 ? matches[0] : undefined)
   const pins = zone ? supportedPins(zone) : []
-  const pin = pinChoice.zoneId === zone?.id ? pinChoice.pin : pins.length === 1 ? pins[0] : ''
+  const pin = (postal?.pin && isPostalPin(postal.pin) && (!pins.length || pins.includes(postal.pin)))
+    ? postal.pin
+    : (initialLocation?.pin && isPostalPin(initialLocation.pin) && initialLocation.zoneId === zone?.id && (!pins.length || pins.includes(initialLocation.pin)))
+      ? initialLocation.pin
+      : pins.length === 1 ? pins[0] : (postal?.pin || '')
   const options = (fresh?.localities ?? localities).filter(l => l.zoneId === zone?.id && l.active && !l.archived)
   const locality = options.find(l => l.id === localityId) ?? (options.length === 1 ? options[0] : undefined)
   const configurationMissing = !!fresh && !fresh.failure && !active.some(z => isValidPolygon(z.boundaryGeometry))
@@ -177,11 +181,11 @@ export default function LocationSelectionModal({ open, onClose, zones, localitie
       <div className="delivery-location-body" inert={checking}>
         <CustomerLocationMap selectedLat={point?.lat ?? null} selectedLng={point?.lng ?? null}
           gpsLat={gps.lat} gpsLng={gps.lng} gpsAccuracy={gps.accuracy} boundaries={boundaries}
-          onSelectLocation={select} onAddress={setAddress} onMoving={value => {
+          onSelectLocation={select} onAddress={setAddress} onPostalAddress={setPostal} onMoving={value => {
             setMoving(value)
-            if (value && gps.status === 'loading') { gpsRequest.current++; setGps({ status: 'idle' }) }
+            if (value) { setPostal(null); if (gps.status === 'loading') { gpsRequest.current++; setGps({ status: 'idle' }) } }
           }} onRecenterGps={locate} locating={gps.status === 'loading'} heightClassName="location-map-sized" />
-        {gps.status === 'loading' && <p role="status">Detecting your location…</p>}
+        {gps.status === 'loading' && <p role="status" className="text-xs text-[var(--color-muted-ink)]">Detecting your location…</p>}
         {gps.message && <p role="status" className="location-notice"><AlertCircle size={15} />{gps.message}</p>}
         {matches.length > 1 && <label className="location-field">Delivery area
           <select value={zone?.id || ''} onChange={e => setPreferred(e.target.value)}>
@@ -191,21 +195,20 @@ export default function LocationSelectionModal({ open, onClose, zones, localitie
           <select value={locality?.id || ''} onChange={e => setLocalityId(e.target.value)}>
             <option value="">Choose locality</option>{options.map(l => <option key={l.id} value={l.id}>{l.name}</option>)}
           </select></label>}
-        {zone && <label className="location-field">Confirm postal PIN
-          <input value={pin} inputMode="numeric" maxLength={6} list="zone-postal-pins"
-            onChange={e => setPinChoice({ zoneId: zone.id, pin: e.target.value.replace(/\D/g, '').slice(0, 6) })} />
-          <datalist id="zone-postal-pins">{pins.map(p => <option key={p} value={p} />)}</datalist>
-          {pins.length > 1 && <small>Confirm the PIN for your postal address.</small>}
-        </label>}
         <section className="location-summary" aria-live="polite" data-status={!point ? 'adjust' : !matches.length ? 'outside' : confirmationReason ? 'adjust' : 'available'}>
-          <div className="location-summary-title">{!reason ? <CheckCircle2 size={17} /> : <AlertCircle size={17} />}
-            <strong>{!reason ? 'Delivery available in your area' : !fresh ? 'Loading delivery areas' : fresh.failure ? 'Delivery areas unavailable' : configurationMissing ? 'Delivery areas not configured' : point && !matches.length ? 'Outside delivery area' : 'Adjust your location'}</strong></div>
-          {zone && <p><strong>Delivery area: {zone.name}</strong>{pin && ` · PIN ${pin}`}</p>}
-          {address && <p>Postal lookup: {address}</p>}
-          {(configurationMissing || fresh?.failure) && <button type="button" className="underline" onClick={() => {
-            setLive(null); setRefreshCount(n => n + 1)
-          }}>Reload delivery areas</button>}
-          {gps.accuracy != null && <p>GPS accuracy ±{gps.accuracy} m</p>}
+          <div className="flex items-start gap-2.5">
+            <MapPin size={17} className="mt-0.5 shrink-0 text-[#0c831f]" aria-hidden />
+            <div className="min-w-0">
+              <p className="m-0 text-[11.5px] font-medium text-[var(--color-muted-ink)]">Selected delivery location</p>
+              <strong className="block truncate text-[14.5px] font-semibold">
+                {zone ? zone.name : postal?.locality || (point && !matches.length ? 'Outside delivery area' : !fresh ? 'Loading delivery areas…' : 'Move the map to select')}
+              </strong>
+              {address && <p className="m-0 mt-0.5 line-clamp-2 text-[12.5px] text-[var(--color-muted-ink)]">{address}</p>}
+              {(configurationMissing || fresh?.failure) && <button type="button" className="mt-1 text-xs underline" onClick={() => {
+                setLive(null); setRefreshCount(n => n + 1)
+              }}>Reload delivery areas</button>}
+            </div>
+          </div>
         </section>
         {nearBoundary && <p role="status" className="location-notice">Near a delivery boundary. Adjust the pin to your exact doorstep.</p>}
         {error && <p role="alert" className="location-notice">{error}</p>}

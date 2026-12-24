@@ -186,11 +186,11 @@ export default function CustomerLocationMap({
         onClick={p => handleMove(p.lat, p.lng)}
         onMove={p => handleMove(p.lat, p.lng)}
         onMoving={movingChanged} />
-      {onRecenterGps && <button type="button" aria-label="Use my current location" title="Use my current location"
+      {onRecenterGps && <button type="button" aria-label="Go to current location" title="Go to current location"
         onClick={onRecenterGps} disabled={locating} aria-busy={locating}
-        className={`location-gps-button absolute z-[400] flex items-center gap-1.5 rounded-full shadow-md ${floatingSearch ? 'location-gps-pill bottom-7 left-3 px-3 py-2 text-xs font-medium' : 'bottom-7 right-2 p-2.5'} ${locating ? 'is-locating' : ''}`}>
-        <LocateFixed size={floatingSearch ? 15 : 19} />
-        {floatingSearch && <span><LocalizedText>Go to current location</LocalizedText></span>}
+        className={`location-gps-button location-gps-pill absolute bottom-7 left-3 z-[400] flex items-center gap-1.5 rounded-full px-3 py-2 text-xs font-medium shadow-md ${locating ? 'is-locating' : ''}`}>
+        {locating ? <LoaderCircle size={15} className="location-search-spinner" aria-hidden /> : <LocateFixed size={15} aria-hidden />}
+        <span><LocalizedText>{locating ? 'Locating…' : 'Go to current location'}</LocalizedText></span>
       </button>}
     </div>
     {!floatingSearch && <p className="text-center text-xs"><LocalizedText>Move map to adjust pin</LocalizedText></p>}

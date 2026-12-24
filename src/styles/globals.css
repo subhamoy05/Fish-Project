@@ -6674,3 +6674,138 @@ html[data-appearance=dark] .delivery-alert-btn-secondary:hover {
   from { opacity: 0; transform: scale(0.84) translateY(4px); }
   to { opacity: 1; transform: scale(1) translateY(0); }
 }
+/* Shared Go to current location pill for all CustomerLocationMap instances */
+.location-gps-pill {
+  background: var(--color-card);
+  color: #0c831f;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  box-shadow: 0 4px 14px rgb(5 24 39 / 0.16);
+  transition: background-color 150ms ease, transform 120ms ease;
+}
+.location-gps-pill:hover:not(:disabled) {
+  background: var(--color-surface);
+}
+.location-gps-pill:active:not(:disabled) {
+  transform: scale(0.97);
+}
+.location-gps-pill:disabled {
+  opacity: 0.85;
+  cursor: wait;
+}
+html[data-appearance=dark] .location-gps-pill {
+  background: #1b2d40;
+  color: #67dca0;
+  border-color: #3a5066;
+}
+.location-map-frame .leaflet-bottom.leaflet-right {
+  bottom: 22px;
+  right: 8px;
+}
+/* Premium compact Delivery Location modal polish */
+.delivery-map-dialog {
+  width: min(520px, calc(100vw - 24px));
+}
+.delivery-map-dialog::backdrop {
+  background: rgb(5 24 39 / 0.52);
+  backdrop-filter: blur(4px);
+}
+.delivery-location-panel {
+  border-radius: 16px;
+}
+.delivery-location-header {
+  padding: 14px 16px;
+}
+.delivery-location-body {
+  gap: 12px;
+  padding: 14px 16px;
+}
+.delivery-map-dialog .location-search-bar {
+  height: 44px;
+  border-radius: 10px;
+}
+.delivery-map-dialog .location-search-bar:focus-within {
+  outline: none;
+  border-color: #0c831f;
+  box-shadow: 0 0 0 3px rgb(12 131 31 / 0.16);
+}
+.delivery-map-footer {
+  background: var(--color-card);
+  border-top: 1px solid var(--color-border);
+  padding: 12px 16px max(12px, env(safe-area-inset-bottom));
+}
+.delivery-map-footer button {
+  min-height: 46px;
+  border: 0;
+  border-radius: 10px;
+  background: #0c831f;
+  color: #ffffff;
+  transition: background-color 150ms ease, transform 120ms ease;
+}
+.delivery-map-footer button:hover:not(:disabled) {
+  background: #0a6f1a;
+}
+.delivery-map-footer button:active:not(:disabled) {
+  transform: scale(0.99);
+}
+html[data-appearance=dark] .delivery-location-panel,
+html[data-appearance=dark] .delivery-map-footer {
+  background: #142333;
+  border-color: #2f4356;
+}
+/* Delivery Location modal search bar: remove inner input focus ring */
+.delivery-map-dialog .location-search-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 44px;
+  padding: 4px 4px 4px 12px;
+  border-radius: 10px;
+}
+.delivery-map-dialog .location-search-bar input,
+.delivery-map-dialog .location-search-bar input:focus,
+.delivery-map-dialog .location-search-bar input:focus-visible {
+  border: 0 !important;
+  outline: none !important;
+  box-shadow: none !important;
+  background: transparent !important;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  line-height: 1.2;
+}
+.delivery-map-dialog .location-search-bar:focus-within {
+  outline: none;
+  border-color: #0c831f;
+  box-shadow: 0 0 0 3px rgb(12 131 31 / 0.16);
+}
+/* Keep Go to current location pill and zoom controls cleanly above attribution */
+.location-map-frame .leaflet-bottom.leaflet-right {
+  bottom: 0 !important;
+  right: 0 !important;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+.location-map-frame .leaflet-control-attribution {
+  order: 2;
+  margin: 0 !important;
+  padding: 1px 6px !important;
+  font-size: 10px !important;
+  line-height: 1.3 !important;
+  border-top-left-radius: 6px;
+}
+.location-map-frame .leaflet-control-zoom {
+  order: 1;
+  margin: 0 8px 6px 0 !important;
+}
+.location-map-frame .location-gps-pill {
+  bottom: 28px !important;
+  left: 10px !important;
+  padding: 7px 12px !important;
+  font-size: 12px !important;
+  line-height: 1 !important;
+  white-space: nowrap;
+}
