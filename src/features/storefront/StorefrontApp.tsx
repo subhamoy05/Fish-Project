@@ -1227,6 +1227,8 @@ export function App() {
   const [showLocationSuccess, setShowLocationSuccess] = useState(false)
   const supportAction = useRef<((trigger: HTMLButtonElement) => void) | null>(null)
   const openSupport = (trigger: HTMLButtonElement) => supportAction.current?.(trigger)
+  const aboutAction = useRef<((trigger: HTMLButtonElement) => void) | null>(null)
+  const openAbout = (trigger: HTMLButtonElement) => aboutAction.current?.(trigger)
   const [mega, setMega] = useState(false)
   const [toast, setToast] = useState<{ message: string; id: number }>()
 
@@ -1908,7 +1910,7 @@ export function App() {
           </div>
           {offers && <Link to="/shop?offers=1">Today’s Offers</Link>}
           <Link to="/#how">{t('How It Works')}</Link>
-          <Link to="/#about">{t('About Us')}</Link>
+          <button type="button" aria-haspopup="dialog" onClick={e => openAbout(e.currentTarget)}>{t('About Us')}</button>
           <div className="nav-appearance"><AppearanceSelector /></div>
         </nav>
         {(home || shop) && !search && resolved && nextDate && !live.loading && !live.error && !maintenance &&
@@ -2079,6 +2081,7 @@ export function App() {
       <OceanFreshFooter
         compact={pathname === '/orders'}
         supportActionRef={supportAction}
+        aboutActionRef={aboutAction}
         businessName={currentBrandText(live.data.delivery.operating.businessName || BRAND.name)}
         tagline={content.contact.footerTagline || 'Order Today. Fresh Tomorrow.'}
         email={content.contact.email}
@@ -2155,6 +2158,16 @@ export function App() {
                 [customerUser ? '/account/support' : '/#faq', 'Help & Support'],
               ].map(([path, label]) => {
                 const Icon = navigationIcons[path]
+                if (path === '/#about') return (
+                  <button type="button" key={path} aria-haspopup="dialog" className="mobile-menu-item" onClick={e => {
+                    setMenuPath(null)
+                    openAbout(e.currentTarget)
+                  }}>
+                    <Icon size={18} strokeWidth={1.9} aria-hidden="true" />
+                    <span>{label}</span>
+                    <ChevronRight size={15} className="mobile-menu-chevron" aria-hidden="true" />
+                  </button>
+                )
                 return (
                   <NavLink end key={path} to={path} className="mobile-menu-item">
                     <Icon size={18} strokeWidth={1.9} aria-hidden="true" />
@@ -2184,6 +2197,16 @@ export function App() {
                     ['/account/wishlist', `Wishlist (${saved.length})`],
                   ].map(([path, label]) => {
                     const Icon = navigationIcons[path]
+                if (path === '/#about') return (
+                  <button type="button" key={path} aria-haspopup="dialog" className="mobile-menu-item" onClick={e => {
+                    setMenuPath(null)
+                    openAbout(e.currentTarget)
+                  }}>
+                    <Icon size={18} strokeWidth={1.9} aria-hidden="true" />
+                    <span>{label}</span>
+                    <ChevronRight size={15} className="mobile-menu-chevron" aria-hidden="true" />
+                  </button>
+                )
                     return (
                       <NavLink end key={path} to={path} className="mobile-menu-item">
                         <Icon size={18} strokeWidth={1.9} aria-hidden="true" />

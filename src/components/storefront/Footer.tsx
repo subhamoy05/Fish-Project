@@ -36,6 +36,7 @@ type FooterPopup = 'about' | 'process' | 'areas' | 'contact' | 'support'
 export interface FooterProps {
   compact?: boolean
   supportActionRef?: Ref<(trigger: HTMLButtonElement) => void>
+  aboutActionRef?: Ref<(trigger: HTMLButtonElement) => void>
   businessName?: string
   tagline?: string
   email?: string
@@ -266,6 +267,7 @@ function AreaList({ areas, loading, error, check }: {
 export function OceanFreshFooter({
   compact = false,
   supportActionRef,
+  aboutActionRef,
   businessName = 'RojFresh',
   tagline = 'Order Today. Fresh Tomorrow.',
   email,
@@ -349,6 +351,7 @@ export function OceanFreshFooter({
     setPopup(next)
   }
   useImperativeHandle(supportActionRef, () => button => openPopup(button, 'support'))
+  useImperativeHandle(aboutActionRef, () => button => openPopup(button, 'about'))
   const leaveAbout = (next: FooterPopup) => {
     afterAbout.current = next
     if (next === 'contact') setContactContext({ subject: '', order: '' })
