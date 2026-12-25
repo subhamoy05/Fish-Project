@@ -17,8 +17,13 @@ const GREETINGS = [
 const GREETING_DURATION_MS = 420
 const EXIT_DURATION_MS = 550
 const MAX_WAIT_FALLBACK_MS = 8000
+const SESSION_KEY = 'rojfresh-splash-seen'
 
-type Phase = 'greetings' | 'exiting' | 'done'
+// Survives React StrictMode double-mount on the same page load,
+// resets automatically on a brand-new browser tab/window.
+let splashAllowedThisLoad: boolean | null = null
+
+type Phase = 'idle' | 'greetings' | 'exiting' | 'done'
 
 interface Bubble {
   x: number
@@ -42,7 +47,7 @@ interface Droplet {
 }
 
 export function RojFreshSplash() {
-  const [phase, setPhase] = useState<Phase>('greetings')
+  const [phase, setPhase] = useState<Phase>('idle')
   const [greetingIndex, setGreetingIndex] = useState(0)
   const [isPageReady, setIsPageReady] = useState(false)
   const [reducedMotion, setReducedMotion] = useState(false)
@@ -50,13 +55,38 @@ export function RojFreshSplash() {
   const overlayRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
 
-  // Track reduced motion preference
+  // Decide whether to show splash:
+  // - First open in this browser session: show
+  // - Browser closed & reopened (new session): show
+  // - Refresh (F5 / Ctrl+R), other pages, back/forward: do NOT show
   useEffect(() => {
     const mq = window.matchMedia('(prefers-reduced-motion: reduce)')
     setReducedMotion(mq.matches)
-    if (mq.matches) {
-      setPhase('done')
+
+    let shouldShow = false
+    if (splashAllowedThisLoad !== null) {
+      shouldShow = splashAllowedThisLoad && !mq.matches
+    } else {
+      try {
+        const seen = sessionStorage.getItem(SESSION_KEY)
+        const navEntry = performance.getEntriesByType('navigation')[0] as
+          | PerformanceNavigationTiming
+          | undefined
+        const isReloadOrHistory =
+          navEntry?.type === 'reload' || navEntry?.type === 'back_forward'
+
+        if (!seen && !isReloadOrHistory && !mq.matches) {
+          shouldShow = true
+          sessionStorage.setItem(SESSION_KEY, '1')
+        }
+      } catch {
+        shouldShow = false
+      }
+      splashAllowedThisLoad = shouldShow
     }
+
+    setPhase(shouldShow ? 'greetings' : 'done')
+
     const onChange = (e: MediaQueryListEvent) => setReducedMotion(e.matches)
     mq.addEventListener('change', onChange)
     return () => mq.removeEventListener('change', onChange)
@@ -251,7 +281,7 @@ export function RojFreshSplash() {
     }
   }, [phase, reducedMotion])
 
-  if (phase === 'done') return null
+  if (phase === 'idle' || phase === 'done') return null
 
   const isExiting = phase === 'exiting'
 
