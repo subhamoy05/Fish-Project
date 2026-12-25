@@ -8,6 +8,7 @@ import '@fontsource/noto-sans-devanagari/devanagari-600.css'
 import '@fontsource/noto-sans-devanagari/devanagari-700.css'
 import '@/styles/globals.css'
 import '@/styles/loading.css'
+import { RojFreshSplash } from '@/components/loading/RojFreshSplash'
 import { homeTitle, homeDescription, isPreview, JsonLd, siteUrl } from '@/lib/seo'
 
 const origin = siteUrl()
@@ -50,6 +51,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         <script dangerouslySetInnerHTML={{ __html: `(function(){try{var p=localStorage.getItem('rojfresh-appearance');var d=p==='dark';document.documentElement.dataset.appearance=d?'dark':'light';var m=document.querySelector('meta[name="theme-color"]');if(m)m.content=d?'#081D29':'#F5FAFC'}catch(e){}})();` }} />
       </head>
       <body className="antialiased">
+        <RojFreshSplash />
         {origin && !isPreview() && <JsonLd data={[
           { '@context': 'https://schema.org', '@type': 'Organization', name: BRAND.name, url: origin, logo: new URL('/logo.svg', origin).href },
           { '@context': 'https://schema.org', '@type': 'WebSite', name: BRAND.name, url: origin },
