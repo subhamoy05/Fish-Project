@@ -1,7 +1,7 @@
 'use client'
-import { Text as LocalizedText } from '@/lib/i18n'
+import { Text as LocalizedText, useLanguage } from '@/lib/i18n'
 
-import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import {
@@ -11,8 +11,8 @@ import {
   Eye,
   EyeOff,
   Mail,
+  LockKeyhole,
   RefreshCw,
-  ShieldCheck,
   Sparkles,
   UserRound,
   X,
@@ -24,6 +24,23 @@ import { formatIndianPhone10, sanitizeRedirectPath } from '@/lib/auth-utils'
 import { timedFetch } from '@/lib/timed-fetch'
 
 type AuthStep = 'entry' | 'forgot' | 'complete_profile' | 'success'
+
+function authErrorMessage(error: unknown, fallback: string) {
+  const code = typeof error === 'object' && error !== null && 'code' in error ? String(error.code) : ''
+  const message = error instanceof Error ? error.message : ''
+  const validation = [
+    'Please enter your full name.',
+    'Enter a valid 10-digit Indian mobile number starting with 6-9.',
+    'Please accept the Terms of Service and Privacy Policy.',
+    'Your session expired. Please sign in again.',
+    'Please sign in first.',
+  ]
+  if (validation.includes(message)) return message
+  if (code === 'invalid_credentials') return 'Email or password is incorrect. Please try again.'
+  if (code === 'email_not_confirmed') return 'Please verify your email before signing in.'
+  if (code === 'over_request_rate_limit' || code === 'over_email_send_rate_limit') return 'Too many attempts. Please try again later.'
+  return fallback
+}
 
 export interface LoginModalProps {
   open: boolean
@@ -47,7 +64,9 @@ export function LoginModal({
   const router = useRouter()
   const searchParams = useSearchParams()
   const reducedMotion = useReducedMotion()
-  const dialogRef = useRef<HTMLDivElement>(null)
+  const { t } = useLanguage()
+  const dialogRef = useRef<HTMLDialogElement>(null)
+  const backdropDown = useRef(false)
 
   const candidate = sanitizeRedirectPath(nextPath || searchParams.get('next'), '/')
   const safeNext = /^\/(checkout|shop|account|cart|orders|order\/[\w-]+|product\/[\w-]+|admin\/[\w-]+|delivery\/dashboard|super-admin\/dashboard|workspaces)?([?#].*)?$/.test(candidate)
@@ -91,29 +110,34 @@ export function LoginModal({
     return () => clearTimeout(timer)
   }, [open, initialMode, initialStep, initialError])
 
-  // Prevent background scrolling while modal is open
+  // Native modal dialogs provide focus containment and an inert background.
+  function handleClose() {
+    setPassword('')
+    setShowPassword(false)
+    onClose()
+  }
   useEffect(() => {
     if (!open) return
-    const previousOverflow = document.body.style.overflow
+    const dialog = dialogRef.current
+    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    const overflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
+    dialog?.showModal()
+    dialog?.querySelector<HTMLElement>('#rf-login-title')?.focus({ preventScroll: true })
     return () => {
-      document.body.style.overflow = previousOverflow
+      dialog?.close()
+      document.body.style.overflow = overflow
+      previous?.focus({ preventScroll: true })
     }
   }, [open])
-
-  // Close on Escape key
-  const handleClose = useEffectEvent(() => onClose())
-  useEffect(() => {
-    if (!open) return
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault()
-        handleClose()
-      }
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [open])
+  function switchMode(mode: 'signin' | 'signup') {
+    setEmailMode(mode)
+    setPassword('')
+    setShowPassword(false)
+    setError('')
+    setNotice('')
+    setEmailVerificationPending(false)
+  }
 
   // If opened directly for profile completion, load existing profile values
   useEffect(() => {
@@ -187,6 +211,8 @@ export function LoginModal({
     }
 
     setStep('success')
+    setPassword('')
+    setShowPassword(false)
     setNotice('Welcome back! You are now signed in.')
     await onAuthenticated?.()
 
@@ -216,7 +242,7 @@ export function LoginModal({
       })
       if (oauthErr) throw oauthErr
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Google sign-in failed.')
+      setError(authErrorMessage(err, 'Google sign-in failed. Please try again.'))
       setGoogleBusy(false)
       setBusy(false)
     }
@@ -295,7 +321,7 @@ export function LoginModal({
         }
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Authentication failed.')
+      setError(authErrorMessage(err, 'Authentication failed. Please check your details and try again.'))
     } finally {
       setBusy(false)
     }
@@ -314,7 +340,7 @@ export function LoginModal({
       if (resendErr) throw resendErr
       setNotice('Verification email resent! Please check your inbox and spam folder.')
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not resend verification email.')
+      setError(authErrorMessage(err, 'Could not resend verification email. Please try again.'))
     } finally {
       setBusy(false)
     }
@@ -365,7 +391,7 @@ export function LoginModal({
       const { data: pub } = supabase.storage.from('customer-avatars').getPublicUrl(path)
       setAvatarUrl(pub.publicUrl)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Avatar upload failed.')
+      setError(authErrorMessage(err, 'Avatar upload failed. Please try again.'))
     } finally {
       setAvatarUploading(false)
     }
@@ -426,7 +452,7 @@ export function LoginModal({
         onClose()
       }, 650)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not complete profile.')
+      setError(authErrorMessage(err, 'Could not complete your profile. Please try again.'))
     } finally {
       setBusy(false)
     }
@@ -437,91 +463,51 @@ export function LoginModal({
   return (
     <AnimatePresence>
       {open && (
-        <div
+        <dialog
           className="rf-login-backdrop-root"
-          role="dialog"
-          aria-modal="true"
+          onCancel={e => { e.preventDefault(); handleClose() }}
+          onPointerDown={e => { backdropDown.current = e.target === e.currentTarget }}
+          onPointerUp={e => {
+            if (backdropDown.current && e.target === e.currentTarget) handleClose()
+            backdropDown.current = false
+          }}
           aria-labelledby="rf-login-title"
           ref={dialogRef}
         >
-          {/* Darkened overlay */}
-          <motion.div
-            className="rf-login-overlay"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={reducedMotion ? { duration: 0 } : { duration: 0.2 }}
-            onClick={onClose}
-            aria-hidden="true"
-          />
-
           {/* Centered white modal card */}
           <motion.div
             className="rf-login-card"
-            initial={reducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.95, y: 12 }}
+            data-mode={step === 'entry' ? emailMode : step}
+            initial={reducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.98, y: 6 }}
             animate={reducedMotion ? { opacity: 1 } : { opacity: 1, scale: 1, y: 0 }}
-            exit={reducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: 8 }}
+            exit={reducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.98, y: 6 }}
             transition={transition}
             onClick={e => e.stopPropagation()}
           >
-            {/* Top controls row (Back / Close) */}
-            <div className="rf-login-topbar">
-              {step === 'forgot' ? (
-                <button
-                  type="button"
-                  className="rf-login-icon-btn"
-                  aria-label="Back to sign in"
-                  onClick={() => {
-                    setStep('entry')
-                    setError('')
-                    setNotice('')
-                  }}
-                >
-                  <ArrowLeft size={20} />
-                </button>
-              ) : (
-                <span style={{ width: 36 }} aria-hidden="true" />
-              )}
-
-              <button
-                type="button"
-                className="rf-login-icon-btn"
-                aria-label="Close login modal"
-                onClick={onClose}
-              >
-                <X size={20} />
-              </button>
-            </div>
-
-            {/* Brand header */}
-            <div className="rf-login-brand">
-              <div className="rf-login-logo-badge">
-                <svg role="img" aria-label="RojFresh" style={{display: "block", width: 160, height: 33, opacity: 1, visibility: "visible"}} viewBox="0 0 258 52"><g transform="translate(0 3.904761904761905) scale(0.09523809523809523)" fillRule="evenodd"><path fill="#08377F" d="M1 2L246 2L269 6L287 12L316 28L336 45L336 47L347 58L359 76L363 86L366 89L375 113L381 146L381 173L377 199L364 235L362 236L355 251L345 263L345 265L341 268L341 270L323 288L321 288L309 299L289 310L288 312L266 321L266 323L326 384L326 386L345 404L345 406L373 433L373 435L397 458L400 463L247 463L244 458L236 451L236 449L229 443L229 441L215 427L215 425L200 410L200 408L185 393L185 391L178 385L172 376L165 370L159 361L152 355L152 353L150 353L148 357L112 461L1 461L10 434L31 394L45 374L48 372L48 370L53 366L53 364L76 341L78 341L82 336L104 321L127 310L155 302L194 298L221 293L238 287L260 275L281 257L281 255L288 249L298 234L309 209L314 180L311 153L302 133L286 116L266 105L246 100L87 100L87 230L64 262L38 309L38 312L32 322L18 357L1 413L1 2Z"/><path fill="#009FF3" d="M453 0L672 0L672 3L661 29L657 43L649 59L643 68L639 71L639 73L629 83L613 94L597 100L583 102L462 103L452 106L437 114L425 125L425 127L417 136L411 149L407 166L613 165L614 167L584 233L576 242L576 244L566 254L557 260L536 267L439 267L402 389L394 421L391 429L389 429L374 413L374 411L350 387L350 385L338 374L338 372L326 361L326 359L312 346L312 344L296 328L296 326L325 308L336 297L338 297L359 274L379 241L392 204L397 172L397 151L392 119L378 84L376 83L367 66L357 55L356 50L371 32L373 32L379 25L391 17L419 5L453 0ZM1 1L236 2L1 1ZM0 3L1 406L0 3ZM87 100L88 230L86 231L87 100ZM264 157L270 158L257 163L206 190L182 206L171 216L165 219L160 225L158 225L152 232L150 232L105 279L105 281L92 295L92 297L77 315L75 320L66 330L57 345L54 346L66 313L89 267L115 230L137 208L139 208L142 204L164 189L193 175L219 166L264 157ZM336 274L337 275L327 284L336 274ZM266 321L273 329L266 323L266 321ZM283 340L291 348L283 340ZM63 353L64 354L56 361L63 353ZM305 363L314 372L305 363ZM326 385L335 394L326 385ZM345 405L356 416L345 405ZM397 459L401 462L401 464L383 464L400 463L397 459ZM20 461L112 462L20 461ZM248 463L264 464L248 463Z"/></g><g fontFamily="Arial,Helvetica,sans-serif" fontWeight="700" fontSize="42" letterSpacing="-2.5"><text x="72" y="41" fill="#082F63">Roj<tspan fill="#008FE5">Fresh</tspan></text></g></svg>
+            <aside className="rf-auth-art" aria-hidden="true">
+              <StoreImage className="rf-auth-logo" src="/rojfresh.svg" alt="" width={160} height={33} />
+              <div className="rf-auth-tagline">
+                <strong>Freshness</strong>
+                <em>delivered daily.</em>
               </div>
-              <h2 id="rf-login-title">
-                {step === 'success'
-                  ? 'You’re signed in!'
-                  : step === 'forgot'
-                  ? 'Reset your password'
-                  : step === 'complete_profile'
-                  ? 'Complete your profile'
-                  : emailMode === 'signup'
-                  ? 'Create your account'
-                  : 'Freshness delivered daily'}
-              </h2>
-              <p className="rf-login-subtitle">
-                {step === 'success'
-                  ? 'Returning you to RojFresh...'
-                  : step === 'forgot'
-                  ? 'Enter your email and we’ll send a secure reset link'
-                  : step === 'complete_profile'
-                  ? 'Add your contact details for smooth morning delivery'
-                  : emailMode === 'signup'
-                  ? 'Join RojFresh for fresh morning catch'
-                  : 'Log in or Sign up'}
-              </p>
-            </div>
-
+            </aside>
+            <button type="button" className="rf-auth-close" aria-label="Close login modal" onClick={handleClose}>
+              <X size={20} />
+            </button>
+            <div className="rf-auth-content">
+              <header className="rf-auth-heading">
+                <h2 id="rf-login-title" tabIndex={-1}>{t(step === 'success' ? 'Signed in successfully'
+                  : step === 'forgot' ? 'Reset your password'
+                  : step === 'complete_profile' ? 'Complete your profile'
+                  : emailMode === 'signup' ? 'Create your account' : 'Welcome back')}</h2>
+                {step === 'entry' && <p>{t(emailMode === 'signin' ? 'New to RojFresh?' : 'Already have an account?')}{' '}
+                  <button type="button" className="rf-login-text-btn" onClick={() => switchMode(emailMode === 'signin' ? 'signup' : 'signin')}>
+                    {t(emailMode === 'signin' ? 'Create an account' : 'Sign in')}
+                  </button>
+                </p>}
+                {step === 'forgot' && <p>{t('Enter your email to receive a secure reset link.')}</p>}
+                {step === 'complete_profile' && <p>Add your contact details for delivery.</p>}
+              </header>
             {/* Alerts */}
             {error && (
               <div className="rf-login-alert rf-login-alert-error" role="alert">
@@ -586,41 +572,11 @@ export function LoginModal({
                         d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"
                       />
                     </svg>
-                    <span>{googleBusy ? 'Connecting to Google...' : 'Continue with Google'}</span>
+                    <span>{googleBusy ? 'Connecting to Google...' : t('Continue with Google')}</span>
                   </button>
 
                   <div className="rf-login-divider">
-                    <span>or continue with email</span>
-                  </div>
-
-                  {/* Segmented toggle */}
-                  <div className="rf-login-tabs" role="tablist" aria-label="Authentication mode">
-                    <button
-                      type="button"
-                      role="tab"
-                      aria-selected={emailMode === 'signin'}
-                      className={emailMode === 'signin' ? 'active' : ''}
-                      onClick={() => {
-                        setEmailMode('signin')
-                        setError('')
-                        setNotice('')
-                      }}
-                    >
-                      {<LocalizedText>{"Sign In"}</LocalizedText>}
-                    </button>
-                    <button
-                      type="button"
-                      role="tab"
-                      aria-selected={emailMode === 'signup'}
-                      className={emailMode === 'signup' ? 'active' : ''}
-                      onClick={() => {
-                        setEmailMode('signup')
-                        setError('')
-                        setNotice('')
-                      }}
-                    >
-                      {<LocalizedText>{"Register"}</LocalizedText>}
-                    </button>
+                    <span>{t('or continue with email')}</span>
                   </div>
 
                   <form className="rf-login-form" onSubmit={handleEmailSubmit}>
@@ -656,20 +612,25 @@ export function LoginModal({
 
                     <label className="rf-login-field">
                       <span>{<LocalizedText>{"Email Address"}</LocalizedText>}</span>
+                      <div className="rf-auth-input-wrap"><Mail size={18} aria-hidden="true" />
                       <input
                         required
                         type="email"
+                        inputMode="email"
                         autoComplete="email"
                         placeholder="you@example.com"
                         value={email}
                         onChange={e => setEmail(e.target.value)}
-                      />
+                      /></div>
                     </label>
 
-                    <label className="rf-login-field">
-                      <span>{<LocalizedText>{"Password"}</LocalizedText>}</span>
-                      <div className="rf-login-password-wrap">
+                    <div className="rf-login-field">
+                      <div className="rf-auth-label-row"><label htmlFor="rf-auth-password">{<LocalizedText>{"Password"}</LocalizedText>}</label>
+                        {emailMode === 'signin' && <button type="button" className="rf-login-text-btn" onClick={() => { setStep('forgot'); setPassword(''); setError(''); setNotice('') }}>{<LocalizedText>{"Forgot password?"}</LocalizedText>}</button>}
+                      </div>
+                      <div className="rf-login-password-wrap"><LockKeyhole size={18} aria-hidden="true" />
                         <input
+                          id="rf-auth-password"
                           required
                           type={showPassword ? 'text' : 'password'}
                           minLength={6}
@@ -687,7 +648,7 @@ export function LoginModal({
                           {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                         </button>
                       </div>
-                    </label>
+                    </div>
 
                     {emailMode === 'signup' && (
                       <label className="rf-login-check">
@@ -710,27 +671,11 @@ export function LoginModal({
                       </label>
                     )}
 
-                    {emailMode === 'signin' && (
-                      <div className="rf-login-forgot-row">
-                        <button
-                          type="button"
-                          className="rf-login-text-btn"
-                          onClick={() => {
-                            setStep('forgot')
-                            setError('')
-                            setNotice('')
-                          }}
-                        >
-                          {<LocalizedText>{"Forgot password?"}</LocalizedText>}
-                        </button>
-                      </div>
-                    )}
-
                     <button type="submit" className="rf-login-submit-btn" disabled={busy}>
                       {busy ? (
                         <ButtonLoader />
                       ) : emailMode === 'signin' ? (
-                        'Sign In'
+                        'Sign in'
                       ) : (
                         'Create Account'
                       )}
@@ -748,7 +693,7 @@ export function LoginModal({
                     )}
                   </form>
 
-                  <p className="rf-login-footer-note">
+                  {emailMode === 'signin' && <p className="rf-login-footer-note">
                     By continuing, you agree to our{' '}
                     <a href="/policies/terms" target="_blank" rel="noopener noreferrer">
                       Terms of service
@@ -757,10 +702,7 @@ export function LoginModal({
                     <a href="/policies/privacy" target="_blank" rel="noopener noreferrer">
                       Privacy policy
                     </a>
-                  </p>
-                  <p className="rf-login-security-note">
-                    <ShieldCheck size={14} /> {<LocalizedText>{"Secured by Supabase Auth"}</LocalizedText>}
-                  </p>
+                  </p>}
                 </motion.div>
               )}
 
@@ -905,8 +847,9 @@ export function LoginModal({
                 </motion.form>
               )}
             </AnimatePresence>
+            </div>
           </motion.div>
-        </div>
+        </dialog>
       )}
     </AnimatePresence>
   )

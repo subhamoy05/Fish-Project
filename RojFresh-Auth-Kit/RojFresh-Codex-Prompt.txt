@@ -1,0 +1,38 @@
+Work in my existing RojFresh project as a senior frontend engineer and UI/UX designer. Implement the customer authentication redesign now, using the attached RojFresh-Auth-Kit. Follow AGENTS.md and the existing project conventions. Keep my unrelated edits intact.
+
+1. Inspect first
+Find the existing authentication modal, all its entry points, underlying Supabase logic, Google OAuth callback, current form validation, theme, translations and the shared dialog primitive. Reuse the existing auth code, form state, routing, design tokens and icon library. Make the edits in the real project. Do not build a separate demo, add a second authentication system, or change the database, RLS, keys, roles or business logic.
+
+2. Visual references
+Read references/RojFresh-Desktop.jpg and references/RojFresh-Mobile.jpg. Match the popup inside the images. The pale blue area outside the card is a preview background. On the actual website, keep the current page visible behind a translucent navy backdrop with subtle blur. Use the existing RojFresh logo and the supplied assets/river.webp. Copy the asset into the appropriate project public/assets directory. Use local DM Sans regular and bold for the UI and Lora bold italic for the tagline. Font files and licenses are included. Reuse existing fonts if already available. Never render a screenshot as the form.
+
+3. Real popup behavior
+Open one centered modal above the current page from every existing customer login trigger, including checkout. Keep the current route, scroll position, selected address, cart and intended return action. Switch sign-in, registration and forgot-password views inside the same dialog. Preserve required OAuth redirects, email links and password recovery callbacks. Use the current modal primitive or an accessible native dialog with a portal. Trap focus, make the background inert, lock page scrolling, restore focus and scroll on close and clean up on unmount. Provide a working top-right X, Escape and backdrop dismissal. Close on backdrop only if the pointer starts and ends there. Clicking, typing, selecting or scrolling inside must never dismiss the popup. Prevent duplicate dialogs and double submissions.
+
+4. Desktop and wide tablets
+Use a white surface around 910px wide, capped by available viewport space, 26px rounded corners, clipped artwork, soft shadow and no heavy outline. Approximate height at normal desktop scale is 636px. Let content determine height. When at least 800px of usable dialog width is available, use a 43% left art panel and 57% right form panel.
+Left panel: light sky blue, centered real RojFresh logo about 160px wide near the top. Below it display “Freshness” in bold navy DM Sans around 43px, then “delivered daily.” in blue Lora bold italic around 37px with a small curved amber underline. Anchor the supplied fishing scene to the bottom, preserving its natural proportions and visible fisherman, net and boat. Extend the sky color above if needed.
+Right panel: about 60px horizontal padding and a 398px form width at full size. Align the heading, fields and actions. Use fluid spacing when narrower. Add a subtle circular close button with a 44px minimum tap area. Reserve enough room for translated headings.
+
+5. Form design and content
+- “Welcome back” in navy, 32–34px bold, followed by “New to RojFresh? Create an account”. Make the action a blue text button. Remove the redundant segmented tabs and provider branding footer.
+- Full-width, outlined “Continue with Google” button with the official multicolor G icon. Below it use thin dividers around “or continue with email”.
+- Visible “Email address” label, envelope icon and “you@example.com” placeholder. Use type=email, inputMode=email and autocomplete=email.
+- “Password” label with “Forgot password?” on the right. Use an outlined lock icon, “Enter your password” and an accessible eye toggle. Use autocomplete=current-password or new-password as appropriate.
+- Full-width royal-blue “Sign in” button, then compact centered legal copy with the existing working Terms of Service and Privacy Policy links.
+- Use 16px input text, 14–15px labels, 50–52px field/button height, 12px radius, fine #D1DAE5 borders, #0C2543 headings, #0966E7 primary button and visible keyboard focus. Reserve space for icons and password manager controls. Keep labels readable and avoid layout shifts.
+- Registration: “Create your account”, “Already have an account? Sign in”, existing required fields, real signup, validation and email verification states. Password reset: “Reset your password”, concise help, email field, “Send reset link” and “Back to sign in”. Preserve existing OTP or other supported steps. Keep the email when switching views where appropriate, clear passwords on switch or close and never log credentials.
+- Keep real loading, success, error and retry states for all providers. Preserve existing post-login behavior. Show actionable errors by their fields, announce updates accessibly and do not expose raw backend errors. Do not hardcode successful results.
+
+6. Phones, portrait tablets, landscape, keyboard and zoom
+Below the wide layout threshold use a centered single-column popup, maximum width about 440px, with 12–20px outer gutters. Keep rounded corners on all sides. Avoid converting it into a full-screen page or a bottom sheet.
+Use a full-width compact art banner above the form. Center the logo in clear sky, keep X visible with strong contrast and hide the desktop tagline. Target 150–190px banner height on typical phones. Use responsive cropping or a separate art-directed crop. Avoid stretching the image. Use 18–28px form padding and a 26–29px heading. Allow long labels, translated text and legal links to wrap naturally.
+Use a dynamic viewport height limit with 100dvh, safe-area insets and a fallback for older browsers. Provide one internal vertical scroll area, no horizontal overflow or nested scroll traps. Keep the close control reachable without covering form content. On short screens, landscape or when the keyboard opens, reduce or hide decorative artwork before reducing touch targets. Make every field, validation message and submit action reachable. Use the VisualViewport API only if needed, with proper cleanup. Never disable browser zoom. Avoid opening the mobile keyboard automatically. Support touch, mouse and keyboard.
+
+7. Theme, language and motion
+Inherit the website’s active light/dark theme immediately, including when the dialog is portaled. In dark mode use deep navy surfaces, readable text, subdued borders and accessible focus/hover colors. Respect the existing language selection, including Bengali where supported. Use the existing translation system. Use a subtle 180–240ms fade and scale from 0.98 to 1 on open, a short fade between views and reduced-motion support. Avoid decorative effects that compete with the artwork.
+
+8. Verify and finish
+Run available lint, type checks, tests and build. Check the popup at 320x568, 360x800, 390x844, 430x932, 768x1024, 820x1180, 1024x768, 1366x768, 1440x900, 1920x1080 and 844x390 landscape. Also check 200% zoom, the on-screen keyboard, light/dark mode, long text and slow or failed requests. Verify that every login trigger, close/reopen, Escape, focus return, scrolling, password visibility, signup, reset and return to checkout work. Use safe test accounts or mocks for automated tests. Do not send real customer emails or change production data. State what could not be tested.
+
+Compare desktop and mobile screenshots against the supplied references. Correct clipping, overlap, unexpected scrollbars and spacing issues before finishing. Return the changed file list, screenshots, test results and any remaining limitations. Implement the changes, do not stop at a plan.

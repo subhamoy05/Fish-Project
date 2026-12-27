@@ -8,6 +8,17 @@ export type Language = typeof languages[number]
 const labels = ['English', 'हिन्दी', 'বাংলা']
 const storageKey = 'rojfresh-language'
 const translations: Record<string, [string, string]> = {
+  'Welcome back': ['फिर से स्वागत है', 'আবার স্বাগতম'],
+  'New to RojFresh?': ['RojFresh पर नए हैं?', 'RojFresh-এ নতুন?'],
+  'Create your account': ['अपना खाता बनाएँ', 'আপনার অ্যাকাউন্ট তৈরি করুন'],
+  'Already have an account?': ['क्या आपका खाता है?', 'ইতিমধ্যে অ্যাকাউন্ট আছে?'],
+  'Sign in': ['साइन इन करें', 'সাইন ইন করুন'],
+  'Continue with Google': ['Google से जारी रखें', 'Google দিয়ে চালিয়ে যান'],
+  'or continue with email': ['या ईमेल से जारी रखें', 'অথবা ইমেইল দিয়ে চালিয়ে যান'],
+  'Enter your password': ['अपना पासवर्ड दर्ज करें', 'আপনার পাসওয়ার্ড লিখুন'],
+  'Reset your password': ['अपना पासवर्ड रीसेट करें', 'আপনার পাসওয়ার্ড রিসেট করুন'],
+  'Enter your email to receive a secure reset link.': ['सुरक्षित रीसेट लिंक पाने के लिए अपना ईमेल दर्ज करें।', 'রিসেট লিঙ্ক পেতে আপনার ইমেইল লিখুন।'],
+  'By continuing, you agree to our': ['जारी रखकर आप हमारी शर्तों से सहमत होते हैं', 'চালিয়ে গেলে আপনি আমাদের শর্তে সম্মত হচ্ছেন'],
   'Change Address': ['पता बदलें', 'ঠিকানা পরিবর্তন করুন'],
   'Search area, address or PIN': ['क्षेत्र, पता या पिन खोजें', 'এলাকা, ঠিকানা বা পিন খুঁজুন'],
   'Move map to adjust pin': ['पिन बदलने के लिए नक्शा खिसकाएँ', 'পিন বদলাতে ম্যাপ সরান'],
