@@ -18,6 +18,23 @@ process.on('exit',()=>server.kill())
     await page.addInitScript(()=>sessionStorage.setItem('rojfresh-splash-seen','1'))
     const errors=[]
     page.on('pageerror',e=>errors.push(e.message))
+    if (width === 390 || width === 1440) {
+      await page.goto('http://127.0.0.1:3287/', {waitUntil:'domcontentloaded'})
+      const headerAccount = page.locator('.account-trigger')
+      const mobileAccount = page.getByRole('navigation', {name:'Mobile navigation'}).getByRole('button', {name:'Account', exact:true})
+      for (const trigger of [headerAccount, mobileAccount]) {
+        if (!await trigger.isVisible()) continue
+        await trigger.hover()
+        if (await page.locator('#rojfresh-account-panel').count()) throw Error('Guest menu appeared on hover')
+        const before = page.url()
+        await trigger.click()
+        await page.locator('dialog.rf-login-backdrop-root[open]').waitFor()
+        if (page.url() !== before || await page.locator('#rojfresh-account-panel').count()) throw Error('Guest account did not open directly')
+        if (await page.locator('dialog.rf-login-backdrop-root[open]').count() !== 1) throw Error('Duplicate login dialogs')
+        await page.keyboard.press('Escape')
+        await page.locator('dialog.rf-login-backdrop-root[open]').waitFor({state:'hidden'})
+      }
+    }
     await page.goto('http://127.0.0.1:3287/?auth=login',{waitUntil:'domcontentloaded',timeout:90000})
     const dialog=page.locator('dialog.rf-login-backdrop-root')
     await dialog.waitFor({state:'visible',timeout:30000}).catch(async e=>{

@@ -129,6 +129,7 @@ export type CustomerNotificationRow = {
 }
 
 export type CustomerAccountData = {
+  roles?: string[]
   user: {
     id: string
     email: string
@@ -485,7 +486,7 @@ export function CustomerAccountDashboard({
           <div className="customer-actions">
             {menuLink('orders')}{menuLink('wishlist')}{menuLink('addresses')}{menuLink('coupons')}
           </div>
-          <h2>Account Settings</h2>
+          <h2 id="account-settings">Account Settings</h2>
           {menuLink('profile')}{menuLink('notifications')}{menuLink('reviews')}
           {menuLink('support')}{menuLink('privacy')}
         </nav>

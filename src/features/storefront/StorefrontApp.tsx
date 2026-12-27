@@ -20,7 +20,7 @@ import {
   type ResolvedArea,
 } from '@/features/delivery/components/DeliveryLocationModal'
 import * as Dialog from '@radix-ui/react-dialog'
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { useStorefrontData, type StorefrontProduct } from '@/features/products/hooks/useStorefrontData'
 import { supabaseBrowser } from '@/lib/supabase-browser'
 import type { HomepageBanner, WebsiteContentConfig } from '@/lib/platform-types'
@@ -91,6 +91,12 @@ const LocationSelectionModal = dynamic(() => import('@/components/map/LocationSe
 const Checkout = lazy(() => import('@/features/checkout/components/CheckoutView').then(module => ({ default: module.Checkout })))
 const Confirmation = lazy(() => import('@/features/checkout/components/CheckoutView').then(module => ({ default: module.Confirmation })))
 const CartCheckoutDrawer = lazy(() => import('@/features/checkout/components/CartCheckoutDrawer'))
+
+// Use the same signed-out snapshot for SSR and the first hydration render.
+// React reads the client snapshot after hydration, even with a cached session.
+const subscribeToHydration = () => () => {}
+const getClientHydration = () => true
+const getServerHydration = () => false
 
 type Add = (product: StorefrontProduct, grams: number, cut: string, qty: number) => void | Promise<boolean>
 type Commerce = {
@@ -1233,7 +1239,9 @@ export function App() {
   const [toast, setToast] = useState<{ message: string; id: number }>()
 
   // Customer Supabase Auth state
-  const [customerUser, setCustomerUser] = useState<{ id: string; email: string } | null>(null)
+  const hydrated = useSyncExternalStore(subscribeToHydration, getClientHydration, getServerHydration)
+  const [sessionUser, setCustomerUser] = useState<{ id: string; email: string } | null>(null)
+  const customerUser = hydrated ? sessionUser : null
   const [customerProfile, setCustomerProfile] = useState({ fullName: '', mobile: '' })
   const [customerAccountData, setCustomerAccountData] = useState<CustomerAccountData | null>(null)
 
@@ -1247,7 +1255,6 @@ export function App() {
   const [accountSheet, setAccountSheet] = useState(false)
   const accountTrigger = useRef<HTMLButtonElement>(null)
   const accountPanel = useRef<HTMLElement>(null)
-  const accountLeaving = useRef(false)
   const mergedForUserRef = useRef<string | null>(null)
   const linesRef = useRef(lines)
   const savedRef = useRef(saved)
@@ -1259,8 +1266,9 @@ export function App() {
   }, [saved])
 
   const pathname = usePathname()
-  const accountMenuOpen = accountMenuPath === pathname
-  const [authReady, setAuthReady] = useState(false)
+  const [sessionReady, setAuthReady] = useState(false)
+  const authReady = hydrated && sessionReady
+  const accountMenuOpen = authReady && !!customerUser && accountMenuPath === pathname
   const searchParams = useSearchParams()
 
   useEffect(() => {
@@ -1373,6 +1381,7 @@ export function App() {
       } = await supabase.auth.getSession()
       if (!session?.user) {
         setCustomerUser(null)
+        setAccountMenuPath(null)
         setCustomerAccountData(null)
         setCustomerOrders([])
         setCustomerNotifications([])
@@ -1803,11 +1812,17 @@ export function App() {
               openLoginModal('signin', '/account/wishlist')
             }}><Heart size={22} aria-hidden="true"/></Link>}
           <div className="market-account">
-            <button ref={accountTrigger} type="button" aria-expanded={accountMenuOpen} aria-controls={accountMenuOpen ? 'rojfresh-account-panel' : undefined}
+            <button ref={accountTrigger} type="button" disabled={!authReady}
+              aria-expanded={customerUser ? accountMenuOpen : undefined} aria-controls={accountMenuOpen ? 'rojfresh-account-panel' : undefined}
               aria-label={unreadNotifCount > 0 && customerUser ? `${t('Account')}, ${unreadNotifCount} unread notifications` : t('Account')} className="account-trigger"
               onClick={() => {
+                if (!customerUser) {
+                  setAccountMenuPath(null)
+                  setMega(false)
+                  openLoginModal('signin', pathname || '/')
+                  return
+                }
                 if (accountMenuOpen) { setAccountMenuPath(null); return }
-                accountLeaving.current = false
                 setAccountSheet(window.matchMedia('(max-width: 767px)').matches)
                 setAccountMenuPath(pathname)
                 setMega(false)
@@ -1819,18 +1834,17 @@ export function App() {
               </span>
               <span className="account-label"><small>{customerUser ? firstName : t('Hello, sign in')}</small>
                 <strong>{t(customerUser ? 'My Account' : 'Account')}</strong></span>
-              <ChevronDown className="account-chevron" size={14} aria-hidden="true" />
+              {customerUser && <ChevronDown className="account-chevron" size={14} aria-hidden="true" />}
             </button>
             {accountMenuOpen && (() => {
-              const content = customerUser ? (
+              const content = (
                 <nav className="account-user-options" aria-label={t('Account options')} onClick={() => setAccountMenuPath(null)}>
                   <Link to="/account">{t('My Account')}</Link>
                   <Link to="/account/profile">{t('My Profile')}</Link>
                   {(() => {
-                    const roles = Array.isArray((customerAccountData as { roles?: string[] } | null)?.roles)
-                      ? (customerAccountData as { roles?: string[] }).roles ?? []
-                      : []
-                    const hasWorkspaceSwitch = roles.some(r => r && r !== 'customer')
+                    const roles = customerAccountData?.user.id === customerUser?.id
+                      ? customerAccountData?.roles ?? [] : []
+                    const hasWorkspaceSwitch = roles.some(r => ['admin', 'super_admin', 'delivery_staff'].includes(r))
                     return hasWorkspaceSwitch ? <Link to="/workspaces">Switch Workspace</Link> : null
                   })()}
                   <Link to="/orders">{t('My Orders')} ({customerOrders.length})</Link>
@@ -1840,32 +1854,9 @@ export function App() {
                     {unreadNotifCount > 0 && <span className="account-notification-count">{unreadNotifCount}</span>}
                   </Link>
                   <Link to="/account/privacy">{t('Privacy & Data')}</Link>
+                  <Link to="/account#account-settings">{t('Account Settings')}</Link>
                   <button type="button" onClick={() => void handleCustomerLogout()}><LogOut size={16}/> {t('Logout')}</button>
                 </nav>
-              ) : (
-                <div className="account-auth-content">
-                  <div className="account-auth-heading">
-                    <span className="account-auth-icon"><UserRound size={23} strokeWidth={1.8} aria-hidden="true" /></span>
-                    <div><h2>{t('Welcome to RojFresh')}</h2><p>{t('Freshness starts here.')}</p></div>
-                  </div>
-                  <div className="account-auth-actions">
-                    <button type="button" className="account-signin" onClick={() => {
-                      accountLeaving.current = true
-                      setAccountMenuPath(null)
-                      openLoginModal('signin', pathname || '/')
-                    }}>
-                      <LogIn size={18} aria-hidden="true"/><span>{t('Sign In')}</span><ArrowRight className="account-action-arrow" size={17} aria-hidden="true"/>
-                    </button>
-                    <button type="button" className="account-create" onClick={() => {
-                      accountLeaving.current = true
-                      setAccountMenuPath(null)
-                      openLoginModal('signup', pathname || '/')
-                    }}>
-                      <UserPlus size={18} aria-hidden="true"/><span>{t('Create an account')}</span>
-                    </button>
-                  </div>
-                  <div className="account-security"><ShieldCheck size={15} aria-hidden="true"/>{t('Secure account access')}</div>
-                </div>
               )
               return accountSheet ? (
                 <Dialog.Root open onOpenChange={open => { if (!open) setAccountMenuPath(null) }}>
@@ -1874,7 +1865,7 @@ export function App() {
                     <Dialog.Content id="rojfresh-account-panel" className="account-sheet account-panel" aria-describedby={undefined}
                       onCloseAutoFocus={event => {
                         event.preventDefault()
-                        if (!accountLeaving.current) accountTrigger.current?.focus({ preventScroll: true })
+                        accountTrigger.current?.focus({ preventScroll: true })
                       }}>
                       <div className="account-sheet-handle" aria-hidden="true" />
                       <Dialog.Title className="account-sheet-title">{t('Account')}</Dialog.Title>
@@ -2189,7 +2180,7 @@ export function App() {
               <AppearanceSelector />
             </div>
             <div className="mobile-menu-auth">
-              {customerUser ? (
+              {!authReady ? null : customerUser ? (
                 <>
                   {[
                     ['/account', 'My Account'],
@@ -2328,7 +2319,13 @@ export function App() {
           cartCount={isAccount || pathname === '/cart' ? 0 : count}
           cartTotal={cartSubtotal}
           images={cartLines.slice(0,3).map(l=>(l.product as StorefrontProduct).imagePath).filter((src):src is string=>!!src)}
-          onNavigate={path => router.push(path)}
+          onNavigate={path => {
+            if (path === '/account') {
+              if (!authReady) return
+              if (!customerUser) { openLoginModal('signin', pathname || '/'); return }
+            }
+            router.push(path)
+          }}
           onOpenCart={() => setDrawer(true)}
           onOpenSearch={openSearch}
         />
