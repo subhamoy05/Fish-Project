@@ -399,7 +399,7 @@ export function AdminDashboard({ supabase, section, role, onLogout }: DashboardP
             <WebsiteContentSettingsPanel supabase={supabase} data={data} onSaved={load} notify={notify} />
           </>
         ) : section === 'reports' ? (
-          <ReportsPanel orders={data.orders} products={data.catalog.products} />
+          <ReportsPanel supabase={supabase} products={data.catalog.products} />
         ) : section === 'features' && isSuperAdmin ? (
           <FeatureControlsPanel
             supabase={supabase}

@@ -274,7 +274,7 @@ export default function CartCheckoutDrawer({
       if (!zone || !supportedPins(zone).includes(addr.pin)) return false
       if (!isValidCoordinates(addr.latitude, addr.longitude)) return false
       if (zone.coverage === 'localities' && !resolveApprovedLocality(
-        deliveryCtx.localities, zone.id, addr.confirmed_locality_key || addr.locality_id, addr.locality
+        deliveryCtx.localities, zone.id, addr.confirmed_locality_key || addr.locality_id, addr.locality, addr.pin
       )) return false
       return isPointInGeoJsonPolygon(addr.latitude!, addr.longitude!, zone.boundaryGeometry)
     },
@@ -327,7 +327,7 @@ export default function CartCheckoutDrawer({
   const selectedLocality = selectedAddress && effectiveZone ? resolveApprovedLocality(
     deliveryCtx.localities, effectiveZone.id,
     selectedAddress.confirmed_locality_key || selectedAddress.locality_id,
-    selectedAddress.locality,
+    selectedAddress.locality, selectedAddress.pin,
   ) : undefined
   const needsLocality = effectiveZone?.coverage === 'localities' && !selectedLocality
 

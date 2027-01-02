@@ -2,12 +2,9 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { PGlite } from '@electric-sql/pglite'
-import ts from 'typescript'
 
 test('dashboard dates use Kolkata midnight and validate custom ranges', async () => {
-  const source = readFileSync('src/lib/admin-dashboard.ts', 'utf8')
-  const js = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText
-  const { dashboardRange, validDashboardRange } = await import('data:text/javascript;base64,' + Buffer.from(js).toString('base64'))
+  const { dashboardRange, validDashboardRange } = await import('../src/lib/admin-dashboard.ts')
   const now = new Date('2026-12-31T20:00:00Z')
   assert.deepEqual(dashboardRange('Last 7 days', '', '', now), { start: '2026-12-26', end: '2027-01-01' })
   assert.deepEqual(dashboardRange('Yesterday', '', '', now), { start: '2026-12-31', end: '2026-12-31' })

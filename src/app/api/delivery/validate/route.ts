@@ -72,7 +72,10 @@ export async function POST(request: Request) {
     }
     const matches = matchingDeliveryZones(body.latitude, body.longitude!, zones)
     const zone = matches.find(z => z.id === body.zoneId) ?? (!body.zoneId && matches.length === 1 ? matches[0] : undefined)
-    const locality = zone ? resolveApprovedLocality(localities, zone.id, body.localityId, body.localityName) : undefined
+    if ((body.localityId != null && typeof body.localityId !== 'string') ||
+      (body.localityName != null && typeof body.localityName !== 'string'))
+      return NextResponse.json({ eligible:false, code:'INVALID_LOCALITY', error:'Invalid locality selection.' }, { status:400 })
+    const locality = zone ? resolveApprovedLocality(localities, zone.id, body.localityId, body.localityName, pin || (supportedPins(zone).length === 1 ? supportedPins(zone)[0] : undefined)) : undefined
     if (zone && pin && !supportedPins(zone).includes(pin)) {
       return NextResponse.json({ eligible: false, code: 'UNSUPPORTED_PIN', reason: 'This PIN is not approved for the selected delivery area.' }, { status: 400 })
     }
@@ -83,7 +86,7 @@ export async function POST(request: Request) {
       return NextResponse.json(
         {
           eligible: false,
-          code: matches.length ? 'DELIVERY_SELECTION_REQUIRED' : 'OUTSIDE_DELIVERY_AREA',
+          code: zone && body.localityId ? 'INVALID_LOCALITY' : matches.length ? 'DELIVERY_SELECTION_REQUIRED' : 'OUTSIDE_DELIVERY_AREA',
           reason: matches.length ? 'Select the matching delivery area and locality.' : 'Selected map pin is outside the approved delivery boundaries.',
         },
         { status: 200 }

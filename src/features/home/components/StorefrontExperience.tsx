@@ -1,3 +1,4 @@
+import { businessDate } from '@/business'
 import { Text as LocalizedText } from '@/lib/i18n'
 import { StoreImage } from '@/components/shared/StoreImage'
 import { DashboardSkeleton } from '@/components/loading'
@@ -349,7 +350,7 @@ export function OrderHistory({
   const [cancelTarget, setCancelTarget] = useState<CancelOrderModalOrder | null>(null)
   const [cancelledRefs, setCancelledRefs] = useState<Record<string, boolean>>({})
 
-  const todayIst = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date())
+  const todayIst = businessDate()
 
   const normalizedOrders = orders.map((o) =>
     cancelledRefs[o.reference] ? { ...o, status: 'cancelled' } : o

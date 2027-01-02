@@ -22,6 +22,7 @@ import { ButtonLoader, BusyLabel, UploadProgress } from '@/components/loading'
 import { supabaseBrowser } from '@/lib/supabase-browser'
 import { formatIndianPhone10, sanitizeRedirectPath } from '@/lib/auth-utils'
 import { timedFetch } from '@/lib/timed-fetch'
+import { clearGoogleLogin, rememberGoogleLogin } from '@/lib/oauth-intent'
 
 type AuthStep = 'entry' | 'forgot' | 'complete_profile' | 'success'
 
@@ -236,12 +237,14 @@ export function LoginModal({
     try {
       const returnPath = safeNext || '/'
       const redirectTo = `${window.location.origin}/auth/callback?next=${encodeURIComponent(returnPath)}`
+      rememberGoogleLogin(returnPath)
       const { error: oauthErr } = await supabase.auth.signInWithOAuth({
         provider: 'google',
         options: { redirectTo },
       })
       if (oauthErr) throw oauthErr
     } catch (err) {
+      clearGoogleLogin()
       setError(authErrorMessage(err, 'Google sign-in failed. Please try again.'))
       setGoogleBusy(false)
       setBusy(false)
@@ -360,6 +363,7 @@ export function LoginModal({
     setBusy(true)
     try {
       const redirectTo = `${window.location.origin}/auth/reset-password`
+      clearGoogleLogin()
       const { error: resetErr } = await supabase.auth.resetPasswordForEmail(cleanEmail, {
         redirectTo,
       })

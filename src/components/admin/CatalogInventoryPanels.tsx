@@ -316,13 +316,13 @@ export function InventoryPanel({
 
   const lowStockCount = products.filter(p => p.active && !p.archived && p.totalStockGrams < 2000).length
 
-  async function saveVariantStock(variantId: string, availableQuantityGrams: number, active: boolean) {
+  async function saveVariantStock(variantId: string, availableQuantityGrams: number, active: boolean, expectedStock: number) {
     setSavingId(variantId)
     setError('')
     try {
       await adminFetch(supabase, '/api/admin/inventory', {
         method: 'POST',
-        body: JSON.stringify({ variantId, availableQuantityGrams, active }),
+        body: JSON.stringify({ variantId, availableQuantityGrams, active, expectedStock }),
       })
       notify('Stock updated')
       await onSaved()
@@ -381,7 +381,7 @@ export function InventoryPanel({
               .filter(p => !p.archived)
               .map(product => (
                 <InventoryRow
-                  key={product.id}
+                  key={product.id + ':' + product.variants.map(v => v.availableQuantityGrams).join(',')}
                   product={product}
                   saving={savingId === product.id}
                   savingVariantId={savingId}
@@ -408,7 +408,7 @@ function InventoryRow({
   saving: boolean
   savingVariantId: string
   onSavePrice: (productId: string, sell: number, buy: number) => Promise<void>
-  onSaveVariant: (variantId: string, grams: number, active: boolean) => Promise<void>
+  onSaveVariant: (variantId: string, grams: number, active: boolean, expectedStock: number) => Promise<void>
 }) {
   const [sell, setSell] = useState((product.sellingPricePaise || 0) / 100)
   const [buy, setBuy] = useState((product.purchasePricePaise || 0) / 100)
@@ -460,7 +460,7 @@ function InventoryRow({
               type="button"
               className="btn secondary"
               disabled={savingVariantId === v.id}
-              onClick={() => void onSaveVariant(v.id, stockMap[v.id] ?? v.availableQuantityGrams, v.active)}
+              onClick={() => void onSaveVariant(v.id, stockMap[v.id] ?? v.availableQuantityGrams, v.active, v.availableQuantityGrams)}
             >
               Set
             </button>

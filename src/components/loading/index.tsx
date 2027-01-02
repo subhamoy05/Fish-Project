@@ -181,6 +181,18 @@ export function CategorySkeleton() {
     </div>
   )
 }
+export function CategoryPageSkeleton() {
+  const { t } = useLanguage()
+  return (
+    <div className="wrap category-page-skeleton" role="status" aria-label={t('Loading categories')} aria-busy="true">
+      <div aria-hidden="true">
+        <CategorySkeleton />
+        <div className="category-skeleton-tools"><i /><i /><i /></div>
+        <div className="catch-grid"><ProductSkeleton count={10} /></div>
+      </div>
+    </div>
+  )
+}
 export function DashboardSkeleton({ orders = false }: { orders?: boolean }) {
   const { t } = useLanguage()
   return (

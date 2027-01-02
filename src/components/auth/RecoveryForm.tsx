@@ -3,6 +3,7 @@ import { BusyLabel } from '@/components/loading'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { establishRecovery, recoveryUrl } from '@/lib/recovery'
 import { supabaseBrowser } from '@/lib/supabase-browser'
+import { clearGoogleLogin, googleCallbackForFallback } from '@/lib/oauth-intent'
 import { ArrowLeft, ArrowRight, Eye, EyeOff, Mail } from 'lucide-react'
 import Image from 'next/image'
 import Link from 'next/link'
@@ -13,6 +14,7 @@ type Stage = 'checking' | 'invalid' | 'request' | 'sent' | 'ready' | 'logout' | 
 
 export default function RecoveryForm() {
   const verification = useRef<ReturnType<typeof establishRecovery> | null>(null)
+  const oauthRedirecting = useRef(false)
   const request = useRef(false)
   const admin = useRef(false)
   const [login, setLogin] = useState('/?auth=login')
@@ -35,8 +37,15 @@ export default function RecoveryForm() {
 
   useEffect(() => {
     // Strict Mode can replay effects. Consume the one-time code just once.
+    if (oauthRedirecting.current) return
     if (!verification.current) {
       const url = new URL(location.href)
+      const callback = googleCallbackForFallback(url)
+      if (callback) {
+        oauthRedirecting.current = true
+        window.location.replace(callback)
+        return
+      }
       request.current = url.searchParams.has('request')
       admin.current = url.searchParams.get('admin') === '1'
       history.replaceState(history.state, '', recoveryUrl(admin.current))
@@ -89,6 +98,7 @@ export default function RecoveryForm() {
       if (stage === 'request' || stage === 'sent') {
         if (stage === 'sent' && Date.now() < resendAt) return
         const address = stage === 'sent' ? email : String(form.get('email')).trim()
+        clearGoogleLogin()
         const { error } = await client.auth.resetPasswordForEmail(address, {
           redirectTo: recoveryUrl(admin.current),
         })

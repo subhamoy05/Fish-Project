@@ -5,7 +5,7 @@ import { isPointInGeoJsonPolygon, isValidCoordinates } from '../../../lib/map-co
 import { isPostalPin, supportedPins } from '@/lib/address-resolution'
 import { resolveApprovedLocality } from '@/lib/approved-locality'
 import { NextResponse } from 'next/server'
-import { normalizeIndianMobile } from '../../../business'
+import { businessDate, normalizeIndianMobile } from '../../../business'
 import { defaultPaymentSettings } from '../../../lib/platform-defaults'
 import { loadCatalogDataset, loadDeliveryDataset } from '../../../lib/storefront-data'
 import { isMissingTableError, requireAuthUser, writeAuditLog } from '../../../lib/supabase-server'
@@ -202,25 +202,24 @@ export async function POST(request: Request) {
       { status: 400 },
     )
   }
-  const locality = resolveApprovedLocality(deliveryData.localities, area.id, body.localityId, body.localityName)
+  if ((body.localityId != null && typeof body.localityId !== 'string') ||
+      (body.localityName != null && typeof body.localityName !== 'string'))
+      return NextResponse.json({ eligible:false, code:'INVALID_LOCALITY', error:'Invalid locality selection.' }, { status:400 })
+  const locality = resolveApprovedLocality(deliveryData.localities, area.id, body.localityId, body.localityName, postalPin)
   if ((area.coverage === 'localities' || body.localityId) && !locality) {
     return NextResponse.json({ error: 'Select an approved locality for this PIN code.' }, { status: 400 })
   }
 
   const deliveryDate = String(body.deliveryDate ?? '').trim()
-  const { data: activeOrdersForDates, error: capacityError } = await auth.admin
-    .from('orders')
-    .select('service_area_id, delivery_date')
-    .gte('delivery_date', new Date().toISOString().slice(0, 10))
-    .neq('status', 'cancelled')
+  const { data: activeOrdersForDates, error: capacityError } = await auth.admin.rpc('upcoming_capacity')
 
   if (capacityError) return NextResponse.json({ error: 'Delivery dates unavailable.' }, { status: 503 })
   const bookedByDateAndZone = new Map<string, number>()
   const bookedByDateTotal = new Map<string, number>()
   for (const row of activeOrdersForDates ?? []) {
     const key = `${row.delivery_date}:${row.service_area_id}`
-    bookedByDateAndZone.set(key, (bookedByDateAndZone.get(key) ?? 0) + 1)
-    bookedByDateTotal.set(row.delivery_date, (bookedByDateTotal.get(row.delivery_date) ?? 0) + 1)
+    bookedByDateAndZone.set(key, (bookedByDateAndZone.get(key) ?? 0) + row.booked)
+    bookedByDateTotal.set(row.delivery_date, (bookedByDateTotal.get(row.delivery_date) ?? 0) + row.booked)
   }
 
   const availableDates = getAvailableDatesForArea(
@@ -438,7 +437,7 @@ export async function POST(request: Request) {
   const slotStart = (area.windowStart ?? deliveryData.operating.deliveryStart ?? '07:00').slice(0, 5)
   const slotEnd = (area.windowEnd ?? deliveryData.operating.deliveryEnd ?? '11:00').slice(0, 5)
   const deliveryWindow = `[${deliveryDate}T${slotStart}:00+05:30,${deliveryDate}T${slotEnd}:00+05:30]`
-  const reference = `TM-${new Date().toISOString().slice(2, 10).replaceAll('-', '')}-${Math.random()
+  const reference = `TM-${businessDate().slice(2).replaceAll('-', '')}-${Math.random()
     .toString(36)
     .slice(2, 7)
     .toUpperCase()}`

@@ -11,6 +11,7 @@ import DeliveryAlertPopup from '@/components/map/DeliveryAlertPopup'
 import { isPostalPin, supportedPins, type PostalAddress } from '@/lib/address-resolution'
 import { isValidCoordinates, matchingDeliveryZones } from '@/lib/map-config'
 import { normalizeIndianMobile } from '@/business'
+import { resolveApprovedLocality } from '@/lib/approved-locality'
 import { timedFetch } from '@/lib/timed-fetch'
 
 const CustomerLocationMap = dynamic(() => import('@/components/map/CustomerLocationMap'), {
@@ -62,7 +63,7 @@ function AddressPanel({ onClose, zones, localities, editingAddress: a, initialLo
   })
   const [preferredZoneId, setPreferredZoneId] = useState(a?.service_area_id || initialLocation?.zoneId || '')
   const [preferredLocalityId, setPreferredLocalityId] = useState(
-    String((a as Record<string, unknown> | null)?.confirmed_locality_key || initialLocation?.localityId || '')
+    String(a?.confirmed_locality_key || a?.locality_id || initialLocation?.localityId || '')
   )
   const [validation, setValidation] = useState<{ key: string; zoneId: string; localityId: string | null } | null>(null)
   const [locationError, setLocationError] = useState('')
@@ -93,12 +94,14 @@ function AddressPanel({ onClose, zones, localities, editingAddress: a, initialLo
     if (initialLocation?.pin && isPostalPin(initialLocation.pin) && initialLocation.zoneId === zone?.id && (!zonePins.length || zonePins.includes(initialLocation.pin))) return initialLocation.pin
     if (a?.pin && isPostalPin(a.pin) && (!zonePins.length || zonePins.includes(a.pin))) return a.pin
     return zonePins.length === 1 ? zonePins[0] : (postal?.pin || a?.pin || initialLocation?.pin || '')
-  }, [postal?.pin, initialLocation?.pin, initialLocation?.zoneId, a?.pin, zone?.id, zonePins])
+  }, [postal, initialLocation, a, zone, zonePins])
   const localityOptions = useMemo(
     () => allLocalities.filter(l => l.zoneId === zone?.id && l.active && !l.archived),
     [allLocalities, zone?.id]
   )
-  const resolvedLocality = localityOptions.find(l => l.id === preferredLocalityId) ?? (localityOptions.length === 1 ? localityOptions[0] : undefined)
+  const resolvedLocality = preferredLocalityId
+    ? resolveApprovedLocality(allLocalities, zone?.id ?? '', preferredLocalityId, a?.locality, resolvedPin)
+    : localityOptions.length === 1 ? localityOptions[0] : undefined
   const outside = Boolean(point && activeZones.length > 0 && !matches.length)
   const key = point && zone && isPostalPin(resolvedPin)
     ? JSON.stringify([point.lat, point.lng, zone.id, resolvedPin, resolvedLocality?.id ?? null])

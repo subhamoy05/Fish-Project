@@ -186,6 +186,7 @@ export default function LocationSelectionModal({ open, onClose, zones, localitie
             if (value) { setPostal(null); if (gps.status === 'loading') { gpsRequest.current++; setGps({ status: 'idle' }) } }
           }} onRecenterGps={locate} locating={gps.status === 'loading'} heightClassName="location-map-sized" />
         {gps.status === 'loading' && <p role="status" className="text-xs text-[var(--color-muted-ink)]">Detecting your location…</p>}
+        {gps.accuracy != null && <p className="text-xs">GPS accuracy ±{gps.accuracy} m</p>}
         {gps.message && <p role="status" className="location-notice"><AlertCircle size={15} />{gps.message}</p>}
         {matches.length > 1 && <label className="location-field">Delivery area
           <select value={zone?.id || ''} onChange={e => setPreferred(e.target.value)}>

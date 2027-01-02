@@ -32,18 +32,15 @@ export async function POST(request: Request) {
     const [catalog, delivery, capacity] = await Promise.all([
       loadCatalogDataset(admin, false, productId),
       loadDeliveryDataset(admin),
-      admin.from('orders').select('service_area_id,delivery_date', { count: 'exact' })
-        .gte('delivery_date', new Date().toISOString().slice(0, 10)).lte('delivery_date', date)
-        .neq('status', 'cancelled'),
+      admin.rpc('upcoming_capacity'),
     ])
     if (capacity.error) throw capacity.error
-    if (capacity.count !== capacity.data.length) throw new Error('Incomplete capacity data')
     const byZone = new Map<string, number>()
     const total = new Map<string, number>()
     for (const row of capacity.data) {
       const key = row.delivery_date + ':' + row.service_area_id
-      byZone.set(key, (byZone.get(key) ?? 0) + 1)
-      total.set(row.delivery_date, (total.get(row.delivery_date) ?? 0) + 1)
+      byZone.set(key, (byZone.get(key) ?? 0) + row.booked)
+      total.set(row.delivery_date, (total.get(row.delivery_date) ?? 0) + row.booked)
     }
     const zone = delivery.zones.find(z => z.id === zoneId)
     const locality = delivery.localities.find(l => l.zoneId === zoneId && l.id === localityId)

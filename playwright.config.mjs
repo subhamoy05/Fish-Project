@@ -10,6 +10,7 @@ if (isolated && !/^http:\/\/127\.0\.0\.1:\d+\/?$/.test(process.env.NEXT_PUBLIC_S
 }
 export default defineConfig({
   testDir: './e2e',
+  globalSetup: './e2e/provision-local.mjs',
   expect: { timeout: 15000 },
   workers: 1,
   retries: 0,

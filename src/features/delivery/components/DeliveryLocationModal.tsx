@@ -1,3 +1,4 @@
+import { businessClock } from '@/business'
 import { ChevronDown, MapPin } from 'lucide-react'
 import type {
   DeliveryCapacityOverrideRecord,
@@ -75,10 +76,10 @@ export function computeLiveSchedule(
   const end = resolved?.zone.windowEnd ?? ctx.operating.deliveryEnd
   const windowText = formatWindowLabel(start, end)
 
-  const istNow = new Date(now.getTime() + 330 * 60000)
+  const istNow = businessClock(now)
   const [ch, cm] = cutoff.split(':').map(Number)
   const boundary = new Date(istNow)
-  boundary.setUTCHours(ch || 22, cm || 0, 0, 0)
+  boundary.setUTCHours(Number.isFinite(ch) ? ch : 22, Number.isFinite(cm) ? cm : 0, 0, 0)
   const passed = istNow.getTime() >= boundary.getTime()
   if (passed) boundary.setUTCDate(boundary.getUTCDate() + 1)
   const remaining = Math.max(0, Math.ceil((boundary.getTime() - istNow.getTime()) / 1000))

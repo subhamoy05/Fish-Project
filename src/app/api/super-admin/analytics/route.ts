@@ -1,3 +1,4 @@
+import { businessDate } from '@/business'
 import { NextResponse } from 'next/server'
 import type { SupplierRecord } from '../../../../lib/platform-types'
 import {
@@ -23,7 +24,7 @@ export async function GET(request: Request) {
       .neq('status', 'cancelled'),
     auth.admin.from('products').select('id,sku,slug,name,category_id,active'),
     auth.admin.from('product_variants').select('product_id,grams,purchase_price_paise,available_quantity_grams,active'),
-    auth.admin.from('daily_prices').select('product_id,purchase_price_paise,selling_price_paise,effective_date').order('effective_date', { ascending: false }),
+    auth.admin.from('daily_prices').select('product_id,purchase_price_paise,selling_price_paise,effective_date').lte('effective_date', businessDate()).order('effective_date', { ascending: false }),
     auth.admin.from('audit_logs').select('id,action,entity,entity_id,metadata,created_at,actor_id').order('created_at', { ascending: false }).limit(100),
     auth.admin.from('profiles').select('id,status,created_at'),
   ])

@@ -14,6 +14,21 @@ function getRequestOrigin(request: Request): string {
 }
 
 export async function GET(request: Request) {
+  try {
+    return await handleCallback(request)
+  } catch {
+    // Provider or account lookups can fail after the OAuth redirect.
+    // Never expose the authorization code or grant access on failure.
+    try {
+      const origin = getRequestOrigin(request)
+      return NextResponse.redirect(new URL('/?auth=login&error=Account+unavailable.+Please+try+again.', origin))
+    } catch {
+      return new Response('Authentication is temporarily unavailable.', { status: 503 })
+    }
+  }
+}
+
+async function handleCallback(request: Request) {
   const requestUrl = new URL(request.url)
   let origin: string
   try { origin = getRequestOrigin(request) }
@@ -72,7 +87,8 @@ export async function GET(request: Request) {
       },
     })
 
-    const { data, error } = await supabase.auth.exchangeCodeForSession(code)
+    const flowId = requestUrl.searchParams.get('sb_flow_id')
+    const { data, error } = await supabase.auth.exchangeCodeForSession(code, flowId ? { flowId } : undefined)
     if (error) {
       return NextResponse.redirect(
         new URL(`/?auth=login&error=${encodeURIComponent(error.message)}&next=${encodeURIComponent(next)}`, origin)

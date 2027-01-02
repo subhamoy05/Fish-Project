@@ -1,3 +1,4 @@
+import { businessClock } from './business.ts'
 import { portionPaise, type Fee } from './lib/portion.ts'
 import { useEffect, useRef, useState } from 'react'
 import type { DeliverySnapshot } from './delivery'
@@ -31,8 +32,7 @@ export const deliveryFee = (amount: number, fee: number, freeAt = 999) => amount
 
 // India Standard Time uses a fixed UTC offset with no daylight saving.
 export function delivery(now: Date, cutoff: string) {
-  const offset = 330 * 60000
-  const local = new Date(+now + offset)
+  const local = businessClock(now)
   const [hour, minute] = cutoff.split(':').map(Number)
   const boundary = new Date(local)
   boundary.setUTCHours(hour, minute, 0, 0)

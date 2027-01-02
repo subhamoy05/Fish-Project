@@ -19,7 +19,10 @@ export async function GET() {
       headers: { 'Cache-Control': 'no-store' },
     })
   } catch (error) {
-    console.error('Storefront bootstrap failed', error)
+    const detail = error && typeof error === 'object' && 'message' in error
+      ? { message: String(error.message), code: 'code' in error ? String(error.code) : undefined }
+      : { message: 'Unexpected error' }
+    console.error('Storefront bootstrap failed', detail)
     return NextResponse.json(
       { error: 'Unable to load storefront data.' },
       { status: 500, headers: { 'Cache-Control': 'no-store' } }

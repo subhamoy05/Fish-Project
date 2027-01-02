@@ -82,7 +82,7 @@ test('disposable COD checkout, dispatch, proof, verification and completion', as
 
 test('signed-in customer account deep links on phone and desktop',async({browser})=>{
   if(!env.E2E_CUSTOMER_STATE) throw new Error('Disposable local customer browser state required')
-  const context=await browser.newContext({storageState:env.E2E_CUSTOMER_STATE,baseURL:'http://127.0.0.1:3139'})
+  const context=await browser.newContext({storageState:env.E2E_CUSTOMER_STATE.startsWith('{') ? JSON.parse(env.E2E_CUSTOMER_STATE) : env.E2E_CUSTOMER_STATE,baseURL:'http://127.0.0.1:3139'})
   try{
     const page=await context.newPage()
     for(const width of [360,1280]){

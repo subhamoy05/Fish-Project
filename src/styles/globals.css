@@ -4756,7 +4756,7 @@ html[data-appearance=dark] body:has(.storefront-route) .brand .brand-dark-logo {
   --appearance-selected: #f9fdff;
   --appearance-edge: #c1dce9;
   --appearance-muted: #42677b;
-  position: relative; isolation: isolate; display: grid; grid-template-columns: repeat(2, 44px);
+  position: relative; isolation: isolate; display: grid; grid-template-columns: repeat(3, 44px);
   padding: 2px; border: 1px solid var(--appearance-edge); border-radius: 999px;
   background: var(--appearance-track);
 }
@@ -5594,7 +5594,7 @@ html[data-appearance=dark] .storefront-route .desktop-header-slot .compact-locat
   --appearance-selected: #e4f5dc;
   --appearance-edge: #dce8eb;
   --appearance-muted: #466880;
-  grid-template-columns: repeat(2, 32px);
+  grid-template-columns: repeat(3, 32px);
   padding: 2px;
   box-shadow: 0 1px 5px #173c5015;
 }
@@ -5621,7 +5621,7 @@ html[data-appearance=dark] .storefront-route .appearance-track {
 html[data-appearance=dark] .storefront-route .appearance-track .appearance-dark[aria-checked=true] { color: #b9e6ff; }
 .storefront-route .appearance-track[data-active=dark] .appearance-indicator { transform: translateX(32px); }
 @media (pointer: coarse) {
-  .storefront-route .appearance-track { grid-template-columns: repeat(2, 44px); }
+  .storefront-route .appearance-track { grid-template-columns: repeat(3, 44px); }
   .storefront-route .appearance-track .appearance-option { width: 44px; height: 40px; }
   .storefront-route .appearance-track .appearance-indicator { width: 44px; }
   .storefront-route .appearance-track[data-active=dark] .appearance-indicator { transform: translateX(44px); }
@@ -6197,7 +6197,7 @@ html[data-appearance=dark] .drawer[data-variant=navigation] .mobile-menu-signup 
 
 .drawer[data-variant=navigation] .mobile-menu-appearance .appearance-track {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 2px;
   padding: 3px;
   border: 1px solid var(--menu-line);
@@ -6284,7 +6284,7 @@ html[data-appearance=dark] .drawer[data-variant=navigation] .mobile-menu-appeara
 /* Keep the indicator and both icon buttons on the same grid. */
 .storefront-route .appearance-track {
   --toggle-size: 38px;
-  grid-template-columns: repeat(2, var(--toggle-size));
+  grid-template-columns: repeat(3, var(--toggle-size));
 }
 .storefront-route .appearance-track .appearance-option {
   width: var(--toggle-size);
@@ -6297,6 +6297,10 @@ html[data-appearance=dark] .drawer[data-variant=navigation] .mobile-menu-appeara
 @media (pointer: coarse) {
   .storefront-route .appearance-track { --toggle-size: 44px; }
   .storefront-route .appearance-track .appearance-option { height: 40px; }
+}
+
+.storefront-route .appearance-track[data-active=system] .appearance-indicator {
+  transform: translateX(calc(2 * var(--toggle-size)));
 }
 
 .erasure-zone { display:grid; gap:14px; padding:20px; border:1px solid #dca9a9; border-radius:16px; background:var(--surface, transparent); }

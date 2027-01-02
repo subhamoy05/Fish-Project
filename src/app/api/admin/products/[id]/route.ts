@@ -1,3 +1,5 @@
+import { businessDate } from '@/business'
+import { variantBatch, wholeAmount } from '@/lib/variant-batch'
 import { NextResponse } from 'next/server'
 import type { ProductMetadataOverride } from '../../../../../lib/platform-types'
 import {
@@ -15,6 +17,12 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
 
   const { id } = await context.params
   const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
+
+  if (!body || (body.sellingPricePaise !== undefined && !wholeAmount(body.sellingPricePaise, 1)) ||
+      (body.purchasePricePaise !== undefined && !wholeAmount(body.purchasePricePaise)))
+    return NextResponse.json({ error: 'Invalid product price.' }, { status: 400 })
+  const batch = variantBatch(body.variants === undefined ? [] : body.variants)
+  if (!batch) return NextResponse.json({ error: 'Invalid variant weight, price or stock.' }, { status: 400 })
 
   const { data: existing, error: fetchErr } = await auth.admin
     .from('products')
@@ -102,9 +110,9 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
   metaMap[id] = nextMeta
   await writeBusinessSetting(auth.admin, 'product_metadata', metaMap, auth.user.id)
 
-  const today = new Date().toISOString().slice(0, 10)
+  const today = businessDate()
   if (typeof body.sellingPricePaise === 'number' || typeof body.purchasePricePaise === 'number') {
-    const { data: latestPrice } = await auth.admin
+    const { data: latestPrice, error: priceReadError } = await auth.admin
       .from('daily_prices')
       .select('purchase_price_paise, selling_price_paise')
       .eq('product_id', id)
@@ -122,7 +130,8 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
         ? Math.max(0, Math.round(body.purchasePricePaise))
         : latestPrice?.purchase_price_paise ?? 0
 
-    await auth.admin.from('daily_prices').upsert(
+    if (priceReadError || !sellingPricePaise) return NextResponse.json({ error: 'Check current selling price.' }, { status: 400 })
+    const { error: priceError } = await auth.admin.from('daily_prices').upsert(
       {
         product_id: id,
         effective_date: today,
@@ -132,46 +141,12 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
       },
       { onConflict: 'product_id,effective_date' }
     )
+    if (priceError) return NextResponse.json({ error: 'Price could not be saved.' }, { status: 400 })
   }
 
-  if (Array.isArray(body.variants)) {
-    const incomingVariants = body.variants as Array<{
-      id?: string
-      grams: number
-      purchasePricePaise?: number
-      sellingPricePaise?: number
-      availableQuantityGrams: number
-      active: boolean
-    }>
-    for (const v of incomingVariants) {
-      if (!Number.isInteger(v.grams) || v.grams <= 0) continue
-      const { data: upserted } = await auth.admin
-        .from('product_variants')
-        .upsert(
-          {
-            product_id: id,
-            grams: v.grams,
-            purchase_price_paise: Math.max(0, Math.round(v.purchasePricePaise ?? 0)),
-            selling_price_paise: Math.max(0, Math.round(v.sellingPricePaise ?? 0)),
-            available_quantity_grams: Math.max(0, Math.round(v.availableQuantityGrams ?? 0)),
-            active: v.active !== false,
-          },
-          { onConflict: 'product_id,grams' }
-        )
-        .select('id')
-        .maybeSingle()
-
-      if (upserted?.id) {
-        await auth.admin.from('daily_inventory').upsert(
-          {
-            variant_id: upserted.id,
-            inventory_date: today,
-            received_grams: Math.max(0, Math.round(v.availableQuantityGrams ?? 0)),
-          },
-          { onConflict: 'variant_id,inventory_date' }
-        )
-      }
-    }
+  if (batch.length) {
+    const { error } = await auth.admin.rpc('save_variants', { product: id, batch })
+    if (error) return NextResponse.json({ error: 'Stock changed or could not be saved. Refresh and retry.' }, { status: 409 })
   }
 
   if (Array.isArray(body.preparationCodes)) {
@@ -211,14 +186,9 @@ export async function DELETE(request: Request, context: { params: Promise<{ id: 
     .eq('product_id', id)
 
   if (mode === 'hard' && (count ?? 0) === 0) {
-    await auth.admin.from('daily_prices').delete().eq('product_id', id)
-    const { data: variants } = await auth.admin.from('product_variants').select('id').eq('product_id', id)
-    for (const v of variants ?? []) {
-      await auth.admin.from('daily_inventory').delete().eq('variant_id', v.id)
-    }
-    const { error } = await auth.admin.from('products').delete().eq('id', id)
+    const { error } = await auth.admin.rpc('delete_catalog_product', { product: id })
     if (error) {
-      return NextResponse.json({ error: error.message }, { status: 400 })
+      return NextResponse.json({ error: 'Unable to delete this product.' }, { status: 400 })
     }
     const metaMap = await readBusinessSetting<Record<string, ProductMetadataOverride>>(auth.admin, 'product_metadata', {})
     delete metaMap[id]

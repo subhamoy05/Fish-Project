@@ -26,8 +26,7 @@ export async function generateMetadata({ searchParams }: PageProps): Promise<Met
 export default async function StorefrontPage({ searchParams }: PageProps) {
   const params = await searchParams
   const language = languageOf(params.lang)
-  const {user,error,pendingDeletion}=await getRequestUser()
+  const {pendingDeletion}=await getRequestUser()
   if (pendingDeletion) redirect('/account/recover')
-  if(user && error)return <form action="/"><button>Account unavailable. Retry</button></form>
   return <StorefrontShell initialLanguage={language} />
 }

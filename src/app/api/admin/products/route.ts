@@ -1,3 +1,5 @@
+import { businessDate } from '@/business'
+import { variantBatch, wholeAmount } from '@/lib/variant-batch'
 import { NextResponse } from 'next/server'
 import type { ProductMetadataOverride } from '../../../../lib/platform-types'
 import {
@@ -59,6 +61,14 @@ export async function POST(request: Request) {
   } catch {
     return NextResponse.json({ error: 'Invalid JSON body.' }, { status: 400 })
   }
+
+  if (!body || !wholeAmount(body.sellingPricePaise, 1) ||
+      (body.purchasePricePaise !== undefined && !wholeAmount(body.purchasePricePaise)))
+    return NextResponse.json({ error: 'Invalid product price.' }, { status: 400 })
+  const batch = variantBatch(body.variants === undefined || (Array.isArray(body.variants) && !body.variants.length)
+    ? [250,500,1000,2000].map(grams => ({ grams, availableQuantityGrams: 20000 }))
+    : body.variants, body.sellingPricePaise, body.purchasePricePaise ?? 0)
+  if (!batch) return NextResponse.json({ error: 'Invalid variant weight, price or stock.' }, { status: 400 })
 
   const nameEn = String(body.nameEn ?? '').trim()
   const nameBn = String(body.nameBn ?? '').trim()
@@ -134,8 +144,8 @@ export async function POST(request: Request) {
   await writeBusinessSetting(auth.admin, 'product_metadata', metaMap, auth.user.id)
 
   // Daily price entry for today
-  const today = new Date().toISOString().slice(0, 10)
-  await auth.admin.from('daily_prices').upsert(
+  const today = businessDate()
+  const { error: priceError } = await auth.admin.from('daily_prices').upsert(
     {
       product_id: product.id,
       effective_date: today,
@@ -145,49 +155,11 @@ export async function POST(request: Request) {
     },
     { onConflict: 'product_id,effective_date' }
   )
+  if (priceError) return NextResponse.json({ error: 'Price could not be saved.' }, { status: 400 })
 
-  // Product variants
-  const variants =
-    Array.isArray(body.variants) && body.variants.length
-      ? body.variants
-      : [250, 500, 1000, 2000].map(grams => ({
-          grams,
-          purchasePricePaise,
-          sellingPricePaise,
-          availableQuantityGrams: 20000,
-          active: true,
-        }))
-
-  for (const variant of variants) {
-    if (!Number.isInteger(variant.grams) || variant.grams <= 0) continue
-    const { data: vRow } = await auth.admin
-      .from('product_variants')
-      .upsert(
-        {
-          product_id: product.id,
-          grams: variant.grams,
-          purchase_price_paise: Math.max(0, Math.round(variant.purchasePricePaise ?? purchasePricePaise)),
-          selling_price_paise: Math.max(0, Math.round(variant.sellingPricePaise ?? sellingPricePaise)),
-          available_quantity_grams: Math.max(0, Math.round(variant.availableQuantityGrams ?? 0)),
-          active: variant.active !== false,
-        },
-        { onConflict: 'product_id,grams' }
-      )
-      .select('id')
-      .maybeSingle()
-
-    if (vRow?.id) {
-      await auth.admin.from('daily_inventory').upsert(
-        {
-          variant_id: vRow.id,
-          inventory_date: today,
-          received_grams: Math.max(0, Math.round(variant.availableQuantityGrams ?? 0)),
-          reserved_grams: 0,
-          sold_grams: 0,
-        },
-        { onConflict: 'variant_id,inventory_date' }
-      )
-    }
+  if (batch.length) {
+    const { error } = await auth.admin.rpc('save_variants', { product: product.id, batch })
+    if (error) return NextResponse.json({ error: 'Stock changed or could not be saved. Refresh and retry.' }, { status: 409 })
   }
 
   // Link preparation options

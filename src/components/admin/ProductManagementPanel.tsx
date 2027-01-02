@@ -18,6 +18,7 @@ type VariantDraft = {
   grams: number
   sellingPriceRupees: number
   purchasePriceRupees: number
+  expectedStock?: number
   availableQuantityGrams: number
   active: boolean
 }
@@ -109,6 +110,7 @@ function draftFromProduct(product: LiveProduct, prepOptions: LivePreparationOpti
           sellingPriceRupees: (existing.sellingPricePaise || product.sellingPricePaise || 0) / 100,
           purchasePriceRupees: (existing.purchasePricePaise || product.purchasePricePaise || 0) / 100,
           availableQuantityGrams: existing.availableQuantityGrams,
+          expectedStock: existing.availableQuantityGrams,
           active: existing.active,
         }
       : {
@@ -289,6 +291,7 @@ export function ProductManagementPanel({
             sellingPricePaise: Math.round((v.sellingPriceRupees || draft.sellingPriceRupees) * 100),
             purchasePricePaise: Math.round((v.purchasePriceRupees || draft.purchasePriceRupees) * 100),
             availableQuantityGrams: v.availableQuantityGrams,
+            expectedStock: v.expectedStock,
             active: v.active,
           })),
       }
@@ -353,8 +356,8 @@ export function ProductManagementPanel({
         body: JSON.stringify({
           action,
           productIds: selectedIds,
-          percent: Number(bulkPercent),
-          stockGrams: Number(bulkStock),
+          percent: bulkPercent.trim() ? Number(bulkPercent) : null,
+          stockGrams: bulkStock.trim() ? Number(bulkStock) : null,
         }),
       })
       setSelectedIds([])
@@ -406,26 +409,12 @@ export function ProductManagementPanel({
   async function importCsv(file: File) {
     setError('')
     try {
-      const text = await file.text()
-      const lines = text.split(/\r?\n/).filter(Boolean)
-      if (lines.length < 2) throw new Error('CSV must include a header row and at least one product row.')
-      const rows = lines.slice(1).map(line => {
-        const cols = line.split(',').map(c => c.replace(/^"|"$/g, '').trim())
-        return {
-          sku: cols[0],
-          slug: cols[1],
-          nameEn: cols[2],
-          nameBn: cols[3],
-          purchasePriceRupees: Number(cols[5]) || 0,
-          sellingPriceRupees: Number(cols[6]) || 0,
-          active: cols[9] !== 'false',
-        }
-      })
-      const res = await adminFetch<{ imported: number }>(supabase, '/api/admin/products/bulk', {
+      if (file.size > 4 * 1024 * 1024) throw Error('CSV must be at most 4 MiB.')
+      const res = await adminFetch<{ imported: number; updated: number; totalRows: number; failedCount: number; skippedCount: number }>(supabase, '/api/admin/products/bulk', {
         method: 'POST',
-        body: JSON.stringify({ action: 'import_csv', rows }),
+        body: JSON.stringify({ action: 'import_csv', csv: await file.text() }),
       })
-      notify(`Imported ${res.imported} products from CSV`)
+      notify(`Imported ${res.imported} of ${res.totalRows} (${res.updated} updates). Failed ${res.failedCount}, skipped ${res.skippedCount}.`)
       await onSaved()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'CSV import failed.')

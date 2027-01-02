@@ -83,7 +83,12 @@ export async function getRequestUser(request?: Request): Promise<{ user: User | 
     return { user: null, roles: [] }
   }
 
-  return resolveRoles(user)
+  try {
+    return await resolveRoles(user)
+  } catch {
+    // Keep authorization fail-closed when the account service is unavailable.
+    return { user, roles: [], error: 'Account unavailable. Please retry.' }
+  }
 }
 
 export async function resolveRoles(user: User) {

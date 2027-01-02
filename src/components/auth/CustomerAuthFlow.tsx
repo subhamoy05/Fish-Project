@@ -23,6 +23,7 @@ import {
   UserRound,
 } from 'lucide-react'
 import { supabaseBrowser } from '../../lib/supabase-browser'
+import { clearGoogleLogin, rememberGoogleLogin } from '@/lib/oauth-intent'
 import { formatIndianPhone10, sanitizeRedirectPath } from '../../lib/auth-utils'
 import { Link } from '../shared/Link'
 
@@ -174,12 +175,14 @@ export function CustomerAuthFlow({
     setBusy(true)
     try {
       const redirectTo = `${window.location.origin}/auth/callback?next=${encodeURIComponent(safeNext)}`
+      rememberGoogleLogin(safeNext)
       const { error: oauthErr } = await supabase.auth.signInWithOAuth({
         provider: 'google',
         options: { redirectTo },
       })
       if (oauthErr) throw oauthErr
     } catch (err) {
+      clearGoogleLogin()
       setError(err instanceof Error ? err.message : 'Google sign-in failed.')
     } finally {
       setGoogle(false)
@@ -285,6 +288,7 @@ export function CustomerAuthFlow({
     setBusy(true)
     try {
       const redirectTo = `${window.location.origin}/reset-password`
+      clearGoogleLogin()
       const { error: resetErr } = await supabase.auth.resetPasswordForEmail(email.trim().toLowerCase(), {
         redirectTo,
       })

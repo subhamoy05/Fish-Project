@@ -152,7 +152,7 @@ export function Checkout({
   const savedZone = deliveryCtx.zones.find(z => z.id === selectedSaved?.service_area_id && z.active && !z.archived)
   const savedLocality = selectedSaved && savedZone ? resolveApprovedLocality(deliveryCtx.localities, savedZone.id,
     selectedSaved.confirmed_locality_key || selectedSaved.locality_id,
-    selectedSaved.locality) : undefined
+    selectedSaved.locality, selectedSaved.pin) : undefined
   const resolved = selectedSaved
     ? resolveLiveDestination(deliveryCtx, { zoneId: selectedSaved.service_area_id || '', localityId: savedLocality?.id,
         pin: selectedSaved.pin, latitude: selectedSaved.latitude, longitude: selectedSaved.longitude, area: selectedSaved.locality,

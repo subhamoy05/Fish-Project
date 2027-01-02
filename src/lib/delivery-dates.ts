@@ -1,3 +1,4 @@
+import { businessClock } from '@/business'
 import type { defaultOperatingSettings } from './platform-defaults'
 
 export function getAvailableDatesForArea(
@@ -11,7 +12,7 @@ export function getAvailableDatesForArea(
 ) {
   if (!operating.storeOpen || operating.suspended) return []
   const now = new Date()
-  const ist = new Date(now.getTime() + 330 * 60000)
+  const ist = businessClock(now)
   const cutoff = area.cutoffTime ?? operating.cutoff
   const [ch, cm] = cutoff.split(':').map(Number)
   const boundary = new Date(ist)

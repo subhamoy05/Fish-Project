@@ -1,3 +1,4 @@
+import { businessDate } from '../business.ts'
 export type DashboardSummary = {
   orders: number
   paidPaise: number
@@ -27,7 +28,7 @@ export function statusTone(status: string) {
   return 'neutral'
 }
 export function kolkataDate(now = new Date()) {
-  return new Date(now.getTime() + 330 * 60000).toISOString().slice(0, 10)
+  return businessDate(now)
 }
 function shiftDate(day: string, amount: number) {
   const date = new Date(day + 'T00:00:00Z')

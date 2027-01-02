@@ -1,3 +1,4 @@
+import { authenticateAccount } from './local-customer.mjs'
 import { test, expect, devices } from '@playwright/test'
 
 test('delivery map stays opt-in and supports manual selection without GPS', async ({ page }) => {
@@ -62,7 +63,7 @@ test('location sheet handles denied GPS and submitted search at narrow widths', 
     await expect.poll(() => dialog.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
     await expect(dialog.getByRole('button', { name: 'Confirm Location' })).toBeVisible()
     if (width === 375) {
-      await dialog.getByRole('button', { name: 'Use my current location' }).click()
+      await dialog.getByRole('button', { name: 'Go to current location' }).click()
       await expect(dialog.getByText(/Location permission denied/)).toBeVisible()
       await dialog.getByRole('textbox', { name: 'Search delivery address' }).fill('test address')
       expect(searches).toBe(0)
@@ -131,7 +132,7 @@ test('low-accuracy GPS moves the center pin and offers manual adjustment', async
   await page.goto('/')
   await page.locator('.market-location, .compact-location').filter({ visible: true }).first().click()
   const dialog = page.getByRole('dialog', { name: 'Select Delivery Location' })
-  await dialog.getByRole('button', { name: 'Use my current location' }).click()
+  await dialog.getByRole('button', { name: 'Go to current location' }).click()
   await expect(dialog.getByText(/Low GPS accuracy/)).toBeVisible()
   await expect(dialog.getByText(/GPS accuracy ±800 m/)).toBeVisible()
   await expect(dialog.locator('.geoapify-frame')).toBeVisible()
@@ -245,6 +246,7 @@ test('responsive customer routes and overlays fit a narrow viewport', async ({ p
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
       { message: 'Horizontal overflow on ' + path }).toBeLessThanOrEqual(1)
   }
+  await authenticateAccount(page)
   await page.goto('/')
   await page.locator('.account-trigger').click()
   const account = page.getByRole('dialog', { name: 'Account' })
@@ -267,6 +269,7 @@ for (const device of ['iPhone 13', 'Pixel 5']) {
     const context = await browser.newContext({ ...settings, baseURL })
     try {
       const page = await context.newPage()
+      await authenticateAccount(page)
       await page.goto('/')
       await expect(page.locator('.market-row')).toBeVisible()
       await expect(page.getByRole('navigation', { name: 'Mobile navigation' })).toBeVisible()

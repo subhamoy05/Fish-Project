@@ -1,3 +1,4 @@
+import { businessDate } from '@/business'
 import { NextResponse } from 'next/server'
 import { STAFF_ROLES, requireStaffRole, writeAuditLog } from '../../../../lib/supabase-server'
 
@@ -7,6 +8,7 @@ export async function POST(request: Request) {
 
   const body = (await request.json().catch(() => ({}))) as {
     productId?: string
+    expectedStock?: number
     variantId?: string
     grams?: number
     availableQuantityGrams?: number
@@ -16,10 +18,14 @@ export async function POST(request: Request) {
     active?: boolean
   }
 
-  const today = new Date().toISOString().slice(0, 10)
+  const today = businessDate()
 
+  if (!body || (body.sellingPricePaise !== undefined && (!Number.isInteger(body.sellingPricePaise) || body.sellingPricePaise <= 0)))
+    return NextResponse.json({ error: 'Invalid selling price.' }, { status: 400 })
   if (body.variantId) {
-    const qty = Math.max(0, Math.round(Number(body.availableQuantityGrams ?? body.receivedGrams ?? 0)))
+    const qty = body.availableQuantityGrams ?? body.receivedGrams
+    if (qty === undefined || !Number.isInteger(qty) || qty < 0 || qty > 2147483647)
+      return NextResponse.json({ error: 'Enter non-negative whole grams.' }, { status: 400 })
     const updates: Record<string, unknown> = {
       available_quantity_grams: qty,
     }
@@ -27,25 +33,20 @@ export async function POST(request: Request) {
     if (typeof body.sellingPricePaise === 'number') updates.selling_price_paise = Math.max(0, Math.round(body.sellingPricePaise))
     if (typeof body.purchasePricePaise === 'number') updates.purchase_price_paise = Math.max(0, Math.round(body.purchasePricePaise))
 
-    const { data, error } = await auth.admin
+    let query = auth.admin
       .from('product_variants')
       .update(updates)
       .eq('id', body.variantId)
-      .select('*')
+    if (body.expectedStock !== undefined) {
+      if (!Number.isInteger(body.expectedStock)) return NextResponse.json({ error: 'Invalid stock.' }, { status: 400 })
+      query = query.eq('available_quantity_grams', body.expectedStock)
+    }
+    const { data, error } = await query.select('*')
       .single()
 
     if (error) {
-      return NextResponse.json({ error: error.message }, { status: 400 })
+      return NextResponse.json({ error: 'Stock changed or could not be saved. Refresh and retry.' }, { status: 409 })
     }
-
-    await auth.admin.from('daily_inventory').upsert(
-      {
-        variant_id: body.variantId,
-        inventory_date: today,
-        received_grams: qty,
-      },
-      { onConflict: 'variant_id,inventory_date' }
-    )
 
     await writeAuditLog(auth.admin, auth.user.id, 'inventory.updated', 'product_variants', body.variantId, updates)
     return NextResponse.json({ variant: data })
@@ -70,7 +71,7 @@ export async function POST(request: Request) {
       .single()
 
     if (error) {
-      return NextResponse.json({ error: error.message }, { status: 400 })
+      return NextResponse.json({ error: 'Inventory update failed.' }, { status: 400 })
     }
     await writeAuditLog(auth.admin, auth.user.id, 'daily_price.updated', 'products', body.productId, {
       sellingPricePaise,

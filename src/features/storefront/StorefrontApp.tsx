@@ -1,8 +1,9 @@
+import { prepareMerge, retryMerge } from '@/lib/cart-sync'
 import { Text as LocalizedText } from '@/lib/i18n'
 import { StoreImage } from '@/components/shared/StoreImage'
 import { accountSection, accountTitles } from '@/components/account/routes'
 import { timedFetch } from '@/lib/timed-fetch'
-import { BusyLabel, CartLoader, CategorySkeleton, CheckoutLoader, DashboardSkeleton, PageLoader, ProductSkeleton } from '@/components/loading'
+import { BusyLabel, CartLoader, CategorySkeleton, CategoryPageSkeleton, CheckoutLoader, DashboardSkeleton, PageLoader, ProductSkeleton } from '@/components/loading'
 import { HeaderSearch, belongsTo } from '@/components/storefront/HeaderSearch'
 import { FishSearch } from '@/components/storefront/FishSearch'
 import { ProductReviews } from '@/components/Reviews'
@@ -225,7 +226,7 @@ function ProductCard({
     >
       <div className="product-photo">
         <Link to={'/product/' + product.slug} onClick={onVisit} aria-label={product.name + ' details'}>
-          <FishImage reveal id={product.slug} src={product.imagePath} alt="" />
+          <FishImage reveal eager={index < 4} id={product.slug} src={product.imagePath} alt="" />
         </Link>
         {hasDiscount && available && <span className="fresh">{formatOfferBadge(product)}</span>}
         <div className="photo-actions">
@@ -743,7 +744,8 @@ function Landing({
         </div>
         {!loading && (error ? <button onClick={reload}>Unable to load fish. Retry</button> : !matches.length ?
           <p role="status">{active?'No matching fish. Try another name or clear filters.':'No portions available right now.'}</p> : null)}
-        {matches.length>shown.length && <Link className="counter-all" to="/shop#categories">View all fish →</Link>}
+        {matches.length>shown.length && <Link className="counter-all" to="/shop" scroll={false}
+          onNavigate={() => { openShopAtTop = true }}>View all fish →</Link>}
       </section>
       {premium && <Link className="again" to={'/product/'+premium.product.slug}><FishImage id={premium.product.slug} src={premium.product.imagePath} alt=""/>Premium · {premium.product.name} →</Link>}
       {sheet}
@@ -770,6 +772,9 @@ const sorting = [
 ]
 
 const filterKeys = ['category','under','min','max','weight','cut','availability','offers','premium','boneless','saved']
+// Set only for an explicit forward navigation. History traversal keeps its
+// browser-managed scroll position.
+let openShopAtTop = false
 function Shop({
   products,
   categories,
@@ -799,34 +804,32 @@ function Shop({
   const [panel, setPanel] = useState<'filter'|'sort'>()
   const [draft,setDraft] = useState(new URLSearchParams())
   const [text,setText] = useState(params.get('q') ?? '')
-  const scrollKey = '/shop?'+params.toString()
   useLayoutEffect(() => {
-    if (loading) return
-    let position: number | undefined
-    try {
-      const saved = sessionStorage.getItem('rojfresh:shop-return')
-      const browse = sessionStorage.getItem('rojfresh:browse-y')
-      if (saved) {
-        const [key, y] = JSON.parse(saved)
-        if (key === scrollKey) position = y
-      } else if (!searching && browse) {
-        position = Number(browse)
-      }
-    } catch { return }
-    if (position === undefined || !Number.isFinite(position)) return
-    // Restore once the route and its sticky header have completed layout.
-    let frame = requestAnimationFrame(() => {
+    const legacyCategoryHash = window.location.hash === '#categories'
+    if (!openShopAtTop && !legacyCategoryHash) return
+    openShopAtTop = false
+    window.scrollTo({ top: 0, behavior: 'instant' })
+  }, [])
+  useEffect(() => {
+    let frame = 0
+    const normalizeCategoryHash = () => {
+      if (window.location.hash !== '#categories') return
+      cancelAnimationFrame(frame)
       frame = requestAnimationFrame(() => {
-        window.scrollTo({top:position,behavior:'instant'})
-        sessionStorage.removeItem('rojfresh:shop-return')
-        if (!searching) sessionStorage.removeItem('rojfresh:browse-y')
+        if (window.location.hash !== '#categories') return
+        window.history.replaceState(null, '', '/shop' + window.location.search)
+        window.scrollTo({ top: 0, behavior: 'instant' })
       })
-    })
-    return () => cancelAnimationFrame(frame)
-  }, [loading,scrollKey,searching])
+    }
+    normalizeCategoryHash()
+    window.addEventListener('hashchange', normalizeCategoryHash)
+    return () => {
+      cancelAnimationFrame(frame)
+      window.removeEventListener('hashchange', normalizeCategoryHash)
+    }
+  }, [])
   function visitProduct(){
     remember(query)
-    try { sessionStorage.setItem('rojfresh:shop-return',JSON.stringify([scrollKey,window.scrollY])) } catch {}
   }
   const [history,setHistory] = useState<string[]>([])
   const rail = useRef<HTMLDivElement>(null)
@@ -961,6 +964,7 @@ function Shop({
       onChoose={() => open(o)} />
   }
   const suggestions=available.slice(0,6)
+  if (loading && !searching) return <CategoryPageSkeleton />
   return <div className="wrap fish-shop" data-search={searching}>
     {searching?<div className="find-head">
       <button aria-label="Back" onClick={()=>{remember(text);if(window.history.state?.fishSearch)router.back();else router.replace('/shop')}}><ArrowLeft/></button>
@@ -1268,6 +1272,43 @@ export function App() {
   const pathname = usePathname()
   const [sessionReady, setAuthReady] = useState(false)
   const authReady = hydrated && sessionReady
+  const [syncAttempt, retrySync] = useState(0)
+  const [syncFailure, setSyncFailure] = useState<string | null>(null)
+  const syncOwner = customerUser?.id
+  useEffect(() => {
+    if (!syncOwner) return
+    const controller = new AbortController()
+    const { signal } = controller
+    const key = 'rojfresh:cart-sync:' + syncOwner
+    const synchronize = async () => {
+      signal.throwIfAborted()
+      const saved = JSON.parse(localStorage.getItem(key) ?? 'null')
+      const current = linesRef.current.map(l => ({
+        productId: (l.product as StorefrontProduct).uuid || l.product.id,
+        grams: l.grams, preparationLabel: l.cut, quantity: l.qty,
+      }))
+      const pending = prepareMerge(saved, current)
+      if (!pending) return
+      const snapshot = saved && !saved.confirmed ? saved.snapshot : current
+      localStorage.setItem(key, JSON.stringify({ ...pending, snapshot }))
+      setSyncFailure(null)
+      await retryMerge(async () => {
+        const session = (await supabaseBrowser()?.auth.getSession())?.data.session
+        if (session?.user.id !== syncOwner) throw Error('Session changed')
+        return timedFetch('/api/customer/cart', {
+          method: 'POST', signal,
+          headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + session.access_token },
+          body: JSON.stringify({ mode: 'merge', requestId: pending.requestId, items: pending.items }),
+        })
+      }, pending.requestId, signal)
+      signal.throwIfAborted()
+      localStorage.setItem(key, JSON.stringify({ confirmed: true, requestId: pending.requestId, items: snapshot }))
+      setToast(previous => ({ message: 'Guest cart synced to your account.', id: (previous?.id ?? 0) + 1 }))
+    }
+    const task = navigator.locks ? navigator.locks.request(key, { signal }, synchronize) : synchronize()
+    void task.catch(() => { if (!signal.aborted) setSyncFailure(syncOwner) })
+    return () => controller.abort()
+  }, [syncOwner, syncAttempt])
   const accountMenuOpen = authReady && !!customerUser && accountMenuPath === pathname
   const searchParams = useSearchParams()
 
@@ -1310,7 +1351,6 @@ export function App() {
   const search = shop && searchParams.has('search')
   function openSearch() {
     if (shop) {
-      try {sessionStorage.setItem('rojfresh:browse-y',String(window.scrollY))} catch {}
       const next=new URLSearchParams(searchParams)
       next.set('search','1')
       window.history.pushState({fishSearch:true},'', '/shop?'+next)
@@ -1424,25 +1464,9 @@ export function App() {
         setOrdersError('Unable to load your orders.')
       }
 
-      // Merge guest cart & wishlist once per authenticated session
+      // Merge guest wishlist once per authenticated session
       if (mergedForUserRef.current !== session.user.id) {
         mergedForUserRef.current = session.user.id
-        const guestItems = linesRef.current.map(l => ({
-          productId: (l.product as StorefrontProduct).uuid || l.product.id,
-          grams: l.grams,
-          preparationLabel: l.cut,
-          quantity: l.qty,
-        }))
-        if (guestItems.length > 0) {
-          await timedFetch('/api/customer/cart', {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              Authorization: `Bearer ${session.access_token}`,
-            },
-            body: JSON.stringify({ mode: 'merge', items: guestItems }),
-          }).catch(() => null)
-        }
         if (savedRef.current.length > 0) {
           const wishRes = await timedFetch('/api/customer/wishlist', {
             method: 'POST',
@@ -1601,9 +1625,10 @@ export function App() {
   }, [toast])
 
   useEffect(() => {
-    if (window.location.hash)
-      requestAnimationFrame(() => document.getElementById(window.location.hash.slice(1))?.scrollIntoView())
-    
+    const hash = window.location.hash
+    if (!hash || (pathname === '/shop' && hash === '#categories')) return
+    const frame = requestAnimationFrame(() => document.getElementById(hash.slice(1))?.scrollIntoView())
+    return () => cancelAnimationFrame(frame)
   }, [pathname, searchParams])
 
   const notify = (message: string) => setToast(previous => ({ message, id: (previous?.id ?? 0) + 1 }))
@@ -1767,6 +1792,10 @@ export function App() {
       <a href="#main" className="skip">
         Skip to content
       </a>
+      {syncFailure && syncFailure === syncOwner && <div role="alert" className="delivery-banner">
+        Cart sync failed. Your cart is still on this device.
+        <button className="text-link" onClick={() => retrySync(n => n + 1)}>Retry sync</button>
+      </div>}
       {headerVisibility.variant !== 'full' && (
         <MobileRouteHeader onBack={isAccount && section !== 'overview' ? () => {
           if (fromMenu.current) router.back()
@@ -2069,7 +2098,7 @@ export function App() {
           </Suspense>
         </motion.div>
       </main>
-      <OceanFreshFooter
+      {!(shop && live.loading) && <OceanFreshFooter
         compact={pathname === '/orders'}
         supportActionRef={supportAction}
         aboutActionRef={aboutAction}
@@ -2089,7 +2118,7 @@ export function App() {
         areasLoading={live.loading}
         areasError={!!live.error}
         onSelectLocation={selectLocation}
-      />
+      />}
       {!isAccount && pathname !== '/checkout' && count > 0 && (
         <button type="button" className="mobile-cart-summary" onClick={() => setDrawer(true)} aria-label={`View cart: ${count} items, ${money(cartSubtotal)} subtotal`}>
           <span>{count} {count === 1 ? 'item' : 'items'} · {money(cartSubtotal)}</span>

@@ -26,3 +26,18 @@ export function priceForWeight(pricePerKgPaise: number, grossGrams: number) {
   if (!Number.isInteger(pricePerKgPaise) || pricePerKgPaise < 0 || !Number.isInteger(grossGrams) || grossGrams <= 0) return null
   return Math.round(pricePerKgPaise * grossGrams / 1000)
 }
+
+const calendar = new Intl.DateTimeFormat('sv-SE', {
+  timeZone: businessRules.timezone, year: 'numeric', month: '2-digit', day: '2-digit',
+})
+export function businessDate(now = new Date()) {
+  return calendar.format(now)
+}
+
+// A calendar value for UTC-field arithmetic only. Never persist as an instant.
+export function businessClock(now: Date) {
+  const time = new Intl.DateTimeFormat('en-GB', {
+    timeZone: businessRules.timezone, timeStyle: 'medium', hourCycle: 'h23',
+  }).format(now)
+  return new Date(Date.parse(businessDate(now) + 'T' + time + 'Z') + now.getUTCMilliseconds())
+}

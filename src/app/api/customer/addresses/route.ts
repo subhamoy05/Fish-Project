@@ -51,7 +51,7 @@ async function validateDeliveryZone(
   if(!area) return {ok:false as const,error:'Delivery area unavailable.'}
   if (!isPostalPin(cleanPin)) return {ok:false as const,error:'Confirm a six-digit postal PIN code.'}
   if (!supportedPins(area).includes(cleanPin)) return {ok:false as const,error:'PIN is not approved for this delivery area.'}
-  const matchedLocality = resolveApprovedLocality(localities, area.id, localityId, localityName)
+  const matchedLocality = resolveApprovedLocality(localities, area.id, localityId, localityName, cleanPin)
   if ((area.coverage==='localities' || localityId) && !matchedLocality) return {ok:false as const,error:'Select an approved locality.'}
   return {
     ok: true as const,
@@ -73,7 +73,7 @@ export async function GET(request: Request) {
     .order('created_at', { ascending: false })
 
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 })
+    return NextResponse.json({ error: "Unable to load addresses." }, { status: 500 })
   }
 
   return NextResponse.json({ addresses: data ?? [] })
@@ -84,6 +84,9 @@ export async function POST(request: Request) {
   if (!auth.ok) return auth.response
 
   const body = (await request.json().catch(() => ({}))) as AddressPayload
+  if (!body || (body.isDefault !== undefined && typeof body.isDefault !== 'boolean') ||
+    Object.entries(body).some(([key,value]) => !['latitude','longitude','isDefault'].includes(key) && value != null && typeof value !== 'string'))
+    return NextResponse.json({ error: 'Invalid address fields.' }, { status: 400 })
   const label = ['Home', 'Work', 'Hotel', 'Other'].includes(String(body.label ?? '')) ? String(body.label) : 'Home'
   const houseNo = String(body.houseNo ?? '').trim()
   const floor = String(body.floor ?? '').trim()
@@ -116,22 +119,6 @@ export async function POST(request: Request) {
   const resolvedLocality = locality || zoneCheck.locality?.name || zoneCheck.area.name
   const addressLine = [houseNo, floor ? `Floor ${floor}` : '', building, street, landmark].filter(Boolean).join(', ')
 
-  const { count } = await auth.admin
-    .from('customer_addresses')
-    .select('id', { count: 'exact', head: true })
-    .eq('customer_id', auth.user.id)
-    .is('deleted_at', null)
-
-  const shouldBeDefault = Boolean(body.isDefault) || (count ?? 0) === 0
-  if (shouldBeDefault) {
-    await auth.admin
-      .from('customer_addresses')
-      .update({ is_default: false, updated_at: new Date().toISOString() })
-      .eq('customer_id', auth.user.id)
-      .eq('is_default', true)
-      .is('deleted_at', null)
-  }
-
   const resolvedLocalityId = zoneCheck.locality?.id && isUuid(zoneCheck.locality.id) ? zoneCheck.locality.id : null
   const insertPayload = {
     customer_id: auth.user.id,
@@ -143,34 +130,23 @@ export async function POST(request: Request) {
     longitude: typeof body.longitude === 'number' ? body.longitude : null,
     service_area_id: isUuid(zoneCheck.area.id) ? zoneCheck.area.id : null,
     locality_id: resolvedLocalityId,
-    is_default: shouldBeDefault,
+    is_default: body.isDefault === true,
     house_no: houseNo,
     floor: floor || null,
     building,
     street,
     landmark,
+    state,
     city: city || zoneCheck.area.city || null,
     receiver_name: receiverName || null,
     receiver_phone: normalizeIndianMobile(receiverPhone),
     instructions,
-    confirmed_locality_key: resolvedLocalityId,
+    confirmed_locality_key: zoneCheck.locality?.id ?? null,
     location_confirmed_at: new Date().toISOString(),
   }
 
-  const res = await auth.admin.from('customer_addresses').insert(insertPayload).select('*').single()
+  return save(null, insertPayload, false, auth)
 
-  if (res.error) {
-    console.error('[customer_addresses POST failed]', {
-      operation: 'insert',
-      code: res.error.code,
-      message: res.error.message,
-      details: res.error.details,
-      hint: res.error.hint,
-    })
-    return NextResponse.json({ error: 'Unable to save your address right now. Please try again.' }, { status: 500 })
-  }
-
-  return NextResponse.json({ address: res.data }, { status: 201 })
 }
 
 export async function PATCH(request: Request) {
@@ -178,8 +154,11 @@ export async function PATCH(request: Request) {
   if (!auth.ok) return auth.response
 
   const body = (await request.json().catch(() => ({}))) as AddressPayload
+  if (!body || (body.isDefault !== undefined && typeof body.isDefault !== 'boolean') ||
+    Object.entries(body).some(([key,value]) => !['latitude','longitude','isDefault'].includes(key) && value != null && typeof value !== 'string'))
+    return NextResponse.json({ error: 'Invalid address fields.' }, { status: 400 })
   const id = String(body.id ?? '').trim()
-  if (!id) {
+  if (!isUuid(id)) {
     return NextResponse.json({ error: 'Address id is required.' }, { status: 400 })
   }
 
@@ -191,21 +170,13 @@ export async function PATCH(request: Request) {
     .is('deleted_at', null)
     .maybeSingle()
 
-  if (findErr || !existing) {
+  if (findErr) return NextResponse.json({ error: 'Unable to load address.' }, { status: 500 })
+  if (!existing) {
     return NextResponse.json({ error: 'Address not found.' }, { status: 404 })
   }
 
-  if (body.isDefault) {
-    await auth.admin
-      .from('customer_addresses')
-      .update({ is_default: false, updated_at: new Date().toISOString() })
-      .eq('customer_id', auth.user.id)
-      .eq('is_default', true)
-      .is('deleted_at', null)
-  }
-
   const updates: Record<string, unknown> = {
-    updated_at: new Date().toISOString(),
+    expected_version: existing.updated_at,
   }
 
   if (body.label) {
@@ -216,10 +187,11 @@ export async function PATCH(request: Request) {
   }
 
   const hasLocationChange =
+    body.localityId !== undefined || body.serviceAreaId !== undefined || body.receiverPhone !== undefined || body.receiverName !== undefined || body.city !== undefined || body.state !== undefined ||
     body.latitude !== undefined || body.longitude !== undefined || body.pin !== undefined ||
     body.locality !== undefined ||
     body.houseNo !== undefined ||
-    body.street !== undefined
+    body.street !== undefined || body.floor !== undefined || body.landmark !== undefined || body.building !== undefined || body.instructions !== undefined
 
   if (hasLocationChange) {
     const pin = String(body.pin ?? existing.pin).trim()
@@ -257,9 +229,10 @@ export async function PATCH(request: Request) {
     updates.service_area_id = isUuid(zoneCheck.area.id) ? zoneCheck.area.id : null
     updates.locality_id = resolvedLocalityId
     updates.locality = locality || zoneCheck.locality?.name || zoneCheck.area.name
-    updates.confirmed_locality_key = resolvedLocalityId
+    updates.confirmed_locality_key = zoneCheck.locality?.id ?? null
     updates.house_no = houseNo
     updates.floor = floor || null
+    updates.state = state
     updates.city = city
     updates.receiver_name = receiverName
     updates.receiver_phone = receiverPhone
@@ -273,27 +246,7 @@ export async function PATCH(request: Request) {
   if (typeof body.latitude === 'number') updates.latitude = body.latitude
   if (typeof body.longitude === 'number') updates.longitude = body.longitude
 
-  const { data: updated, error: updErr } = await auth.admin
-    .from('customer_addresses')
-    .update(updates)
-    .eq('id', id)
-    .eq('customer_id', auth.user.id)
-    .is('deleted_at', null)
-    .select('*')
-    .single()
-
-  if (updErr) {
-    console.error('[customer_addresses PATCH failed]', {
-      operation: 'update',
-      code: updErr.code,
-      message: updErr.message,
-      details: updErr.details,
-      hint: updErr.hint,
-    })
-    return NextResponse.json({ error: 'Unable to update your address right now. Please try again.' }, { status: 500 })
-  }
-
-  return NextResponse.json({ address: updated })
+  return save(id, updates, false, auth)
 }
 
 export async function DELETE(request: Request) {
@@ -302,64 +255,23 @@ export async function DELETE(request: Request) {
 
   const url = new URL(request.url)
   const id = url.searchParams.get('id')?.trim()
-  if (!id) {
+  if (!isUuid(id)) {
     return NextResponse.json({ error: 'Address id is required.' }, { status: 400 })
   }
 
-  const nowIso = new Date().toISOString()
+  return save(id, {}, true, auth)
+}
 
-  const { data: target, error: findErr } = await auth.admin
-    .from('customer_addresses')
-    .select('id, is_default')
-    .eq('id', id)
-    .eq('customer_id', auth.user.id)
-    .is('deleted_at', null)
-    .maybeSingle()
-
-  if (findErr) {
-    return NextResponse.json({ error: findErr.message }, { status: 500 })
+async function save(target: string | null, changes: Record<string, unknown>, remove: boolean,
+  auth: Extract<Awaited<ReturnType<typeof requireAuthUser>>, { ok: true }>) {
+  const { data, error } = await auth.admin.rpc('save_address', {
+    owner_id: auth.user.id, target, changes, remove_address: remove,
+  }).single()
+  if (error) {
+    if (error.code === '40001') return NextResponse.json({ error: 'Address changed. Refresh and retry.' }, { status: 409 })
+    if (error.code === 'P0002') return NextResponse.json({ error: 'Address not found.' }, { status: 404 })
+    console.error('Address write failed', error.code)
+    return NextResponse.json({ error: 'Unable to save address.' }, { status: 500 })
   }
-  if (!target) {
-    return NextResponse.json({ error: 'Address not found.' }, { status: 404 })
-  }
-
-  const { error: deleteErr } = await auth.admin
-    .from('customer_addresses')
-    .update({ deleted_at: nowIso, is_default: false, updated_at: nowIso })
-    .eq('id', id)
-    .eq('customer_id', auth.user.id)
-    .is('deleted_at', null)
-
-  if (deleteErr) {
-    console.error('[customer_addresses DELETE failed]', {
-      operation: 'soft_delete',
-      code: deleteErr.code,
-      message: deleteErr.message,
-      details: deleteErr.details,
-      hint: deleteErr.hint,
-    })
-    return NextResponse.json({ error: 'Unable to delete this address right now. Please try again.' }, { status: 500 })
-  }
-
-  if (target.is_default) {
-    const { data: nextDefault } = await auth.admin
-      .from('customer_addresses')
-      .select('id')
-      .eq('customer_id', auth.user.id)
-      .is('deleted_at', null)
-      .order('created_at', { ascending: false })
-      .limit(1)
-      .maybeSingle()
-
-    if (nextDefault?.id) {
-      await auth.admin
-        .from('customer_addresses')
-        .update({ is_default: true, updated_at: nowIso })
-        .eq('id', nextDefault.id)
-        .eq('customer_id', auth.user.id)
-        .is('deleted_at', null)
-    }
-  }
-
-  return NextResponse.json({ deleted: true })
+  return NextResponse.json(remove ? { deleted: true } : { address: data }, { status: target ? 200 : 201 })
 }

@@ -23,3 +23,12 @@ test('explicit selection must be active and belong to the selected zone', () => 
   assert.equal(resolveApprovedLocality(localities, 'agarpara', 'd'), undefined)
   assert.equal(resolveApprovedLocality(localities, 'agarpara', null, 'Unknown'), undefined)
 })
+
+test('legacy composite keys must match the configured locality', () => {
+  for (const key of ['zone:nilgunj','nilgunj-700109','agarpara:nilgunj'])
+    assert.equal(resolveApprovedLocality(localities,'agarpara',key,'Nilgunj')?.id,'a')
+  assert.equal(resolveApprovedLocality(localities,'agarpara','nilgunj-700109','Nilgunj','700001'),undefined)
+  for (const key of ['unknown','another:nilgunj','d',{},42,'zone:other'])
+    assert.equal(resolveApprovedLocality(localities,'agarpara',key,'Nilgunj'),undefined)
+  assert.equal(resolveApprovedLocality(localities,'agarpara'),undefined)
+})

@@ -2,9 +2,9 @@
 
 import { createContext, useContext, useEffect, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
-import { Sun, Moon } from 'lucide-react'
+import { Sun, Moon, Monitor } from 'lucide-react'
 
-type Preference = 'light' | 'dark'
+type Preference = 'light' | 'dark' | 'system'
 const key = 'rojfresh-appearance'
 const ThemeContext = createContext<{ preference: Preference; change: (value: Preference, origin?: { x: number; y: number }) => void }>({
   preference: 'light', change: () => {},
@@ -13,12 +13,12 @@ const ThemeContext = createContext<{ preference: Preference; change: (value: Pre
 function readPreference(): Preference {
   try {
     const value = localStorage.getItem(key)
-    return value === 'dark' ? value : 'light'
+    return value === 'dark' || value === 'system' ? value : 'light'
   } catch { return 'light' }
 }
 
 function applyPreference(preference: Preference) {
-  const dark = preference === 'dark'
+  const dark = preference === 'dark' || (preference === 'system' && matchMedia('(prefers-color-scheme: dark)').matches)
   document.documentElement.dataset.appearance = dark ? 'dark' : 'light'
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#081D29' : '#F5FAFC')
 }
@@ -32,8 +32,11 @@ export function StorefrontTheme({ children }: { children: ReactNode }) {
       applyPreference(value)
     }
     sync()
+    const scheme = matchMedia('(prefers-color-scheme: dark)')
+    scheme.addEventListener('change', sync)
     window.addEventListener('storage', sync)
     return () => {
+      scheme.removeEventListener('change', sync)
       window.removeEventListener('storage', sync)
     }
   }, [])
@@ -70,6 +73,7 @@ export function AppearanceSelector() {
   const options = [
     { value: 'light', label: 'Light', Icon: Sun },
     { value: 'dark', label: 'Dark', Icon: Moon },
+    { value: 'system', label: 'System', Icon: Monitor },
   ] as const
   function select(value: Preference, button: HTMLButtonElement) {
     if (value === preference) return

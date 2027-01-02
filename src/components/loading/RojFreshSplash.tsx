@@ -61,7 +61,6 @@ export function RojFreshSplash() {
   // - Refresh (F5 / Ctrl+R), other pages, back/forward: do NOT show
   useEffect(() => {
     const mq = window.matchMedia('(prefers-reduced-motion: reduce)')
-    setReducedMotion(mq.matches)
 
     let shouldShow = false
     if (splashAllowedThisLoad !== null) {
@@ -85,18 +84,27 @@ export function RojFreshSplash() {
       splashAllowedThisLoad = shouldShow
     }
 
-    setPhase(shouldShow ? 'greetings' : 'done')
+    const frame = window.requestAnimationFrame(() => {
+      setReducedMotion(mq.matches)
+      setPhase(shouldShow && !mq.matches ? 'greetings' : 'done')
+    })
 
-    const onChange = (e: MediaQueryListEvent) => setReducedMotion(e.matches)
+    const onChange = (e: MediaQueryListEvent) => {
+      setReducedMotion(e.matches)
+      if (e.matches) setPhase('done')
+    }
     mq.addEventListener('change', onChange)
-    return () => mq.removeEventListener('change', onChange)
+    return () => {
+      window.cancelAnimationFrame(frame)
+      mq.removeEventListener('change', onChange)
+    }
   }, [])
 
   // Track actual website readiness (not fake progress)
   useEffect(() => {
     if (document.readyState === 'complete') {
-      setIsPageReady(true)
-      return
+      const frame = window.requestAnimationFrame(() => setIsPageReady(true))
+      return () => window.cancelAnimationFrame(frame)
     }
     const onLoad = () => setIsPageReady(true)
     window.addEventListener('load', onLoad, { once: true })
@@ -281,7 +289,7 @@ export function RojFreshSplash() {
     }
   }, [phase, reducedMotion])
 
-  if (phase === 'idle' || phase === 'done') return null
+  if (phase === 'idle' || phase === 'done' || reducedMotion) return null
 
   const isExiting = phase === 'exiting'
 

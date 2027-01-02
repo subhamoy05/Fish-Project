@@ -1,7 +1,7 @@
 'use client'
 import { PREP_LABEL_MAP } from '@/lib/preparation-labels'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { supabaseBrowser } from '@/lib/supabase-browser'
 import {
   defaultFeatureFlags,
@@ -151,7 +151,19 @@ const emptyDataset: StorefrontDataset = {
   publicCoupons: [],
 }
 
+// Public catalog data can be reused across storefront route mounts.
+let catalogCache: { data: StorefrontDataset; fetchedAt: number } | undefined
+const catalogCacheMs = 30_000
+const catalogListeners = new Set<() => void>()
+const subscribeCatalog = (listener: () => void) => {
+  catalogListeners.add(listener)
+  return () => { catalogListeners.delete(listener) }
+}
+const getCatalogSnapshot = () => catalogCache
+const getServerCatalogSnapshot = () => undefined
+
 export function useStorefrontData() {
+  const cached = useSyncExternalStore(subscribeCatalog, getCatalogSnapshot, getServerCatalogSnapshot)
   const [data, setData] = useState<StorefrontDataset>(emptyDataset)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -196,6 +208,8 @@ export function useStorefrontData() {
         publicCoupons: json.publicCoupons ?? [],
       }
       loaded.current = true
+      catalogCache = { data: snapshot, fetchedAt: Date.now() }
+      catalogListeners.forEach(listener => listener())
       setData(snapshot)
       setError('')
       return snapshot
@@ -217,7 +231,10 @@ export function useStorefrontData() {
 
   useEffect(() => {
     const initTimer = setTimeout(() => {
-      void reload(false)
+      if (catalogCache) {
+        loaded.current = true
+        if (Date.now() - catalogCache.fetchedAt >= catalogCacheMs) void reload(true)
+      } else if (!loaded.current) void reload(false)
     }, 0)
     const client = supabaseBrowser()
     if (!client) return () => clearTimeout(initTimer)
@@ -244,7 +261,8 @@ export function useStorefrontData() {
     }
   }, [reload])
 
-  return { data, products: data.products, loading, error, reload }
+  const current = cached?.data ?? data
+  return { data: current, products: current.products, loading: loading && !cached, error, reload }
 }
 
 export function useLiveCatalog() {

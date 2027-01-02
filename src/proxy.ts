@@ -18,7 +18,12 @@ export async function proxy(request: NextRequest) {
       },
     },
   })
-  await supabase.auth.getUser()
+  try {
+    await supabase.auth.getUser()
+  } catch {
+    // A temporary auth outage must not take down public storefront pages.
+    // Protected routes still verify the user and roles independently.
+  }
   return response
 }
 

@@ -1,3 +1,5 @@
+import { businessDate } from '@/business'
+import { loadStorefrontCapacity } from './storefront-capacity'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { currentBrandText } from './brand'
 import {
@@ -36,7 +38,7 @@ export async function loadCatalogDataset(admin: SupabaseClient, includeInactive 
     const query = admin.from(table).select('*')
     return productId ? query.eq(key, productId) : productIds ? query.in(key, productIds) : query
   }
-  const today = new Date().toISOString().slice(0, 10)
+  const today = businessDate()
 
   const [
     categoriesRes,
@@ -194,13 +196,7 @@ export async function loadCatalogDataset(admin: SupabaseClient, includeInactive 
       const discountPercent = Number((row as { discount_percent?: number }).discount_percent ?? meta.discountPercent ?? 0)
       const discountPaise = Number((row as { discount_paise?: number }).discount_paise ?? meta.discountPaise ?? 0)
       const effectivePricePaise = computeEffectivePricePaise(sellingPricePaise, discountPercent, discountPaise)
-      const totalStockGrams = visibleVariants.reduce((sum, v) => {
-        const invRemaining =
-          v.todayReceivedGrams !== undefined
-            ? Math.max(0, v.todayReceivedGrams - (v.todayReservedGrams ?? 0) - (v.todaySoldGrams ?? 0))
-            : v.availableQuantityGrams
-        return sum + Math.max(v.availableQuantityGrams, invRemaining)
-      }, 0)
+      const totalStockGrams = visibleVariants.reduce((sum, v) => sum + v.availableQuantityGrams, 0)
 
       const inStock = visibleVariants.some(v => v.active && v.availableQuantityGrams >= v.grams)
 
@@ -358,13 +354,7 @@ export async function loadStorefrontDataset(admin: SupabaseClient) {
     readBusinessSetting(admin, 'feature_flags', defaultFeatureFlags),
   ])
 
-  // Load capacity counts for upcoming dates (non-cancelled, non-delivered? all active orders)
-  const today = new Date().toISOString().slice(0, 10)
-  const { data: orderCountsData } = await admin
-    .from('orders')
-    .select('service_area_id, delivery_date, status')
-    .gte('delivery_date', today)
-    .neq('status', 'cancelled')
+  const orderCountsData = await loadStorefrontCapacity(admin, businessDate())
 
   const ratings = featureFlags.reviewsEnabled
     ? (await admin.from('product_ratings').select('product_id,average')).data : []
@@ -404,8 +394,8 @@ export async function loadStorefrontDataset(admin: SupabaseClient) {
   const bookedByDateTotal: Record<string, number> = {}
   for (const row of orderCountsData ?? []) {
     const key = `${row.delivery_date}:${row.service_area_id}`
-    bookedByDateAndZone[key] = (bookedByDateAndZone[key] ?? 0) + 1
-    bookedByDateTotal[row.delivery_date] = (bookedByDateTotal[row.delivery_date] ?? 0) + 1
+    bookedByDateAndZone[key] = (bookedByDateAndZone[key] ?? 0) + row.booked
+    bookedByDateTotal[row.delivery_date] = (bookedByDateTotal[row.delivery_date] ?? 0) + row.booked
   }
 
   // Never expose private purchase costs or supplier IDs on the public storefront endpoint

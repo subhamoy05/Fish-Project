@@ -8,7 +8,7 @@ import type { FormEvent } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { Plus, Trash2, Upload } from 'lucide-react'
 import type { HomepageBanner } from '../../lib/platform-types'
-import { STUDIO_FISH_IMAGES, adminFetch, formatInr, type AdminDataset, type AdminOrder } from './admin-types'
+import { STUDIO_FISH_IMAGES, adminFetch, formatInr, type AdminDataset } from './admin-types'
 
 export function OffersBannersPanel({
   supabase,
@@ -1048,33 +1048,47 @@ export function WebsiteContentSettingsPanel({
   )
 }
 
-export function ReportsPanel({ orders, products }: { orders: AdminOrder[]; products: AdminDataset['catalog']['products'] }) {
-  const activeOrders = orders.filter(o => o.status !== 'cancelled')
-  const grossRevenue = activeOrders.reduce((s, o) => s + o.totalPaise, 0)
-  const collectedRevenue = activeOrders
-    .filter(o => ['paid', 'authorized'].includes(o.paymentStatus))
-    .reduce((s, o) => s + o.totalPaise, 0)
+type Revenue = { count: number; gross: number; net: number; series: [string, number][] }
 
-  const byDate = new Map<string, number>()
-  for (const o of activeOrders) {
-    byDate.set(o.deliveryDate, (byDate.get(o.deliveryDate) ?? 0) + o.totalPaise)
-  }
+export function ReportsPanel({ supabase, products }: { supabase: SupabaseClient; products: AdminDataset['catalog']['products'] }) {
+  const [from, setFrom] = useState('')
+  const [to, setTo] = useState('')
+  const [period, setPeriod] = useState('day')
+  const [report, setReport] = useState<Revenue>()
+  const [error, setError] = useState('')
+  useEffect(() => {
+    const controller = new AbortController()
+
+    adminFetch<Revenue>(supabase, '/api/admin/revenue?' + new URLSearchParams({ from, to, period }), { signal: controller.signal })
+      .then(data => { if (!controller.signal.aborted) setReport(data) })
+      .catch(e => { if (!controller.signal.aborted) setError(e.message || 'Report unavailable.') })
+    return () => controller.abort()
+  }, [supabase, from, to, period])
+  const byDate = new Map(report?.series)
   const maxDay = Math.max(1, ...byDate.values())
 
   return (
     <div style={{ display: 'grid', gap: 18 }}>
+      <div>
+        <label>From <input type="date" value={from} onChange={e => { setReport(undefined); setError(''); setFrom(e.target.value) }} /></label>
+        <label> To <input type="date" value={to} onChange={e => { setReport(undefined); setError(''); setTo(e.target.value) }} /></label>
+        <select aria-label="Group revenue by" value={period} onChange={e => { setReport(undefined); setError(''); setPeriod(e.target.value) }}>
+          <option value="day">Daily</option><option value="week">Weekly</option><option value="month">Monthly</option>
+        </select>
+      </div>
+      {error ? <p role="alert">{error}</p> : !report ? <p>Loading report...</p> : <>
       <div className="admin-metrics">
         <article>
           <small>Active Orders</small>
-          <strong>{activeOrders.length}</strong>
+          <strong>{report.count}</strong>
         </article>
         <article>
           <small>Gross Order Value</small>
-          <strong>{formatInr(grossRevenue)}</strong>
+          <strong>{formatInr(report.gross)}</strong>
         </article>
         <article>
           <small>Collected / Authorized</small>
-          <strong>{formatInr(collectedRevenue)}</strong>
+          <strong>{formatInr(report.net)}</strong>
         </article>
         <article>
           <small>Published Products</small>
@@ -1098,7 +1112,7 @@ export function ReportsPanel({ orders, products }: { orders: AdminOrder[]; produ
         ) : (
           <p className="table-empty">No order revenue recorded yet.</p>
         )}
-      </section>
+      </section></>}
     </div>
   )
 }

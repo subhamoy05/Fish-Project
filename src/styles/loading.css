@@ -518,6 +518,27 @@ html[data-appearance=dark] :is(.rf-product-copy i, .rf-product-image, .rf-catego
   }
 }
 @keyframes rf-shimmer { to { transform: translateX(100%); } }
+
+.category-page-skeleton {
+  min-height: 100dvh;
+  padding-block: 12px 80px;
+}
+.category-page-skeleton .rf-categories { min-height: 98px; gap: 12px; }
+.category-page-skeleton .rf-categories span i:first-child { border-radius: 50%; }
+.category-skeleton-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-block: 8px 14px;
+}
+.category-skeleton-tools i {
+  display: block;
+  width: 68px;
+  height: 40px;
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--color-border) 75%, var(--color-card));
+}
+.category-skeleton-tools i:first-child { width: 80px; height: 14px; margin-right: auto; }
 @media (max-width: 640px) {
   .rf-product-copy { padding: 6px; gap: 4px; }
   .rf-product-copy > div i:last-child { height: 32px; }

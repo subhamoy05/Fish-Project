@@ -122,7 +122,7 @@ export default function LeafletMap(props: Props) {
     </MapContainer>
     {loading && !tileError && <div className="map-tile-skeleton" aria-hidden />}
     {props.centerPin && <span className="location-center-pin" aria-hidden><MapPin size={36} fill="#0f766e" stroke="white" /></span>}
-    {tileError && <span role="status" className="absolute bottom-2 left-2 z-[500] rounded bg-[var(--color-card)] px-2 py-1 text-xs">Map tiles unavailable.{' '}
+    {tileError && <span role="status" className="absolute bottom-20 left-2 z-[500] rounded bg-[var(--color-card)] px-2 py-1 text-xs">Map tiles unavailable.{' '}
       <button type="button" className="underline" onClick={() => {
         failedTiles.current.clear(); setTileError(false); setLoading(true); setTileAttempt(n => n + 1)
       }}>Retry Map</button></span>}
