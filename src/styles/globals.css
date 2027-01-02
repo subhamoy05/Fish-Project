@@ -2811,7 +2811,7 @@ body:has(.fish-shop[data-search=true]) :is(.site-head,.delivery-banner,.shopping
 .fish-rail img {width:100%;height:100%;border-radius:12px;object-fit:cover}
 .fish-rail [aria-pressed=true] {color:#0066cc;font-weight:700}
 .fish-rail [aria-pressed=true] span {background:#eff8ff;outline:2px solid #0066cc;transform:scale(1.04)}
-.fish-tools {position:sticky;top:var(--offset);background:#f8fafc;z-index:7;padding:7px 0;font-size:14px}
+.fish-tools {position:relative;padding:7px 0;font-size:14px}
 .fish-tools strong {margin-right:auto}
 .fish-tools button {padding:0 12px;border:1px solid #d6e3ed;border-radius:11px;background:#fff;font-weight:650}
 .fish-tools b {background:#0066cc;color:white;border-radius:10px;padding:1px 6px;font-size:12px}
@@ -2884,7 +2884,6 @@ body:has(.fish-shop) .sheet .purchase-action {bottom:-16px}
 body:has(.fish-shop) .sheet .fish-filters footer {border-top:1px solid #e2e8f0}
 @media(max-width:768px){
   .shop-area::before {content:'';position:absolute;inset:0 -12px;z-index:-1;background:white}
-  .fish-tools {transition:top .2s}
 }
 
 .find-head .search-bag {position:relative}
@@ -3258,11 +3257,9 @@ html:has(.fish-shop) {overflow-anchor:none}
 .store-header :is(a,button,select):focus-visible,.fish-search button:focus-visible,.mobile-menu a:focus-visible {
   outline: 2px solid currentColor; outline-offset: -3px;
 }
-.fish-shop:not([data-search=true]) .fish-tools { top: 122px; }
 @media (min-width:768px) and (max-width:1100px) {
   .market-row { flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; padding-block: 6px 10px; }
   .market-row .fish-search { order: 1; flex-basis: 100%; width: 100%; }
-  .fish-shop:not([data-search=true]) .fish-tools { top: 157px; }
 }
 @media (max-width:767px) {
   .site-head.store-header { position: relative; top: auto; }
@@ -3280,8 +3277,6 @@ html:has(.fish-shop) {overflow-anchor:none}
   .market-row .fish-search .find-field { padding-left: 9px; }
   .market-account .market-pop { right: -44px; }
   .market-cart b { left: 22px; }
-  .fish-shop:not([data-search=true]) .fish-tools { top: 0; }
-  body:has(.shopping-scroll-bar[data-visible=true]) .fish-shop .fish-tools { top: 54px; }
   .market-delivery { font-size: 13px; }
 }
 @media (prefers-reduced-motion: no-preference) {
